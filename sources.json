@@ -1,0 +1,80 @@
+{
+  "publishedAfterDays": 90,
+  "fetch": {
+    "retries": 2,
+    "retryDelayMs": 800,
+    "timeoutMs": 15000,
+    "delayMs": 400,
+    "maxPages": 3
+  },
+  "sources": [
+    {
+      "id": "socialbeta-cross",
+      "type": "socialbeta",
+      "name": "SocialBeta·跨界联名",
+      "url": "https://socialbeta.com/tag/%E8%B7%A8%E7%95%8C%E8%81%94%E5%90%8D"
+    },
+    {
+      "id": "socialbeta-product",
+      "type": "socialbeta",
+      "name": "SocialBeta·联名产品",
+      "url": "https://socialbeta.com/tag/%E8%81%94%E5%90%8D%E4%BA%A7%E5%93%81"
+    },
+    {
+      "id": "socialbeta-ip",
+      "type": "socialbeta",
+      "name": "SocialBeta·IP联名",
+      "url": "https://socialbeta.com/tag/IP%E8%81%94%E5%90%8D"
+    },
+    {
+      "id": "socialbeta-game",
+      "type": "socialbeta",
+      "name": "SocialBeta·游戏IP",
+      "url": "https://socialbeta.com/tag/%E6%B8%B8%E6%88%8FIP"
+    },
+    {
+      "id": "socialbeta-anime",
+      "type": "socialbeta",
+      "name": "SocialBeta·动漫IP",
+      "url": "https://socialbeta.com/tag/%E5%8A%A8%E6%BC%ABIP"
+    },
+    {
+      "id": "gamersky",
+      "type": "gamersky",
+      "name": "游民星空",
+      "urlTemplate": "https://so.gamersky.com/shouyou/news?s={keyword}&p={page}",
+      "keywords": ["联名", "联动", "周边", "跨界"]
+    },
+    {
+      "id": "yystv-new",
+      "type": "yystv",
+      "name": "游研社·上新",
+      "url": "https://www.yystv.cn/ntag/393"
+    },
+    {
+      "id": "scla",
+      "type": "scla",
+      "name": "新创华授权",
+      "urlTemplate": "https://www.scla.com.cn/Cn/Index/listView/catid/18/ip/{ip}/t/{tab}/p/{page}.html",
+      "ips": [
+        { "id": 12, "name": "名侦探柯南" },
+        { "id": 13, "name": "新世纪福音战士" },
+        { "id": 16, "name": "初音未来" },
+        { "id": 18, "name": "奥特曼" },
+        { "id": 11, "name": "假面骑士" },
+        { "id": 10, "name": "犬夜叉" },
+        { "id": 8, "name": "怪兽娘" },
+        { "id": 14, "name": "奥特欢乐园" },
+        { "id": 17, "name": "机动奥特曼" },
+        { "id": 23, "name": "恐龙特急克塞号" },
+        { "id": 24, "name": "超级战队" },
+        { "id": 25, "name": "风都侦探" },
+        { "id": 26, "name": "面包超人" },
+        { "id": 31, "name": "哥斯拉" },
+        { "id": 32, "name": "超次元英雄传" }
+      ],
+      "tabs": [1, 2],
+      "maxPages": 1
+    }
+  ]
+}

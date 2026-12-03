@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="联名速递：最新品牌 × IP 联名与周边，只收官方已确认信息，每日自动更新。">
+  <title>联名速递 · 品牌 × IP 联名 / 周边</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+  <style>
+    :root {
+      --bg: #fef8f1;
+      --bg2: #ffffff;
+      --ink: #3a2c24;
+      --sub: #ab9b8e;
+      --line: #f0e3d6;
+      --accent: #ff6b9d;
+      --accent-2: #ffb45e;
+      --accent-ink: #ffffff;
+      --hero-glow: rgba(255, 107, 157, 0.14);
+      --hero-glow2: rgba(255, 180, 94, 0.12);
+      --shadow: 0 2px 4px rgba(58, 44, 36, 0.04), 0 12px 28px rgba(255, 107, 157, 0.10);
+      --radius: 20px;
+      --radius-sm: 10px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #201714;
+        --bg2: #2a1f1a;
+        --ink: #f7efe8;
+        --sub: #b3a396;
+        --line: #3a2d26;
+        --accent: #ff85b3;
+        --accent-2: #ffc17e;
+        --accent-ink: #2a1717;
+        --hero-glow: rgba(255, 133, 179, 0.14);
+        --hero-glow2: rgba(255, 193, 126, 0.12);
+        --shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 14px 32px rgba(0, 0, 0, 0.35);
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "PingFang SC", -apple-system, BlinkMacSystemFont, "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    a { color: inherit; }
+
+    .wrap { max-width: 1000px; margin: 0 auto; padding: 0 24px; }
+
+    /* ---------- Hero ---------- */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: 56px 0 40px;
+      border-bottom: 1px solid var(--line);
+      background:
+        radial-gradient(720px 300px at 8% -10%, var(--hero-glow), transparent 62%),
+        radial-gradient(560px 260px at 96% -6%, var(--hero-glow2), transparent 60%),
+        var(--bg);
+    }
+    .hero .deco { position: absolute; border-radius: 50%; pointer-events: none; }
+    .hero .deco.d1 { width: 200px; height: 200px; top: -60px; right: 4%; background: var(--hero-glow2); filter: blur(8px); }
+    .hero .deco.d2 { width: 26px; height: 26px; top: 80px; right: 20%; background: var(--accent); opacity: .55; }
+    .hero .deco.d3 { width: 16px; height: 16px; top: 44px; right: 29%; background: var(--accent-2); opacity: .8; }
+    .hero .deco.d4 { width: 54px; height: 54px; border: 3px solid var(--accent); opacity: .4; top: 24px; right: 12%; }
+    .hero .deco.d5 { width: 10px; height: 10px; top: 120px; right: 34%; background: var(--accent); opacity: .4; }
+
+    .hero[data-enter] > .wrap > * { animation: rise .7s cubic-bezier(.22, .8, .28, 1) both; }
+    .hero[data-enter] > .wrap > *:nth-child(2) { animation-delay: .08s; }
+    .hero[data-enter] > .wrap > *:nth-child(3) { animation-delay: .16s; }
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 13px; font-weight: 700; color: var(--accent);
+      padding: 5px 14px; border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 14%, var(--bg2));
+      border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+      margin-bottom: 20px;
+    }
+    .hero-badge::before {
+      content: ""; width: 8px; height: 8px; border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent); }
+      50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 0%, transparent); }
+    }
+
+    .hero h1 {
+      font-size: clamp(40px, 7vw, 62px);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: 1px;
+    }
+    .hero h1 .grad {
+      background: linear-gradient(100deg, var(--accent) 10%, var(--accent-2) 90%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      color: transparent;
+    }
+    .hero-sub {
+      margin-top: 14px;
+      font-size: 16px;
+      color: var(--sub);
+      max-width: 520px;
+    }
+    .hero-sub b { color: var(--accent); font-weight: 700; }
+    .hero-meta {
+      margin-top: 24px;
+      display: flex; align-items: center; gap: 14px;
+      font-size: 13px; color: var(--sub);
+    }
+    .hero-meta .stat {
+      font-weight: 700; color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+    .hero-meta .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--accent-2); }
+
+    /* ---------- Toolbar ---------- */
+    .toolbar {
+      position: sticky; top: 0; z-index: 20;
+      background: color-mix(in srgb, var(--bg) 85%, transparent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+    .toolbar-inner {
+      display: flex; flex-wrap: wrap; gap: 10px 24px;
+      padding: 13px 0;
+      align-items: center;
+    }
+    .group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .group .glabel {
+      font-size: 12px; font-weight: 700; color: var(--sub);
+      letter-spacing: 1px; margin-right: 2px;
+    }
+    .pill {
+      border: 1px solid var(--line); background: var(--bg2); color: var(--sub);
+      border-radius: 999px; padding: 7px 15px; font-size: 13px; font-weight: 700;
+      cursor: pointer; font-family: inherit; line-height: 1.3;
+      transition: transform .16s ease, box-shadow .16s ease, background .16s ease, color .16s ease, border-color .16s ease;
+    }
+    .pill:hover { transform: translateY(-1px); color: var(--ink); border-color: var(--accent-2); }
+    .pill:active { transform: translateY(0); }
+    .pill.active {
+      background: linear-gradient(100deg, var(--accent), var(--accent-2));
+      color: #fff; border-color: transparent;
+      box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 26%, transparent);
+    }
+    .pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* ---------- List ---------- */
+    main { padding: 28px 0 72px; }
+    .list {
+      display: grid; grid-template-columns: 1fr; gap: 16px;
+      align-items: start;
+    }
+    @media (min-width: 820px) {
+      .list { grid-template-columns: 1fr 1fr; gap: 18px; }
+    }
+
+    .card {
+      position: relative;
+      display: flex; flex-direction: column;
+      background: var(--bg2);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      overflow: hidden;
+      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+    .card::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      opacity: .55;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow);
+      border-color: color-mix(in srgb, var(--cat-ink) 35%, var(--line));
+    }
+    .card-top {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .chip {
+      display: inline-flex; align-items: center;
+      font-size: 12px; font-weight: 800; line-height: 1;
+      padding: 5px 10px; border-radius: 999px;
+    }
+    .chip-cat { color: var(--cat-ink); background: var(--cat-bg); }
+    .card[data-cat="game"]   { --cat-ink: #17a589; --cat-bg: #dcf5ee; }
+    .card[data-cat="anime"]  { --cat-ink: #f2558c; --cat-bg: #ffe2ee; }
+    .card[data-cat="toy"]    { --cat-ink: #e08a00; --cat-bg: #fff1d6; }
+    .card[data-cat="other"]  { --cat-ink: #9a8d82; --cat-bg: #f1ebe5; }
+    @media (prefers-color-scheme: dark) {
+      .card[data-cat="game"]  { --cat-ink: #4fd6b5; --cat-bg: #1f3a33; }
+      .card[data-cat="anime"] { --cat-ink: #ff8fb5; --cat-bg: #3a2130; }
+      .card[data-cat="toy"]   { --cat-ink: #ffc86a; --cat-bg: #3a2f1e; }
+      .card[data-cat="other"] { --cat-ink: #c4b8ad; --cat-bg: #2f2925; }
+    }
+    .chip-ovs { color: #0f7f76; background: #d7f3ef; }
+    @media (prefers-color-scheme: dark) {
+      .chip-ovs { color: #6ee7d6; background: #12333a; }
+    }
+
+    .card-title { font-size: 16px; font-weight: 800; line-height: 1.5; }
+    .card-title a { text-decoration: none; color: inherit; }
+    .card-title a:hover { color: var(--accent); }
+    .card-title mark { background: transparent; padding: 0; }
+    .hl-brand {
+      color: var(--accent); font-weight: 800;
+      background: color-mix(in srgb, var(--accent) 13%, transparent);
+      border-radius: 5px; padding: 0 3px;
+    }
+    .hl-ip {
+      color: var(--cat-ink); font-weight: 800;
+      background: var(--cat-bg); border-radius: 5px; padding: 0 4px;
+    }
+
+    .card-tags {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px;
+    }
+    .t {
+      font-size: 12px; font-weight: 600; color: var(--sub);
+      background: color-mix(in srgb, var(--ink) 4%, transparent);
+      border: 1px solid var(--line);
+      border-radius: 8px; padding: 3px 10px;
+    }
+
+    .card-meta {
+      margin-top: 14px; padding-top: 12px;
+      border-top: 1px solid var(--line);
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12.5px; color: var(--sub);
+      font-variant-numeric: tabular-nums;
+    }
+    .card-meta .mdot { color: var(--line); }
+    .card-meta .src { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .go {
+      margin-left: auto; color: color-mix(in srgb, var(--accent) 78%, var(--ink));
+      text-decoration: none;
+      font-weight: 800; font-size: 12.5px; white-space: nowrap;
+      transition: color .15s ease;
+    }
+    .go:hover { color: var(--accent); text-decoration: underline; }
+
+    .empty { grid-column: 1 / -1; text-align: center; color: var(--sub); padding: 80px 0; }
+    .empty .big { font-size: 44px; margin-bottom: 14px; }
+    .error {
+      grid-column: 1 / -1;
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      color: var(--accent);
+      border-radius: 14px; padding: 16px 18px; font-size: 13px;
+    }
+
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 26px 0 44px;
+      text-align: center; color: var(--sub); font-size: 12.5px;
+    }
+    footer .heart { color: var(--accent); }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero" data-enter>
+    <div class="deco d1"></div>
+    <div class="deco d2"></div>
+    <div class="deco d3"></div>
+    <div class="deco d4"></div>
+    <div class="deco d5"></div>
+    <div class="wrap">
+      <div class="hero-badge">每日自动更新 · 只收官方已确认</div>
+      <h1>联名<span class="grad">速递</span></h1>
+      <p class="hero-sub">最新品牌 × IP 联名与周边。茶饮咖啡、潮玩、游戏、动漫，<b>一眼看全最近都在联什么</b>。</p>
+      <div class="hero-meta">
+        <span class="stat" id="count">正在加载…</span>
+        <span class="dot"></span>
+        <span id="updated"></span>
+      </div>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="wrap">
+      <div class="toolbar-inner">
+        <div class="group" id="regionFilters">
+          <span class="glabel">地区</span>
+          <button class="pill" data-region="all">全部</button>
+          <button class="pill" data-region="cn">国内</button>
+          <button class="pill" data-region="overseas">海外</button>
+        </div>
+        <div class="group" id="catFilters">
+          <span class="glabel">分类</span>
+          <button class="pill" data-cat="all">全部</button>
+          <button class="pill" data-cat="game">游戏</button>
+          <button class="pill" data-cat="anime">动漫</button>
+          <button class="pill" data-cat="toy">潮玩卡通</button>
+          <button class="pill" data-cat="other">其他</button>
+        </div>
+        <div class="group" id="filters">
+          <span class="glabel">时间</span>
+          <button class="pill" data-days="7">7 天</button>
+          <button class="pill" data-days="30">30 天</button>
+          <button class="pill" data-days="0">全部</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <div class="list" id="list"></div>
+  </main>
+
+  <footer>
+    <div class="wrap">数据每日自动更新 · 点击标题查看原文 · 过期活动自动下线 · <span class="heart">♥</span> 祝你淘到喜欢的联名</div>
+  </footer>
+
+  <script>
+    const cloud = WorkBuddyCloud.createWorkBuddyCloud({
+      endpoint: 'https://lianming.app.workbuddy.host',
+      publishableKey: 'wbpk_xJcfplAzA3ksc3kOcjhCiz_skTBoN3RjKP4OxECxFEmspRn7G2wpQSF'
+    });
+
+    function fmtDate(d) {
+      if (!d) return '';
+      return String(d).slice(0, 10);
+    }
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    const CAT_LABEL = { game: '游戏', anime: '动漫', toy: '潮玩卡通', other: '其他' };
+
+    // 在标题里高亮品牌名（粉）和 IP 名（分类色）
+    function highlightTitle(title, brand, ip) {
+      let t = esc(title);
+      const b = esc(brand);
+      let i = esc(ip);
+      if (i && i.length > 14) i = ''; // ip 脏数据（过长）不高亮，避免整行染色
+      if (i && t.indexOf(i) >= 0) {
+        t = t.split(i).join('<mark class="hl-ip">' + i + '</mark>');
+      }
+      if (b && t.indexOf(b) >= 0) {
+        t = t.split(b).join('<mark class="hl-brand">' + b + '</mark>');
+      }
+      return t;
+    }
+
+    function render(items) {
+      const list = document.getElementById('list');
+      document.getElementById('count').textContent = '共 ' + items.length + ' 条联名';
+      if (!items.length) {
+        list.innerHTML = '<div class="empty"><div class="big">♡</div>暂无数据，等待首次采集……</div>';
+        return;
+      }
+      list.innerHTML = items.map((it) => {
+        const cat = it.category || 'other';
+        const catLabel = CAT_LABEL[cat] || '';
+        const tags = [];
+        if (it.product) tags.push('<span class="t">' + esc(it.product) + '</span>');
+        const date = fmtDate(it.pub_date) || fmtDate(it.created_at);
+        return (
+          '<div class="card" data-cat="' + cat + '">' +
+            '<div class="card-top">' +
+              '<span class="chip chip-cat">' + catLabel + '</span>' +
+              (it.region === 'overseas' ? '<span class="chip chip-ovs">海外限定</span>' : '') +
+            '</div>' +
+            '<h3 class="card-title"><a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + highlightTitle(it.title, it.brand, it.ip_name) + '</a></h3>' +
+            (tags.length ? '<div class="card-tags">' + tags.join('') + '</div>' : '') +
+            '<div class="card-meta">' +
+              (date ? '<span>' + esc(date) + '</span>' : '') +
+              (it.source ? '<span class="mdot">·</span><span class="src">' + esc(it.source) + '</span>' : '') +
+              '<a class="go" href="' + esc(it.url) + '" target="_blank" rel="noopener">去看看 →</a>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+    }
+
+    let currentDays = 30;
+    let currentCat = 'all';
+    let currentRegion = 'all';
+
+    async function load() {
+      const list = document.getElementById('list');
+      try {
+        let query = cloud.database.from('collabs').select('*');
+        if (currentRegion === 'cn') {
+          query = query.or('region.eq.cn,region.is.null');
+        } else if (currentRegion === 'overseas') {
+          query = query.eq('region', 'overseas');
+        }
+        if (currentCat !== 'all') {
+          query = query.eq('category', currentCat);
+        }
+        if (currentDays > 0) {
+          const since = new Date(Date.now() - currentDays * 86400000).toISOString().slice(0, 10);
+          query = query.or('pub_date.gte.' + since + ',pub_date.is.null');
+        }
+        const { data, error } = await query
+          .order('pub_date', { ascending: false, nullsFirst: false })
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (error) {
+          list.innerHTML = '<div class="error">读取失败：' + esc(error.message || JSON.stringify(error)) + '</div>';
+          return;
+        }
+        render(data || []);
+        document.getElementById('updated').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN');
+      } catch (e) {
+        list.innerHTML = '<div class="error">加载出错：' + esc(e && e.message ? e.message : e) + '</div>';
+      }
+    }
+
+    function bind(groupId, setVal, keys) {
+      document.getElementById(groupId).addEventListener('click', function (e) {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        setVal(btn.dataset[keys]);
+        document.querySelectorAll('#' + groupId + ' button').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+        load();
+      });
+    }
+
+    document.querySelector('#regionFilters button[data-region="all"]').classList.add('active');
+    document.querySelector('#catFilters button[data-cat="all"]').classList.add('active');
+    document.querySelector('#filters button[data-days="30"]').classList.add('active');
+
+    bind('regionFilters', (v) => { currentRegion = v; }, 'region');
+    bind('catFilters', (v) => { currentCat = v; }, 'cat');
+    bind('filters', (v) => { currentDays = parseInt(v, 10); }, 'days');
+
+    load();
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "lianming-hot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "联名/周边信息自动采集站（轻量方案）",
+  "type": "module",
+  "scripts": {
+    "collect": "node src/collect.js"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0"
+  }
+}
