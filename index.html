@@ -1,457 +1,325 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="day">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="联名速递：最新品牌 × IP 联名与周边，只收官方已确认信息，每日自动更新。">
-  <title>联名速递 · 品牌 × IP 联名 / 周边</title>
-  <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
-  <style>
-    :root {
-      --bg: #fef8f1;
-      --bg2: #ffffff;
-      --ink: #3a2c24;
-      --sub: #ab9b8e;
-      --line: #f0e3d6;
-      --accent: #ff6b9d;
-      --accent-2: #ffb45e;
-      --accent-ink: #ffffff;
-      --hero-glow: rgba(255, 107, 157, 0.14);
-      --hero-glow2: rgba(255, 180, 94, 0.12);
-      --shadow: 0 2px 4px rgba(58, 44, 36, 0.04), 0 12px 28px rgba(255, 107, 157, 0.10);
-      --radius: 20px;
-      --radius-sm: 10px;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #201714;
-        --bg2: #2a1f1a;
-        --ink: #f7efe8;
-        --sub: #b3a396;
-        --line: #3a2d26;
-        --accent: #ff85b3;
-        --accent-2: #ffc17e;
-        --accent-ink: #2a1717;
-        --hero-glow: rgba(255, 133, 179, 0.14);
-        --hero-glow2: rgba(255, 193, 126, 0.12);
-        --shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 14px 32px rgba(0, 0, 0, 0.35);
-      }
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body {
-      background: var(--bg);
-      color: var(--ink);
-      font-family: "PingFang SC", -apple-system, BlinkMacSystemFont, "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
-      line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
-      text-rendering: optimizeLegibility;
-    }
-    a { color: inherit; }
-
-    .wrap { max-width: 1000px; margin: 0 auto; padding: 0 24px; }
-
-    /* ---------- Hero ---------- */
-    .hero {
-      position: relative;
-      overflow: hidden;
-      padding: 56px 0 40px;
-      border-bottom: 1px solid var(--line);
-      background:
-        radial-gradient(720px 300px at 8% -10%, var(--hero-glow), transparent 62%),
-        radial-gradient(560px 260px at 96% -6%, var(--hero-glow2), transparent 60%),
-        var(--bg);
-    }
-    .hero .deco { position: absolute; border-radius: 50%; pointer-events: none; }
-    .hero .deco.d1 { width: 200px; height: 200px; top: -60px; right: 4%; background: var(--hero-glow2); filter: blur(8px); }
-    .hero .deco.d2 { width: 26px; height: 26px; top: 80px; right: 20%; background: var(--accent); opacity: .55; }
-    .hero .deco.d3 { width: 16px; height: 16px; top: 44px; right: 29%; background: var(--accent-2); opacity: .8; }
-    .hero .deco.d4 { width: 54px; height: 54px; border: 3px solid var(--accent); opacity: .4; top: 24px; right: 12%; }
-    .hero .deco.d5 { width: 10px; height: 10px; top: 120px; right: 34%; background: var(--accent); opacity: .4; }
-
-    .hero[data-enter] > .wrap > * { animation: rise .7s cubic-bezier(.22, .8, .28, 1) both; }
-    .hero[data-enter] > .wrap > *:nth-child(2) { animation-delay: .08s; }
-    .hero[data-enter] > .wrap > *:nth-child(3) { animation-delay: .16s; }
-    @keyframes rise {
-      from { opacity: 0; transform: translateY(14px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .hero-badge {
-      display: inline-flex; align-items: center; gap: 8px;
-      font-size: 13px; font-weight: 700; color: var(--accent);
-      padding: 5px 14px; border-radius: 999px;
-      background: color-mix(in srgb, var(--accent) 14%, var(--bg2));
-      border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-      margin-bottom: 20px;
-    }
-    .hero-badge::before {
-      content: ""; width: 8px; height: 8px; border-radius: 50%;
-      background: var(--accent);
-      animation: pulse 2s ease-in-out infinite;
-    }
-    @keyframes pulse {
-      0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent); }
-      50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 0%, transparent); }
-    }
-
-    .hero h1 {
-      font-size: clamp(40px, 7vw, 62px);
-      font-weight: 800;
-      line-height: 1.1;
-      letter-spacing: 1px;
-    }
-    .hero h1 .grad {
-      background: linear-gradient(100deg, var(--accent) 10%, var(--accent-2) 90%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      -webkit-text-fill-color: transparent;
-      color: transparent;
-    }
-    .hero-sub {
-      margin-top: 14px;
-      font-size: 16px;
-      color: var(--sub);
-      max-width: 520px;
-    }
-    .hero-sub b { color: var(--accent); font-weight: 700; }
-    .hero-meta {
-      margin-top: 24px;
-      display: flex; align-items: center; gap: 14px;
-      font-size: 13px; color: var(--sub);
-    }
-    .hero-meta .stat {
-      font-weight: 700; color: var(--ink);
-      font-variant-numeric: tabular-nums;
-    }
-    .hero-meta .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--accent-2); }
-
-    /* ---------- Toolbar ---------- */
-    .toolbar {
-      position: sticky; top: 0; z-index: 20;
-      background: color-mix(in srgb, var(--bg) 85%, transparent);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--line);
-    }
-    .toolbar-inner {
-      display: flex; flex-wrap: wrap; gap: 10px 24px;
-      padding: 13px 0;
-      align-items: center;
-    }
-    .group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .group .glabel {
-      font-size: 12px; font-weight: 700; color: var(--sub);
-      letter-spacing: 1px; margin-right: 2px;
-    }
-    .pill {
-      border: 1px solid var(--line); background: var(--bg2); color: var(--sub);
-      border-radius: 999px; padding: 7px 15px; font-size: 13px; font-weight: 700;
-      cursor: pointer; font-family: inherit; line-height: 1.3;
-      transition: transform .16s ease, box-shadow .16s ease, background .16s ease, color .16s ease, border-color .16s ease;
-    }
-    .pill:hover { transform: translateY(-1px); color: var(--ink); border-color: var(--accent-2); }
-    .pill:active { transform: translateY(0); }
-    .pill.active {
-      background: linear-gradient(100deg, var(--accent), var(--accent-2));
-      color: #fff; border-color: transparent;
-      box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 26%, transparent);
-    }
-    .pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-    /* ---------- List ---------- */
-    main { padding: 28px 0 72px; }
-    .list {
-      display: grid; grid-template-columns: 1fr; gap: 16px;
-      align-items: start;
-    }
-    @media (min-width: 820px) {
-      .list { grid-template-columns: 1fr 1fr; gap: 18px; }
-    }
-
-    .card {
-      position: relative;
-      display: flex; flex-direction: column;
-      background: var(--bg2);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      padding: 20px 22px;
-      overflow: hidden;
-      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
-    }
-    .card::before {
-      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px;
-      background: linear-gradient(90deg, var(--accent), var(--accent-2));
-      opacity: .55;
-    }
-    .card:hover {
-      transform: translateY(-3px);
-      box-shadow: var(--shadow);
-      border-color: color-mix(in srgb, var(--cat-ink) 35%, var(--line));
-    }
-    .card-top {
-      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-      margin-bottom: 12px;
-    }
-    .chip {
-      display: inline-flex; align-items: center;
-      font-size: 12px; font-weight: 800; line-height: 1;
-      padding: 5px 10px; border-radius: 999px;
-    }
-    .chip-cat { color: var(--cat-ink); background: var(--cat-bg); }
-    .card[data-cat="game"]   { --cat-ink: #17a589; --cat-bg: #dcf5ee; }
-    .card[data-cat="anime"]  { --cat-ink: #f2558c; --cat-bg: #ffe2ee; }
-    .card[data-cat="toy"]    { --cat-ink: #e08a00; --cat-bg: #fff1d6; }
-    .card[data-cat="other"]  { --cat-ink: #9a8d82; --cat-bg: #f1ebe5; }
-    @media (prefers-color-scheme: dark) {
-      .card[data-cat="game"]  { --cat-ink: #4fd6b5; --cat-bg: #1f3a33; }
-      .card[data-cat="anime"] { --cat-ink: #ff8fb5; --cat-bg: #3a2130; }
-      .card[data-cat="toy"]   { --cat-ink: #ffc86a; --cat-bg: #3a2f1e; }
-      .card[data-cat="other"] { --cat-ink: #c4b8ad; --cat-bg: #2f2925; }
-    }
-    .chip-ovs { color: #0f7f76; background: #d7f3ef; }
-    @media (prefers-color-scheme: dark) {
-      .chip-ovs { color: #6ee7d6; background: #12333a; }
-    }
-
-    .card-title { font-size: 16px; font-weight: 800; line-height: 1.5; }
-    .card-title a { text-decoration: none; color: inherit; }
-    .card-title a:hover { color: var(--accent); }
-    .card-title mark { background: transparent; padding: 0; }
-    .hl-brand {
-      color: var(--accent); font-weight: 800;
-      background: color-mix(in srgb, var(--accent) 13%, transparent);
-      border-radius: 5px; padding: 0 3px;
-    }
-    .hl-ip {
-      color: var(--cat-ink); font-weight: 800;
-      background: var(--cat-bg); border-radius: 5px; padding: 0 4px;
-    }
-
-    .card-tags {
-      display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px;
-    }
-    .t {
-      font-size: 12px; font-weight: 600; color: var(--sub);
-      background: color-mix(in srgb, var(--ink) 4%, transparent);
-      border: 1px solid var(--line);
-      border-radius: 8px; padding: 3px 10px;
-    }
-
-    .card-meta {
-      margin-top: 14px; padding-top: 12px;
-      border-top: 1px solid var(--line);
-      display: flex; align-items: center; gap: 8px;
-      font-size: 12.5px; color: var(--sub);
-      font-variant-numeric: tabular-nums;
-    }
-    .card-meta .mdot { color: var(--line); }
-    .card-meta .src { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .go {
-      margin-left: auto; color: color-mix(in srgb, var(--accent) 78%, var(--ink));
-      text-decoration: none;
-      font-weight: 800; font-size: 12.5px; white-space: nowrap;
-      transition: color .15s ease;
-    }
-    .go:hover { color: var(--accent); text-decoration: underline; }
-
-    .empty { grid-column: 1 / -1; text-align: center; color: var(--sub); padding: 80px 0; }
-    .empty .big { font-size: 44px; margin-bottom: 14px; }
-    .error {
-      grid-column: 1 / -1;
-      background: color-mix(in srgb, var(--accent) 10%, transparent);
-      color: var(--accent);
-      border-radius: 14px; padding: 16px 18px; font-size: 13px;
-    }
-
-    footer {
-      border-top: 1px solid var(--line);
-      padding: 26px 0 44px;
-      text-align: center; color: var(--sub); font-size: 12.5px;
-    }
-    footer .heart { color: var(--accent); }
-
-    @media (prefers-reduced-motion: reduce) {
-      * { animation: none !important; transition: none !important; }
-      html { scroll-behavior: auto; }
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="联名速递：品牌 × IP 联名与周边雷达。按活动期而非发文日收录，10 类 IP + 品牌赛道双轴筛选，覆盖度与漏报线索公开可查。">
+<meta name="theme-color" content="#fff6ee">
+<title>联名速递 · 品牌 × IP 联名雷达</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Manrope:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23e62e6b'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='2' opacity='.65'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%23fff'/%3E%3Cpath d='M16 16 L27 9' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
 </head>
-<body>
-  <header class="hero" data-enter>
-    <div class="deco d1"></div>
-    <div class="deco d2"></div>
-    <div class="deco d3"></div>
-    <div class="deco d4"></div>
-    <div class="deco d5"></div>
+<body data-view="radar" data-bulk="0">
+
+<!-- 图标精灵 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 L21 21"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 5 L19 19 M19 5 L5 19"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path d="M12 20s-7.5-4.7-7.5-9.6A4.4 4.4 0 0 1 12 7.6a4.4 4.4 0 0 1 7.5 2.8C19.5 15.3 12 20 12 20z"/></symbol>
+<symbol id="i-heart-fill" viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.4s-8-5-8-10.2A4.8 4.8 0 0 1 12 7.2a4.8 4.8 0 0 1 8 3c0 5.2-8 10.2-8 10.2z"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.6 5.5 1.6 5.5H4.4S6 13 6 9z"/><path d="M10 18a2 2 0 0 0 4 0"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></symbol>
+<symbol id="i-bookmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path d="M6 3.5h12v17l-6-4.2-6 4.2z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4l8 8-8 8"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5.5 5.5L20 6.5"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3.5L22 20H2z" stroke-linejoin="round"/><path d="M12 9.5v4.5M12 17.2v.2"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.2"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4.5V11h-6.2"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11M7.5 10.5L12 15l4.5-4.5M4 19.5h16"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 5.5h-9a2 2 0 0 0-2 2v9" stroke-linecap="round"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13.5 5.5l4 4"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5M10.5 10.5v6M13.5 10.5v6"/></symbol>
+<symbol id="i-drag" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></symbol>
+<symbol id="i-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1.8 1.8 0 0 1-1.8 1.8H5A1.8 1.8 0 0 1 3.2 19V7.8A1.8 1.8 0 0 1 5 6h5"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5h18l-7 8v6l-4 2v-8z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.4l3.4 2"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.3 7-11a7 7 0 1 0-14 0c0 4.7 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6v.2M3.5 12v.2M3.5 18v.2"/></symbol>
+<symbol id="i-sparkle" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.1 6.4L20.5 10l-6.4 2.1L12 18.5l-2.1-6.4L3.5 10l6.4-1.6z"/><path d="M19 15l.9 2.6 2.6.9-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9z" opacity=".7"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L10.5 13.5M21 3l-6.8 18-3.7-7.5L3 9.8z"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5" stroke-linecap="round"/></symbol>
+</defs></svg>
+
+<div class="ambient" aria-hidden="true"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brandmark" href="#top" aria-label="联名速递 首页">
+      <svg class="radar" viewBox="0 0 34 34" aria-hidden="true">
+        <circle cx="17" cy="17" r="16" fill="var(--berry)"/>
+        <circle cx="17" cy="17" r="10.5" fill="none" stroke="#fff" stroke-width="1.5" opacity=".5"/>
+        <circle cx="17" cy="17" r="5.5" fill="none" stroke="#fff" stroke-width="1.5" opacity=".38"/>
+        <g class="sweep"><path d="M17 17 L17 2.5 A14.5 14.5 0 0 1 28 8 Z" fill="#fff" opacity=".38"/><path d="M17 17 L17 2.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g>
+        <circle cx="17" cy="17" r="2.6" fill="#fff"/>
+        <circle cx="24" cy="12" r="1.9" fill="#fff" opacity=".9"/>
+        <circle cx="11" cy="23" r="1.5" fill="#fff" opacity=".7"/>
+      </svg>
+      <span class="wm"><b>联名速递</b><span>Collab Radar</span></span>
+    </a>
+    <nav class="navtabs" id="navTabs" aria-label="主视图">
+      <button class="navtab" data-view="radar" aria-current="page">雷达</button>
+      <button class="navtab" data-view="calendar">日历</button>
+      <button class="navtab" data-view="ips">IP 图谱</button>
+      <button class="navtab" data-view="console">采集台<span class="badge" id="gapBadge" hidden>0</span></button>
+      <button class="navtab" data-view="saved">收藏夹<span class="badge" id="favBadge" hidden>0</span></button>
+    </nav>
+    <div class="navtools">
+      <button class="iconbtn" id="btnSearch" aria-label="搜索联名（快捷键 /）" title="搜索 /"><svg aria-hidden="true"><use href="#i-search"/></svg></button>
+      <button class="iconbtn" id="btnTheme" aria-label="切换夜间模式" aria-pressed="false" title="夜间模式"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
+      <button class="cta" id="btnSubmit" aria-label="爆料联名"><svg aria-hidden="true"><use href="#i-sparkle"/></svg><span>爆料联名</span></button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ============ 雷达视图 ============ -->
+  <section class="hero" id="hero">
     <div class="wrap">
-      <div class="hero-badge">每日自动更新 · 只收官方已确认</div>
-      <h1>联名<span class="grad">速递</span></h1>
-      <p class="hero-sub">最新品牌 × IP 联名与周边。茶饮咖啡、潮玩、游戏、动漫，<b>一眼看全最近都在联什么</b>。</p>
-      <div class="hero-meta">
-        <span class="stat" id="count">正在加载…</span>
-        <span class="dot"></span>
-        <span id="updated"></span>
+      <div>
+        <span class="eyebrow"><i class="live"></i><span id="heroEyebrow">每日自动采集 · 只收官方已确认</span></span>
+        <h1><span class="swap" id="heroSwap"><span>正在扫描…</span></span><em>今天又联上了</em></h1>
+        <p class="hero-lede">按<b>活动期</b>收录，不按发文日——早官宣、晚开售的联名不会再被窗口吃掉。<b id="ledeCats">10</b> 类 IP 与品牌赛道双轴筛选，漏了什么在采集台公开可查。</p>
+        <div class="herostats">
+          <div class="stat" data-tone="berry"><b id="statTotal">—</b><span>收录联名</span></div>
+          <div class="stat" data-tone="matcha"><b id="statLive">—</b><span>正在进行</span></div>
+          <div class="stat" data-tone="grape"><b id="statIps">—</b><span>覆盖 IP</span></div>
+          <div class="stat" data-tone="amber"><b id="statGap">—</b><span>待补全</span></div>
+        </div>
+      </div>
+      <div class="ticketstack" id="ticketStack" aria-label="即将结束与即将开售"><span class="stacklabel">Ending / Upcoming</span></div>
+    </div>
+  </section>
+
+  <div class="ticker" aria-hidden="true">
+    <span class="tlabel">今日上新</span>
+    <div class="ttrack" id="tickerTrack"></div>
+  </div>
+
+  <div class="toolbar" id="toolbar">
+    <div class="wrap">
+      <div class="toolrow">
+        <div class="searchbox" id="searchBox" data-filled="0">
+          <svg aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="q" type="search" placeholder="搜品牌、IP、商品、城市…" aria-label="搜索联名" autocomplete="off">
+          <kbd>/</kbd>
+          <button class="clearq" id="clearQ" aria-label="清空搜索"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="chips" id="catChips" role="group" aria-label="IP 类型筛选"></div>
+      </div>
+      <div class="toolrow">
+        <label class="sel" id="selTrack"><span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">品牌赛道</span>
+          <select id="trackSel" aria-label="品牌赛道"><option value="all">品牌赛道 · 全部</option></select></label>
+        <label class="sel" id="selStatus"><select id="statusSel" aria-label="活动状态">
+          <option value="all">状态 · 全部</option><option value="live">进行中</option><option value="ending">最后 3 天</option><option value="upcoming">即将开售</option><option value="ended">已结束</option><option value="unknown">日期待补</option>
+        </select></label>
+        <label class="sel" id="selRegion"><select id="regionSel" aria-label="地区">
+          <option value="all">地区 · 全部</option><option value="cn">国内</option><option value="overseas">海外</option>
+        </select></label>
+        <label class="sel" id="selWindow"><select id="windowSel" aria-label="时间窗口">
+          <option value="active">活动期相交</option><option value="7">近 7 天官宣</option><option value="30">近 30 天官宣</option><option value="90">近 90 天官宣</option><option value="all">全部</option>
+        </select></label>
+        <label class="sel" id="selSort"><select id="sortSel" aria-label="排序">
+          <option value="ending">即将结束优先</option><option value="newest">最新官宣</option><option value="start">即将开售</option><option value="ipfreq">IP 最热（联名次数）</option><option value="az">品牌 A→Z</option>
+        </select></label>
+        <button class="toolbtn" id="btnDensity" aria-pressed="false" title="切换紧凑密度"><svg aria-hidden="true"><use href="#i-grid"/></svg><span>紧凑</span></button>
+        <button class="toolbtn" id="btnBulk" aria-pressed="false" title="批量选择"><svg aria-hidden="true"><use href="#i-check"/></svg><span>批量</span></button>
+        <div class="popwrap">
+          <button class="toolbtn" id="btnSaveView" aria-expanded="false" aria-controls="viewPop"><svg aria-hidden="true"><use href="#i-bookmark"/></svg><span>视图</span></button>
+          <div class="pop" id="viewPop" data-on="0" role="dialog" aria-label="保存的视图">
+            <h4>已保存的筛选组合</h4>
+            <div id="viewList"></div>
+            <div class="newview"><input id="viewName" placeholder="命名当前筛选…" aria-label="视图名称" maxlength="24"><button id="btnAddView">保存</button></div>
+          </div>
+        </div>
+        <button class="toolbtn ghost" id="btnClearFilters"><svg aria-hidden="true"><use href="#i-refresh"/></svg><span>重置</span></button>
+      </div>
+      <div class="resultline">
+        <b id="resultCount">—</b><span id="resultOf"></span>
+        <div class="activefilters" id="activeFilters"></div>
+        <span class="spacer"></span>
+        <span id="dataFlag"></span>
       </div>
     </div>
-  </header>
+  </div>
 
-  <div class="toolbar">
-    <div class="wrap">
-      <div class="toolbar-inner">
-        <div class="group" id="regionFilters">
-          <span class="glabel">地区</span>
-          <button class="pill" data-region="all">全部</button>
-          <button class="pill" data-region="cn">国内</button>
-          <button class="pill" data-region="overseas">海外</button>
+  <div class="view" id="view-radar" data-active="1">
+    <div class="wrap results">
+      <div class="bulkbar" id="bulkBar">
+        <span>已选 <span class="n" id="bulkN">0</span> 条</span>
+        <span class="spacer"></span>
+        <button data-bulk="fav">批量收藏</button>
+        <button data-bulk="remind">批量提醒</button>
+        <button data-bulk="ics">导出日历</button>
+        <button data-bulk="clear">取消选择</button>
+        <button data-bulk="delete" class="danger">删除</button>
+      </div>
+      <div class="grid" id="grid" data-density="cozy"></div>
+      <div class="loadmore" id="loadMore" hidden><button class="btn" id="btnMore"><svg aria-hidden="true"><use href="#i-down"/></svg>加载更多</button></div>
+    </div>
+  </div>
+
+  <!-- ============ 日历视图 ============ -->
+  <div class="view" id="view-calendar">
+    <div class="wrap results">
+      <div class="calhead">
+        <h2 id="calTitle">—</h2>
+        <div class="nav2">
+          <button class="iconbtn" id="calPrev" aria-label="上个月"><svg aria-hidden="true"><use href="#i-left"/></svg></button>
+          <button class="toolbtn" id="calToday">今天</button>
+          <button class="iconbtn" id="calNext" aria-label="下个月"><svg aria-hidden="true"><use href="#i-right"/></svg></button>
         </div>
-        <div class="group" id="catFilters">
-          <span class="glabel">分类</span>
-          <button class="pill" data-cat="all">全部</button>
-          <button class="pill" data-cat="game">游戏</button>
-          <button class="pill" data-cat="anime">动漫</button>
-          <button class="pill" data-cat="toy">潮玩卡通</button>
-          <button class="pill" data-cat="other">其他</button>
+        <span class="spacer"></span>
+        <div class="callegend" id="calLegend"></div>
+      </div>
+      <div class="calgrid" id="calDow"></div>
+      <div class="calgrid" id="calGrid" style="margin-top:6px"></div>
+      <div class="daypanel" id="dayPanel"></div>
+    </div>
+  </div>
+
+  <!-- ============ IP 图谱视图 ============ -->
+  <div class="view" id="view-ips">
+    <div class="wrap results">
+      <div class="sechead">
+        <h2>IP 图谱与覆盖度</h2>
+        <p>「IP 不全」不该靠感觉判断。这里把每个赛道的收录量、目标覆盖线、高频 IP 与品牌全部摊开——缺口一眼可见，点任意一项直接跳到雷达筛选。</p>
+      </div>
+      <div class="cols2">
+        <div class="panel">
+          <h3><svg style="width:16px;height:16px;color:var(--berry)" aria-hidden="true"><use href="#i-target"/></svg>赛道覆盖度</h3>
+          <p class="psub">竖线是该赛道的目标覆盖线；低于线说明源配置还不够，不是「没有联名」。</p>
+          <div id="covBars"></div>
         </div>
-        <div class="group" id="filters">
-          <span class="glabel">时间</span>
-          <button class="pill" data-days="7">7 天</button>
-          <button class="pill" data-days="30">30 天</button>
-          <button class="pill" data-days="0">全部</button>
+        <div class="panel">
+          <h3><svg style="width:16px;height:16px;color:var(--grape)" aria-hidden="true"><use href="#i-layers"/></svg>高频 IP</h3>
+          <p class="psub">按联名次数排序。点击查看该 IP 的全部联名。</p>
+          <div class="ranklist" id="ipRank"></div>
+        </div>
+      </div>
+      <div class="cols2" style="margin-top:18px">
+        <div class="panel">
+          <h3><svg style="width:16px;height:16px;color:var(--amber)" aria-hidden="true"><use href="#i-sparkle"/></svg>高频品牌</h3>
+          <p class="psub">品牌是穷举得完的入口。长期 0 条的品牌意味着源失效，而不是它没联名。</p>
+          <div class="ranklist" id="brandRank"></div>
+        </div>
+        <div class="panel">
+          <h3><svg style="width:16px;height:16px;color:var(--chili)" aria-hidden="true"><use href="#i-alert"/></svg>覆盖缺口</h3>
+          <p class="psub">自动检出的静默赛道与缺字段条目。</p>
+          <div id="gapList"></div>
         </div>
       </div>
     </div>
   </div>
 
-  <main class="wrap">
-    <div class="list" id="list"></div>
-  </main>
+  <!-- ============ 采集台视图 ============ -->
+  <div class="view" id="view-console">
+    <div class="wrap results">
+      <div class="console">
+        <h2>采集台</h2>
+        <p class="csub">漏报发生在四个环节：源覆盖、抽取、实体归一、生命周期。这里把每一环的健康度摊开——源挂了会亮红，字段缺了会进待补队列，众包线索在这里采纳入库。</p>
+        <div class="metricrow" id="consoleMetrics"></div>
+        <div class="cols2">
+          <div class="panel">
+            <h3>信源健康度</h3>
+            <p class="psub">按最近入库量与字段完整度判定。异常源可就地重试。</p>
+            <div class="srcgrid" id="srcGrid"></div>
+          </div>
+          <div class="panel">
+            <h3>待补全队列 <span id="leadCount" style="font-family:var(--font-mono);font-size:12px;color:var(--night-sub)"></span></h3>
+            <p class="psub">缺活动期 / 缺品牌 / 缺官方来源的条目。补全后完整度立即重算。</p>
+            <div id="leadList" style="max-height:430px;overflow-y:auto;padding-right:4px"></div>
+          </div>
+        </div>
+        <div class="cols2" style="margin-top:18px">
+          <div class="panel">
+            <h3>爆料审核</h3>
+            <p class="psub">访客提交的线索先进这里，采纳后写入联名库并记贡献。</p>
+            <div id="subQueue"></div>
+          </div>
+          <div class="panel">
+            <h3>贡献榜</h3>
+            <p class="psub">机器抓不到门店物料与区域限定，众包是最后一道兜底。</p>
+            <div class="contrib" id="contribList"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
-  <footer>
-    <div class="wrap">数据每日自动更新 · 点击标题查看原文 · 过期活动自动下线 · <span class="heart">♥</span> 祝你淘到喜欢的联名</div>
-  </footer>
+  <!-- ============ 收藏夹视图 ============ -->
+  <div class="view" id="view-saved">
+    <div class="wrap results">
+      <div class="sechead">
+        <h2>收藏夹与开售提醒</h2>
+        <p>拖动排序你自己的抢购清单，批量导出 .ics 直接进系统日历。提醒提前量与关键词订阅都存在本地，不上传。</p>
+      </div>
+      <div class="panel" style="margin-bottom:18px">
+        <h3><svg style="width:16px;height:16px;color:var(--amber)" aria-hidden="true"><use href="#i-bell"/></svg>提醒设置</h3>
+        <p class="psub">导出 .ics 时会按这里的提前量生成 VALARM。</p>
+        <div class="subpanel">
+          <div class="subcard">
+            <h4>开售提前提醒</h4>
+            <p>距开始日多少天触发</p>
+            <div class="stepper"><button id="leadMinus" aria-label="减少提前天数">−</button><b id="leadDays">3 天</b><button id="leadPlus" aria-label="增加提前天数">+</button></div>
+          </div>
+          <div class="subcard">
+            <h4>结束前提醒</h4>
+            <p>避免错过最后一波</p>
+            <div class="switch"><span>最后 3 天提醒</span><button class="sw" id="swEnding" role="switch" aria-checked="true" aria-label="最后 3 天提醒"></button></div>
+            <div class="switch"><span>仅提醒已收藏</span><button class="sw" id="swFavOnly" role="switch" aria-checked="false" aria-label="仅提醒已收藏"></button></div>
+          </div>
+          <div class="subcard">
+            <h4>关键词订阅</h4>
+            <p>命中的新联名会在雷达顶部高亮</p>
+            <div class="kwtags" id="kwTags"></div>
+            <div class="kwadd"><input id="kwInput" placeholder="如 chiikawa / 瑞幸" aria-label="新增订阅关键词" maxlength="20"><button id="kwAdd">订阅</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3 style="display:flex;align-items:center;gap:9px">我的清单 <span id="savedCount" style="font-family:var(--font-mono);font-size:12px;color:var(--sub)"></span>
+          <span style="flex:1"></span>
+          <button class="btn sm" id="btnExportIcs"><svg aria-hidden="true"><use href="#i-download"/></svg>导出 .ics</button>
+          <button class="btn sm danger" id="btnClearFav"><svg aria-hidden="true"><use href="#i-trash"/></svg>清空</button>
+        </h3>
+        <p class="psub">拖动左侧手柄排序，或用上下按钮微调（键盘可达）。</p>
+        <div class="savedgrid" id="savedGrid"></div>
+      </div>
+    </div>
+  </div>
+</main>
 
-  <script>
-    const cloud = WorkBuddyCloud.createWorkBuddyCloud({
-      endpoint: 'https://lianming.app.workbuddy.host',
-      publishableKey: 'wbpk_xJcfplAzA3ksc3kOcjhCiz_skTBoN3RjKP4OxECxFEmspRn7G2wpQSF'
-    });
+<footer>
+  <div class="wrap">
+    <span class="fbrand"><svg aria-hidden="true"><use href="#i-target"/></svg>联名速递</span>
+    <span>只收官方已确认 · 按活动期收录 · 过期自动归档</span>
+    <span class="spacer"></span>
+    <span class="note" id="footNote">数据每日 08:00 自动采集</span>
+  </div>
+</footer>
 
-    function fmtDate(d) {
-      if (!d) return '';
-      return String(d).slice(0, 10);
-    }
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="联名详情" aria-hidden="true"></aside>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-hidden="true"></div>
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
 
-    function esc(s) {
-      return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[c]));
-    }
-
-    const CAT_LABEL = { game: '游戏', anime: '动漫', toy: '潮玩卡通', other: '其他' };
-
-    // 在标题里高亮品牌名（粉）和 IP 名（分类色）
-    function highlightTitle(title, brand, ip) {
-      let t = esc(title);
-      const b = esc(brand);
-      let i = esc(ip);
-      if (i && i.length > 14) i = ''; // ip 脏数据（过长）不高亮，避免整行染色
-      if (i && t.indexOf(i) >= 0) {
-        t = t.split(i).join('<mark class="hl-ip">' + i + '</mark>');
-      }
-      if (b && t.indexOf(b) >= 0) {
-        t = t.split(b).join('<mark class="hl-brand">' + b + '</mark>');
-      }
-      return t;
-    }
-
-    function render(items) {
-      const list = document.getElementById('list');
-      document.getElementById('count').textContent = '共 ' + items.length + ' 条联名';
-      if (!items.length) {
-        list.innerHTML = '<div class="empty"><div class="big">♡</div>暂无数据，等待首次采集……</div>';
-        return;
-      }
-      list.innerHTML = items.map((it) => {
-        const cat = it.category || 'other';
-        const catLabel = CAT_LABEL[cat] || '';
-        const tags = [];
-        if (it.product) tags.push('<span class="t">' + esc(it.product) + '</span>');
-        const date = fmtDate(it.pub_date) || fmtDate(it.created_at);
-        return (
-          '<div class="card" data-cat="' + cat + '">' +
-            '<div class="card-top">' +
-              '<span class="chip chip-cat">' + catLabel + '</span>' +
-              (it.region === 'overseas' ? '<span class="chip chip-ovs">海外限定</span>' : '') +
-            '</div>' +
-            '<h3 class="card-title"><a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + highlightTitle(it.title, it.brand, it.ip_name) + '</a></h3>' +
-            (tags.length ? '<div class="card-tags">' + tags.join('') + '</div>' : '') +
-            '<div class="card-meta">' +
-              (date ? '<span>' + esc(date) + '</span>' : '') +
-              (it.source ? '<span class="mdot">·</span><span class="src">' + esc(it.source) + '</span>' : '') +
-              '<a class="go" href="' + esc(it.url) + '" target="_blank" rel="noopener">去看看 →</a>' +
-            '</div>' +
-          '</div>'
-        );
-      }).join('');
-    }
-
-    let currentDays = 30;
-    let currentCat = 'all';
-    let currentRegion = 'all';
-
-    async function load() {
-      const list = document.getElementById('list');
-      try {
-        let query = cloud.database.from('collabs').select('*');
-        if (currentRegion === 'cn') {
-          query = query.or('region.eq.cn,region.is.null');
-        } else if (currentRegion === 'overseas') {
-          query = query.eq('region', 'overseas');
-        }
-        if (currentCat !== 'all') {
-          query = query.eq('category', currentCat);
-        }
-        if (currentDays > 0) {
-          const since = new Date(Date.now() - currentDays * 86400000).toISOString().slice(0, 10);
-          query = query.or('pub_date.gte.' + since + ',pub_date.is.null');
-        }
-        const { data, error } = await query
-          .order('pub_date', { ascending: false, nullsFirst: false })
-          .order('created_at', { ascending: false })
-          .limit(100);
-        if (error) {
-          list.innerHTML = '<div class="error">读取失败：' + esc(error.message || JSON.stringify(error)) + '</div>';
-          return;
-        }
-        render(data || []);
-        document.getElementById('updated').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN');
-      } catch (e) {
-        list.innerHTML = '<div class="error">加载出错：' + esc(e && e.message ? e.message : e) + '</div>';
-      }
-    }
-
-    function bind(groupId, setVal, keys) {
-      document.getElementById(groupId).addEventListener('click', function (e) {
-        const btn = e.target.closest('button');
-        if (!btn) return;
-        setVal(btn.dataset[keys]);
-        document.querySelectorAll('#' + groupId + ' button').forEach(function (b) {
-          b.classList.toggle('active', b === btn);
-        });
-        load();
-      });
-    }
-
-    document.querySelector('#regionFilters button[data-region="all"]').classList.add('active');
-    document.querySelector('#catFilters button[data-cat="all"]').classList.add('active');
-    document.querySelector('#filters button[data-days="30"]').classList.add('active');
-
-    bind('regionFilters', (v) => { currentRegion = v; }, 'region');
-    bind('catFilters', (v) => { currentCat = v; }, 'cat');
-    bind('filters', (v) => { currentDays = parseInt(v, 10); }, 'days');
-
-    load();
-  </script>
+<script src="assets/preview-data.js"></script>
+<script src="assets/app.js"></script>
 </body>
 </html>

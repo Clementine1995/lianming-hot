@@ -19,30 +19,46 @@
 每天早 8 点（定时自动化，Agent 用 WebFetch/WebSearch 抓）
         │                     或本地 `npm run collect`
         ▼
-采集：SocialBeta 5 标签（品牌×IP 联名）+ 游民星空搜索（游戏联名）+ 游研社上新（IP 周边）+ 搜索兜底
+采集：SocialBeta 8 入口（总索引+7 标签）+ 游民星空搜索（all+shouyou 双频道）
+      + 游研社上新 + 新创华 15 IP×国内海外×3 页 + 搜索兜底
         │
         ▼
-过滤：只收含「×/联名/联动/携手/周边」的官方已确认 + 近 90 天时效
+过滤：传闻/评论噪声剔除 → 官方已确认（×/联名/联动/携手/周边）
+      → 时效（发文 90 天窗口 **或** 活动未结束/未开始）→ url 去重 → 跨源指纹合并
+        │
+        ▼
+ enrich：split.js 拆 brand/ip → period.js 抽活动期/阶段 → categorize.js 打 10 类 IP + 品牌赛道
         │
         ▼
 写库：mcp__genie-baas__workbuddy_cloudservice_db_exec_sql（INSERT ON CONFLICT(url) DO NOTHING）
+      本地另写 data/lianming.json + data/coverage.json（覆盖度报告）
         │
         ▼
-展示：静态 index.html 读云数据库（WorkBuddy Cloud SDK），分类 + 时效 + 海外分区
+展示：index.html + assets/app.js 全量分页读 collabs → 客户端筛选
+      五视图：雷达 / 日历 / IP 图谱 / 采集台 / 收藏夹（本地预览用 assets/preview-data.js）
 ```
 
 ## 三、目录结构
 
 ```
 lianming-hot/
-├── index.html             # 展示网页（静态，读云数据库渲染，已发布）
+├── index.html             # 展示网页骨架（五视图容器，逻辑在 assets/app.js）
+├── assets/
+│   ├── app.js             # ★ 前端逻辑（全量拉取+客户端筛选/排序/搜索/收藏/日历/采集台）
+│   ├── app.css            # 样式（含响应式；窄屏 toolbar 不 sticky，见约定 17）
+│   └── preview-data.js    # 本地预览数据（file:// 或 ?preview=1 时用；make-preview.js 生成）
 ├── sources.json           # ★ 信源配置（加信源只改这里，不改代码）
+├── db/migration.sql       # ★ collabs 表升级 DDL+回填（活动期/品牌赛道/指纹/渠道/完整度）
 ├── package.json           # type: module；scripts: { collect: node src/collect.js }
 ├── data/lianming.json     # 本地采集输出（collect.js 每次覆盖写）
+├── data/coverage.json     # 覆盖度报告（各源 raw/kept、过滤计数、缺字段统计）
+├── data/period-cache.json # 正文补抽缓存（url → 活动期/抓取日；失败不缓存、下轮重试）
 └── src/
-    ├── collect.js         # ★ 采集脚本（读 sources.json，抓取+过滤+去重，写 data/lianming.json）
-    ├── split.js           # ★ brand/ip_name 拆分（《》>英文>词典>动词切分），collect.js 引入
-    ├── categorize.js      # 分类规则（game/anime/toy/other），只用于打标、不决定采集范围
+    ├── collect.js         # ★ 采集脚本（读 sources.json，抓取+过滤+去重+enrich，写 data/）
+    ├── split.js           # ★ brand/ip_name 拆分（《》>英文>词典>动词切分）+ inferBrandBeforeIp
+    ├── categorize.js      # 10 类 IP 分类 + brandTrack 品牌赛道，只用于打标、不决定采集范围
+    ├── period.js          # ★ 活动期抽取（start/end_date，只认标题明写日期）+ inferPhase 阶段
+    ├── make-preview.js    # data/lianming.json → assets/preview-data.js（collect 后跑）
     ├── seed.js            # 初始种子（SocialBeta 首批，历史用）
     ├── seed-gamersky.js   # 游民星空灌库脚本（历史用，含手动 overseas 修正）
     ├── backfill-category.js # 分类回填（历史用）
@@ -71,8 +87,19 @@ lianming-hot/
 | source | TEXT | 来源名（如 `SocialBeta·跨界联名` / `游民星空·联动`） |
 | pub_date | DATE | 发布日期 |
 | created_at | TIMESTAMPTZ DEFAULT now() | 入库时间 |
-| category | TEXT | game / anime / toy / other |
+| category | TEXT | 10 类：toy/anime/game/food/beauty/fashion/culture/lux/life/other |
 | region | TEXT DEFAULT 'cn' | cn 国内 / overseas 海外 |
+| start_date / end_date | DATE | 活动期（period.js 从标题抽，抽不到 NULL；end 空=长期） |
+| date_source | TEXT | 日期出处（标题定档/标题日期区间/发文日推断/人工补全） |
+| phase | TEXT | upcoming 未开售 / live 在售（标题措辞推断，只影响徽章排序） |
+| brand_track | TEXT | 品牌赛道：food/toy/beauty/fashion/lux/culture/life（与 category 正交） |
+| fingerprint | TEXT | 跨源去重指纹（`t:归一化标题` 或 `bis:品牌|IP|开始日`），部分唯一索引 |
+| also_urls / also_sources | TEXT | JSON 数组字符串，跨源合并时保留的被合并条溯源 |
+| region_scope / cities / channels | TEXT | 限定范围 national/city/online/overseas + 城市/渠道 JSON 数组 |
+| completeness | SMALLINT DEFAULT 0 | 字段完整度 0-100，支撑待补全队列 |
+| last_verified_at | TIMESTAMPTZ | 最近核验时间 |
+
+**表升级状态（2026-12-03）**：`db/migration.sql` 已写好（全部 `IF NOT EXISTS`、可分次执行、含 pub_date→start_date 与 fingerprint 回填）。**是否已在云库执行未确认**——Qoder 侧会话没有 genie-baas 工具，执行/核验要在 WorkBuddy 会话里做：`mode:"migrate"` 跑 migration.sql，再跑文件末尾的校验 SELECT。前端已兼容旧表（读不到新列自动退回 pub_date 逻辑），所以迁移没跑也不会白屏。
 
 **写库工具**：`mcp__genie-baas__workbuddy_cloudservice_db_exec_sql`
 - `mode: "read"` 查询、`mode: "write"` 写数据（DML）、`mode: "migrate"` 改表结构（DDL，绕 RLS）
@@ -81,8 +108,8 @@ lianming-hot/
 ## 五、核心约定（都是踩坑踩出来的，别重蹈覆辙）
 
 1. **不写死 IP 名单，事件驱动**。信源（SocialBeta 标签页、游民星空关键词）是按"联名事件"收录的，新 IP 自动进来。`categorize.js` 里的词典只用于给已采集内容**打分类标签**，绝不用于决定采集范围。
-2. **只收官方真实**。标题须含 `×` / `联名` / `联动` / `携手` / `周边`；剔除含「传闻/网传/或将/疑似/据传/爆料」的未定内容。
-3. **时效双层**：采集层 `sources.json` 的 `publishedAfterDays=90`（抓的时候就丢旧文）；展示层网页默认 30 天窗口（可切 7 天/30 天/全部）。两层口径自洽。
+2. **只收官方真实**。标题须含 `×` / `联名` / `联动` / `携手` / `周边`；剔除含「传闻/网传/或将/疑似/据传/爆料」的未定内容。**collect.js 已实现两层**：`isRumor`（传闻词，注意 `未定(?!事件簿)` 别误杀《未定事件簿》）+ `isNoise`（评论/盘点/八卦文，游民星空 all 频道这类噪声明显多）。自动化 prompt 也要同口径。
+3. **时效看活动期，不只看发文日**：采集层 `publishedAfterDays=90` 是发文窗口，但 `isFresh` 放行「活动未结束（end_date≥今天）或尚未开始（start_date≥今天）」的条目——治「早官宣晚开售」漏报。展示层默认「活动期相交」窗口（可切近 7/30/90 天官宣/全部）。**start/end_date 只认标题明写的日期，抽不到留 NULL，绝不猜**；唯一例外是标题明说「现已发售」时用发文日做下界并在 date_source 标「发文日推断」。
 4. **海外分区**：`region` 字段。标题含「日本/韩国/海外/欧美/全球/外服/港澳台」等 → `overseas`，否则 `cn`。已知的海外活动（如必胜客×鸣潮是日本活动）即使标题没写地区，也要**手动标 overseas**。
 5. **去重用 `ON CONFLICT (url) DO NOTHING`**，`url` 列有 UNIQUE 约束。
 6. **`pub_date` 空值必须写 `NULL`，不能写空字符串**（空字符串会报 `DATABASE_22007`）。
@@ -92,22 +119,28 @@ lianming-hot/
 10. **分类优先级**（`categorize.js`）：萌系卡通（toy）> 来源标签（游戏IP/动漫IP）> 游民星空来源默认 game（除非标题明确动漫/卡通）> 词典（game > anime）> other。
 11. **brand/ip_name 拆分**（`split.js`）：从标题拆品牌和 IP 名。分隔符优先「×/x/X」，其次「携手/联动/联名」；IP 名提取优先级《》书名号 > 英文词 > 已知 IP 词典（最长匹配）> 描述动词/标点切分兜底。**只取 IP 名本身，别把描述尾巴算进去**（如"喜茶 × 智力有限设计工作室画出…"的 ip 只取"智力有限设计工作室"）。`collect.js` 与定时自动化 prompt 两处逻辑要保持一致。历史上脏数据就是"按 × 右侧整段当 IP"造成的。
 12. **SocialBeta 日期可能是相对时间**（"10小时前/X分钟前/X天前/刚刚"），`collect.js` 的 `parseDate` 已支持，按抓取当天换算；解析不出的写 NULL，别写空串（见约定 6）。`parseDate` 统一返回本地 `YYYY-MM-DD`（用 `fmtLocal`，**别用 `.toISOString()`**——它转 UTC 会让日期差一天，曾踩坑）。
-13. **新创华源（scla）是日漫授权富矿，要「遍历全部 IP」而非写死单个**：新创华代理 15 个 IP（名侦探柯南/EVA/初音未来/奥特曼/假面骑士/犬夜叉/哥斯拉/面包超人/超级战队等），每个 IP 的授权动态页结构一致：`listView/catid/18/ip/{ipId}/t/{1|2}/p/{page}.html`（1=国内、2=海外，每页 9 条）。标题在 `a[href*="pageView/catid/18/id/"]` 内的 `.l_hdlbz`，日期在 `.l_sjzh`（"2026年11月27日"格式）。region 由 tab 决定（1=cn、2=overseas），不靠标题猜。整频道都是授权动态，`collect.js` 过滤对它放行；含「×/联动/联名」的标题用 splitBrandIp 拆，否则是纯周边上新、ip=该频道 IP 名。新增 IP 时只需在 sources.json 的 `ips` 数组加一条 `{id, name}`。**乘号匹配用 `×|(?<![A-Za-z])[xX](?![A-Za-z])`，避免把 BOX/EXQUISITE 里的 X 当乘号。**
+13. **新创华源（scla）是日漫授权富矿，要「遍历全部 IP」而非写死单个**：新创华代理 15 个 IP（名侦探柯南/EVA/初音未来/奥特曼/假面骑士/犬夜叉/哥斯拉/面包超人/超级战队等），每个 IP 的授权动态页结构一致：`listView/catid/18/ip/{ipId}/t/{1|2}/p/{page}.html`（1=国内、2=海外，每页 9 条）。标题在 `a[href*="pageView/catid/18/id/"]` 内的 `.l_hdlbz`，日期在 `.l_sjzh`（"2026年11月27日"格式）。region 由 tab 决定（1=cn、2=overseas），不靠标题猜。整频道都是授权动态，`collect.js` 过滤对它放行；含「×/联动/联名」的标题用 splitBrandIp 拆，否则是纯周边上新、ip=该频道 IP 名、brand 用 `inferBrandBeforeIp` 从 IP 名前切厂牌（"怡芽面包超人营养杯面"→怡芽）。新增 IP 时只需在 sources.json 的 `ips` 数组加一条 `{id, name}`。**乘号匹配用 `×|(?<![A-Za-z])[xX](?![A-Za-z])`，避免把 BOX/EXQUISITE 里的 X 当乘号。**
+14. **跨源去重两层**：url 去重之外，collect.js 按 `fingerprint()`（归一化标题；有品牌+IP+开始日时用 `bis:` 指纹）二次合并，保留字段更全的一条，被合并条的 url/source 挂到 `also_urls/also_sources` 不丢溯源。云库侧对应 `uq_collabs_fingerprint` 部分唯一索引。
+15. **前端开关状态属性叫 `data-on`，按钮的详情 id 叫 `data-open`，两者绝不能混**：drawer/scrim/modal/viewPop 的显隐用 `data-on="1"`（CSS 选择器同），全局 click 委托用 `closest('[data-open]')` 取详情 id。2026-12-03 曾把开关也写成 data-open，导致抽屉/弹窗内任何点击（收藏/提醒/补全/输入框）都被委托截胡去重开抽屉，交互全废。改这两个属性时全局搜 `data-open` 核对。
+16. **预览数据再生成**：`npm run collect && node src/make-preview.js`。preview-data.js 只在 `file://` 或 `?preview=1` 或 SDK 缺失时用；线上读云库。改采集字段后记得重生成，否则本地预览与线上口径不一致。
+17. **窄屏（≤720px）toolbar 不 sticky**：筛选区换行后约 280px 高，sticky 会盖住半屏并挡住卡片点击（实测踩坑）。bulkbar 的 sticky top 随之改为 `nav-h + 8px`。改响应式时别把 sticky 加回去。
+18. **覆盖度是可观测指标**：collect.js 每轮写 `data/coverage.json`（各源 raw/kept/失败原因、过滤各环节计数、缺字段数、分类/赛道/地区/阶段分布）。判断「漏没漏」看它和网页采集台/IP 图谱，别靠感觉。已知缺口示例：2026-12-03 轮瑞幸/chiikawa/原神 0 条——固定源抓不到，靠自动化搜索兜底补。
+19. **正文补抽活动期**（2026-12-03 加）：标题抽不到开售日的条目再抓一次原文，`extractPeriodFromBody` 只认「活动期上下文词（预订时间/活动时间/发售时间…）+ 紧邻日期」，**调用方必须传正文容器内文本**：socialbeta `.content`、gamersky `.Mid2L_con`、scla `.l_bianjqbox`、yystv `.news-wrapper`（侧栏/推荐位全是噪声日期，gamersky 侧栏还有游戏上市日，全文扫描必抽错）。正文明说「同步上线/全国上新/现已发售」但没日期 → 官宣日作开始日下界，date_source 标「正文在售措辞」。url 级缓存 `data/period-cache.json` + 每轮新抓上限 60（按发文日倒序），抓取失败不缓存下轮重试。只填空缺、不覆盖标题已抽到的事实。卡片上仍无日期的显示「日期见原文」（不再叫"活动期待补"），真长期联名显示「长期 · 无结束日」。
 
 ## 六、信源
 
 **五路信源全景**：
-1. SocialBeta 5 标签 —— 品牌×IP 联名（主力）
-2. 游民星空搜索 —— 游戏联名（游戏主力）
+1. SocialBeta 8 入口 —— 案例总索引（单页 30 条，比标签页多）+ 7 标签：跨界联名/联名产品/IP联名/游戏IP/动漫IP/品牌周边/跨界营销（后两个 2026-12-03 实测新增，捞不打联名标签的自有周边）
+2. 游民星空搜索 —— 游戏联名（游戏主力），**channels 必须含 all**（全站）+ shouyou，只搜 shouyou 会漏网游/单机/主机/硬件联名
 3. 游研社「游研上新」—— IP 授权/官方周边上新（补充，低频）
-4. 新创华「品牌授权」—— 日漫授权动态，**遍历 15 个 IP**（柯南/EVA/初音未来/奥特曼/假面骑士/犬夜叉/哥斯拉/面包超人/超级战队等，国内+海外消息）
+4. 新创华「品牌授权」—— 日漫授权动态，**遍历 15 个 IP × 国内海外 × maxPages=3**（2026-12-03 从 1 提至 3，旧版每 IP 每 tab 只取 9 条漏更早动态）
 5. 搜索兜底 —— **品类词扫描**（「国漫 联名」「日漫 联名」「动漫 周边 上新」等通用词 + 动态时间扫），不靠枚举 IP 名单（在定时自动化 prompt 里，见第七章）
 
 **固定源在 sources.json，四种类型**：
-- `socialbeta`：SocialBeta 标签页，**单页 20 条即全部、无分页**。5 个标签：跨界联名（最全总标签）、联名产品、IP联名、游戏IP、动漫IP。
-- `gamersky`：游民星空搜索页，`urlTemplate: https://so.gamersky.com/shouyou/news?s={keyword}&p={page}`，关键词「联名/联动/周边/跨界」，分页 `&p=2,3`（每页 30 条，不足 30 条停止，maxPages=3）。
+- `socialbeta`：SocialBeta 标签页/索引页，**单页即全部、无分页**（标签 20 条、索引 30 条；?page=/?p=//page/N 实测全返回同一批）。
+- `gamersky`：游民星空搜索页，`urlTemplate: https://so.gamersky.com/{channel}/news?s={keyword}&p={page}`，`channels: ["all","shouyou"]`，关键词「联名/联动/周边/跨界」，分页 `&p=2,3`（每页 30 条，不足 30 条停止，maxPages=3）。
 - `yystv`：游研社「游研上新」标签页 `https://www.yystv.cn/ntag/393`，**IP 授权/官方周边上新**（原神官方周边、谷子、手办、盲盒，非品牌联名）。单页无分页。标题在 `a.news-item-text`（取 text 第一行），链接 `/n/xxx` 需补全域名，日期在 `.news-item` 容器 `.news-item-latest-info`（"最新回复：YYYY-MM-DD"，取日期部分）。更新频率低（10 天～几月一次），是补充源。
-- `scla`：新创华「品牌授权」列表页，`urlTemplate: https://www.scla.com.cn/Cn/Index/listView/catid/18/ip/{ip}/t/{tab}/p/{page}.html`，`ips: [{id,name}×15]`（遍历全部 IP）、`tabs: [1,2]`（1=国内、2=海外）、`maxPages: 1`（每页 9 条）。标题在 `a[href*="pageView/catid/18/id/"]` 内的 `.l_hdlbz`，日期在 `.l_sjzh`（"2026年11月27日"格式），链接补全 `https://www.scla.com.cn` 前缀。**region 由 tab 决定（1=cn、2=overseas）**；整频道放行过滤；含「×/联动/联名」用 splitBrandIp 拆，否则 ip=频道 IP 名、brand 空。
+- `scla`：新创华「品牌授权」列表页，`urlTemplate: https://www.scla.com.cn/Cn/Index/listView/catid/18/ip/{ip}/t/{tab}/p/{page}.html`，`ips: [{id,name}×15]`（遍历全部 IP）、`tabs: [1,2]`（1=国内、2=海外）、`maxPages: 3`（每页 9 条，不足 9 条自动停）。标题在 `a[href*="pageView/catid/18/id/"]` 内的 `.l_hdlbz`，日期在 `.l_sjzh`（"2026年11月27日"格式），链接补全 `https://www.scla.com.cn` 前缀。**region 由 tab 决定（1=cn、2=overseas）**；整频道放行过滤；含「×/联动/联名」用 splitBrandIp 拆，否则 ip=频道 IP 名、brand 空。
 
 **加固定源**：在 `sources.json` 的 `sources` 数组里加一条即可，`collect.js` 不用改（除非是新类型，那需要加对应的 parse 函数）。搜索兜底词在自动化 prompt 里改，见第七章。
 
@@ -115,17 +148,20 @@ lianming-hot/
 
 - id：`<本地文件 .workbuddy/local-secrets.md>`，名称「联名速递每日采集」
 - 调度：`FREQ=DAILY;BYHOUR=8;BYMINUTE=0`（每天早 8 点）
-- **重要**：自动化的 Agent **不跑 `collect.js`**，而是自己用 WebFetch 抓 SocialBeta 5 标签 + 游民星空搜索 + 游研社上新 + 新创华「品牌授权」（**遍历 15 个 IP**），再用 WebSearch 兜底，再调 `exec_sql` 写库。搜索兜底**核心是品类词扫描、不靠枚举 IP 名单**：①**动态时间扫**（治本主力，用 freshness=d1/d2 搜「联名 官宣」「国漫 联名」「日漫 联名」「动漫 周边 上新」等品类词，扫最近 1~2 天所有新联名，清单外的新 IP/品牌自动浮出）；②头部 IP/品牌必搜（兜底，防品类词漏掉的跨品类联名：宝可梦/三丽鸥/chiikawa/海绵宝宝/泡泡玛特/原神/鸣潮 + 国漫一人之下/非人哉/时光代理人/天官赐福/狐妖小红娘/魔道祖师/斩神 + 茶饮餐饮品牌星巴克/瑞幸/库迪/喜茶/奈雪/蜜雪/霸王茶姬/MANNER/肯德基/麦当劳）。**教训**：曾漏过"星巴克×宝可梦"、柯南和国漫——根因是"靠枚举 IP 名单 + 随机挑词"，所以现在改成品类词扫描为主、名单只是兜底，且新创华遍历 IP 覆盖了日漫。改采集逻辑时，**两处要同步**：`collect.js`/`sources.json`（本地脚本）和自动化的 prompt（定时任务）。
+- **重要**：自动化的 Agent **不跑 `collect.js`**，而是自己用 WebFetch 抓 SocialBeta 8 入口 + 游民星空搜索（all+shouyou）+ 游研社上新 + 新创华「品牌授权」（**遍历 15 个 IP × 2 tab × 3 页**），再用 WebSearch 兜底，再调 `exec_sql` 写库。搜索兜底**核心是品类词扫描、不靠枚举 IP 名单**：①**动态时间扫**（治本主力，用 freshness=d1/d2 搜「联名 官宣」「国漫 联名」「日漫 联名」「动漫 周边 上新」等品类词，扫最近 1~2 天所有新联名，清单外的新 IP/品牌自动浮出）；②头部 IP/品牌必搜（兜底，防品类词漏掉的跨品类联名：宝可梦/三丽鸥/chiikawa/海绵宝宝/泡泡玛特/原神/鸣潮 + 国漫一人之下/非人哉/时光代理人/天官赐福/狐妖小红娘/魔道祖师/斩神 + 茶饮餐饮品牌星巴克/瑞幸/库迪/喜茶/奈雪/蜜雪/霸王茶姬/MANNER/肯德基/麦当劳）。**教训**：曾漏过"星巴克×宝可梦"、柯南和国漫——根因是"靠枚举 IP 名单 + 随机挑词"，所以现在改成品类词扫描为主、名单只是兜底，且新创华遍历 IP 覆盖了日漫。改采集逻辑时，**两处要同步**：`collect.js`/`sources.json`（本地脚本）和自动化的 prompt（定时任务）。
+- **2026-12-03 升级后 prompt 需同步的口径**（本地 collect.js 已实现，自动化 prompt 待对齐）：①传闻词 + 评论噪声两层剔除（约定 2）；②写库带新列 `start_date/end_date/date_source/phase/brand_track/fingerprint/also_urls/also_sources`（活动期只认标题明写日期，约定 3）；③时效放行活动未结束/未开始条目；④跨源同标题合并挂 also_*；⑤单源失败不拖垮整轮；⑥缺开售日条目抓原文正文补抽活动期（容器选择器与上下文词见约定 19，正文在售措辞→官宣日下界）。
 
 ## 八、发布
 
-- 网页改完后重新发布：`workbuddy_sites_deploy`，参数 `appId: wbapp_xJcfplAzA3ksc3kOcjhCiz`、`directory: <项目路径>`、`domainPrefix: lianming`、`language: static`。
-- 数据是网页端动态读云数据库的，**改数据不用重新发布**，刷新网页即可；只有改 `index.html` 才需要重新发布。
+- 网页改完后重新发布：`workbuddy_sites_deploy`，参数 `appId: wbapp_xJcfplAzA3ksc3kOcjhCiz`、`directory: <项目路径>`、`domainPrefix: lianming`、`language: static`。**index.html 与 assets/ 一起发**（逻辑/样式已拆出 assets，只发 index.html 会 404）。
+- 数据是网页端动态读云数据库的，**改数据不用重新发布**，刷新网页即可；只有改 `index.html`/`assets/` 才需要重新发布。
 - 项目根有 `.wbapp_xJcfplAzA3ksc3kOcjhCiz.genie` 标记文件，**不要删除**（内部应用追踪用）。
+- **云侧待办（2026-12-03 挂起，需在 WorkBuddy 会话执行，Qoder 侧无 genie-baas 工具）**：①`mode:"migrate"` 执行 `db/migration.sql` 并跑校验 SELECT；②把 `data/lianming.json` 的 255 条带新列写库（INSERT ON CONFLICT(url) DO NOTHING，空日期写 NULL）；③重新发布网页；④按第七章同步自动化 prompt。本地代码与预览已验证完毕（2026-12-03 浏览器实测五视图+交互零报错）。
 
 ## 九、写代码约定
 
 - ESM（`package.json` 已 `"type": "module"`），Node 22 原生 fetch + cheerio，无构建步骤。
 - 简单方案优先：本项目规模小，能用 30 行 cheerio 解决的问题不要上框架/依赖。
-- 改动采集、分类、时效逻辑后，**跑一次 `npm run collect` 实抓验证**，看结果是否符合预期。
+- 改动采集、分类、时效逻辑后，**跑一次 `npm run collect` 实抓验证**，看结果是否符合预期；改前端后本地起静态服务开 `index.html?preview=1` 实测（先 `node src/make-preview.js` 刷新预览数据）。
+- 前端交互改动要真点一遍：抽屉内收藏/提醒/补全、弹窗输入、视图保存这几个路径曾整体失效（约定 15），只看不点发现不了。
 - 不要提交 `.env`、密钥；publishableKey 是公开的（网页里就有），不算密钥。

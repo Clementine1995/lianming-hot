@@ -9,6 +9,13 @@
   },
   "sources": [
     {
+      "id": "socialbeta-index",
+      "type": "socialbeta",
+      "name": "SocialBeta·案例总索引",
+      "url": "https://socialbeta.com/campaign",
+      "note": "全站最新案例流，单页 30 条（标签页只有 20 条）。解析结构与标签页一致，2026-12-03 实测加入。"
+    },
+    {
       "id": "socialbeta-cross",
       "type": "socialbeta",
       "name": "SocialBeta·跨界联名",
@@ -39,11 +46,27 @@
       "url": "https://socialbeta.com/tag/%E5%8A%A8%E6%BC%ABIP"
     },
     {
+      "id": "socialbeta-merch",
+      "type": "socialbeta",
+      "name": "SocialBeta·品牌周边",
+      "url": "https://socialbeta.com/tag/%E5%93%81%E7%89%8C%E5%91%A8%E8%BE%B9",
+      "note": "2026-12-03 实测新增。覆盖「麦当劳手账日历」「瑞幸比奇堡」这类不打联名标签的自有周边。"
+    },
+    {
+      "id": "socialbeta-crossmarketing",
+      "type": "socialbeta",
+      "name": "SocialBeta·跨界营销",
+      "url": "https://socialbeta.com/tag/%E8%B7%A8%E7%95%8C%E8%90%A5%E9%94%80",
+      "note": "2026-12-03 实测新增。比跨界联名更宽，能捞到只标了跨界营销的联名。"
+    },
+    {
       "id": "gamersky",
       "type": "gamersky",
       "name": "游民星空",
-      "urlTemplate": "https://so.gamersky.com/shouyou/news?s={keyword}&p={page}",
-      "keywords": ["联名", "联动", "周边", "跨界"]
+      "urlTemplate": "https://so.gamersky.com/{channel}/news?s={keyword}&p={page}",
+      "channels": ["all", "shouyou"],
+      "keywords": ["联名", "联动", "周边", "跨界"],
+      "note": "channels 必须含 all：旧版只搜 shouyou（手游），漏掉网游/单机/主机/硬件联名（致态×影之刃零、迪锐克斯×切尔诺贝利之心等）。"
     },
     {
       "id": "yystv-new",
@@ -74,7 +97,8 @@
         { "id": 32, "name": "超次元英雄传" }
       ],
       "tabs": [1, 2],
-      "maxPages": 1
+      "maxPages": 3,
+      "note": "maxPages 从 1 提到 3：每页 9 条，旧版每个 IP 每个 tab 只取最新 9 条，更早的授权动态直接漏掉。不足 9 条会自动停。"
     }
   ]
 }
