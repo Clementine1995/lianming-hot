@@ -5,7 +5,8 @@
   "description": "联名/周边信息自动采集站（轻量方案）",
   "type": "module",
   "scripts": {
-    "collect": "node src/collect.js"
+    "collect": "node src/collect.js",
+    "preview": "node src/serve.js"
   },
   "dependencies": {
     "cheerio": "^1.2.0"
