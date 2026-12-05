@@ -1,0 +1,81 @@
+// 日期字段回填脚本：读 data/lianming.json，生成 INSERT ... ON CONFLICT (url) DO UPDATE。
+// 只更新日期相关字段（start_date/end_date/date_source/phase），不动 brand/ip/fingerprint，避免撞唯一索引。
+// 用法：node src/seed-v3-backfill.js  → 生成 data/backfill-v3-batches/*.sql
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+const data = JSON.parse(readFileSync(new URL('../data/lianming.json', import.meta.url), 'utf8'))
+const items = data.items || []
+
+function normTitle(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[\s《》「」『』【】\[\]（）()·・.,，。!！?？:：;；|｜\-—~～"'’”“]/g, '')
+}
+function fingerprint(it) {
+  if (it.brand && it.ip_name && it.start_date) {
+    return `bis:${normTitle(it.brand)}|${normTitle(it.ip_name)}|${it.start_date}`
+  }
+  return `t:${normTitle(it.title)}`
+}
+function completeness(it) {
+  let n = 0
+  if (it.brand) n += 2
+  if (it.ip_name) n += 2
+  if (it.date) n += 1
+  if (it.start_date) n += 2
+  if (it.end_date) n += 1
+  if (it.product) n += 1
+  return n
+}
+
+// 单引号转义 + 剔除 ASCII 双引号（PostgreSQL 会把它当标识符导致语法错误）
+const esc = (v) => (v == null || v === '') ? 'NULL' : `'${String(v).replace(/'/g, "''").replace(/"/g, '')}'`
+
+const cols = ['title', 'brand', 'ip_name', 'product', 'url', 'source', 'pub_date', 'region', 'category',
+  'start_date', 'end_date', 'date_source', 'phase', 'brand_track', 'fingerprint', 'also_urls', 'also_sources', 'completeness']
+
+const rows = items.map((it) => {
+  const v = {
+    title: it.title,
+    brand: it.brand || null,
+    ip_name: it.ip_name || null,
+    product: it.product || null,
+    url: it.url,
+    source: it.source || null,
+    pub_date: it.date || null,
+    region: it.region || 'cn',
+    category: it.category || 'other',
+    start_date: it.start_date || null,
+    end_date: it.end_date || null,
+    date_source: it.date_source || null,
+    phase: it.phase || null,
+    brand_track: it.brand_track || null,
+    fingerprint: fingerprint(it),
+    also_urls: null,
+    also_sources: null,
+    completeness: completeness(it),
+  }
+  return `(${cols.map((c) => esc(v[c])).join(', ')})`
+})
+
+// COALESCE：本地值为 null 时保留库中原值，避免用 null 覆盖已有的「发文日推断」等日期
+const UPDATE_COLS = 'start_date = COALESCE(EXCLUDED.start_date, collabs.start_date), end_date = COALESCE(EXCLUDED.end_date, collabs.end_date), date_source = COALESCE(EXCLUDED.date_source, collabs.date_source), phase = COALESCE(EXCLUDED.phase, collabs.phase)'
+
+const B = 25
+const batches = []
+for (let i = 0; i < rows.length; i += B) batches.push(rows.slice(i, i + B).join(',\n'))
+
+const dir = fileURLToPath(new URL('../data/backfill-v3-batches', import.meta.url))
+rmSync(dir, { recursive: true, force: true })
+mkdirSync(dir, { recursive: true })
+
+batches.forEach((b, i) => {
+  const sql = `INSERT INTO collabs (${cols.join(', ')}) VALUES\n${b}\nON CONFLICT (url) DO UPDATE SET ${UPDATE_COLS};`
+  const n = String(i + 1).padStart(2, '0')
+  writeFileSync(`${dir}/vb-${n}.sql`, sql, 'utf8')
+  // 同时写单行版，便于内联执行
+  writeFileSync(`${dir}/vb-${n}.oneline.sql`, sql.replace(/\n/g, ' '), 'utf8')
+})
+
+console.log(`${rows.length} 条 → ${batches.length} 批 → data/backfill-v3-batches/`)

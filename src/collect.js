@@ -8,6 +8,9 @@ import { extractPeriod, extractPeriodFromBody, inferPhase } from './period.js'
 const CONFIG = JSON.parse(readFileSync(new URL('../sources.json', import.meta.url), 'utf8'))
 const { publishedAfterDays, fetch: fetchCfg, sources } = CONFIG
 const MAX_AGE_MS = publishedAfterDays * 86400000
+// 纯预告（upcoming 且无活动期）的独立窗口：比全局 publishedAfterDays 短，
+// 避免「即将上线」这类无日期预告长期堆积。
+const UPCOMING_NO_DATE_DAYS = 30
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'
@@ -126,7 +129,10 @@ function isFresh(item, now) {
   if (!item.date) return true
   // 用本地零点解析，避免 new Date('YYYY-MM-DD') 按 UTC 解析造成的边界偏差
   const pub = new Date(`${item.date}T00:00:00`)
-  return now - pub <= MAX_AGE_MS
+  // 纯预告（无活动期的 upcoming）用更短窗口；其余用全局 publishedAfterDays
+  const isBareUpcoming = item.phase === 'upcoming' && !item.start_date && !item.end_date
+  const windowDays = isBareUpcoming ? UPCOMING_NO_DATE_DAYS : publishedAfterDays
+  return now - pub <= windowDays * 86400000
 }
 
 // 跨源去重指纹：同一联名被多家媒体报道时 url 不同，旧版只按 url 去重会留下重复条目，

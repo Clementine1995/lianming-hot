@@ -1,0 +1,68 @@
+// 一次性写库脚本：读 data/lianming.json（collect.js 输出，带新列），生成 INSERT SQL。
+// 与 collect.js 的 fingerprint()/completeness() 口径保持一致。
+import { readFileSync, writeFileSync } from 'node:fs'
+
+const data = JSON.parse(readFileSync(new URL('../data/lianming.json', import.meta.url), 'utf8'))
+const items = data.items || []
+
+function normTitle(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[\s《》「」『』【】\[\]（）()·・.,，。!！?？:：;；|｜\-—~～"'’”“]/g, '')
+}
+function fingerprint(it) {
+  if (it.brand && it.ip_name && it.start_date) {
+    return `bis:${normTitle(it.brand)}|${normTitle(it.ip_name)}|${it.start_date}`
+  }
+  return `t:${normTitle(it.title)}`
+}
+function completeness(it) {
+  let n = 0
+  if (it.brand) n += 2
+  if (it.ip_name) n += 2
+  if (it.date) n += 1
+  if (it.start_date) n += 2
+  if (it.end_date) n += 1
+  if (it.product) n += 1
+  return n
+}
+
+const esc = (v) => (v == null || v === '') ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`
+const arr = (a) => (Array.isArray(a) && a.length) ? `'${JSON.stringify(a).replace(/'/g, "''")}'` : 'NULL'
+
+const cols = ['title', 'brand', 'ip_name', 'product', 'url', 'source', 'pub_date', 'region', 'category',
+  'start_date', 'end_date', 'date_source', 'phase', 'brand_track', 'fingerprint', 'also_urls', 'also_sources', 'completeness']
+
+const rows = items.map((it) => {
+  const v = {
+    title: it.title,
+    brand: it.brand || null,
+    ip_name: it.ip_name || null,
+    product: it.product || null,
+    url: it.url,
+    source: it.source || null,
+    pub_date: it.date || null,
+    region: it.region || 'cn',
+    category: it.category || 'other',
+    start_date: it.start_date || null,
+    end_date: it.end_date || null,
+    date_source: it.date_source || null,
+    phase: it.phase || null,
+    brand_track: it.brand_track || null,
+    fingerprint: fingerprint(it),
+    also_urls: it.also_urls || null,
+    also_sources: it.also_sources || null,
+    completeness: completeness(it),
+  }
+  return `(${cols.map((c) => (c === 'also_urls' || c === 'also_sources') ? arr(v[c]) : esc(v[c])).join(', ')})`
+})
+
+const sql = `INSERT INTO collabs (${cols.join(', ')}) VALUES\n${rows.join(',\n')}\nON CONFLICT (url) DO NOTHING;`
+writeFileSync(new URL('../data/backfill-v2.sql', import.meta.url), sql, 'utf8')
+
+// 同时输出每条的 fingerprint，便于写库前核对唯一索引冲突
+const fps = items.map((it) => ({ title: it.title, url: it.url, fp: fingerprint(it) }))
+writeFileSync(new URL('../data/backfill-v2-fp.json', import.meta.url), JSON.stringify(fps, null, 2), 'utf8')
+
+console.log(`生成 ${rows.length} 条 INSERT SQL -> data/backfill-v2.sql`)
+console.log(`指纹清单 -> data/backfill-v2-fp.json`)

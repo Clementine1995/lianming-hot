@@ -35,13 +35,17 @@ function resolveYear(month, day, anchor) {
   return new Date(y, month - 1, day)
 }
 
-const MD = '(\\d{1,2}|十[一二]?|[一二三四五六七八九])月(\\d{1,2})日'
-const YMD = '(\\d{4})年(\\d{1,2})月(\\d{1,2})日'
+const MD = '(\\d{1,2}|十[一二]?|[一二三四五六七八九])\\s*月\\s*(\\d{1,2})\\s*日'
+const YMD = '(\\d{4})\\s*年\\s*(\\d{1,2})\\s*月\\s*(\\d{1,2})\\s*日'
 
 // 开售动词：出现在日期之后，说明这个日期是活动开始
 const START_VERB = '(?:正式)?(?:开售|开抢|上线|开启|启幕|发售|上市|启动|开演|开业|开贩|登场|来袭|同步上架|上架|预定|预售|开池|开播)'
+// 活动动词（非开售）：日期后跟这类词也说明是活动开始（"11月16日邀请玩家到店"）
+const EVENT_VERB = '(?:邀请|到店|见面会|签售|展览|展出|快闪店|主题店|限定店|路演|展会|见面|开园|开馆|开幕|正式启动)'
 // 结束动词
 const END_VERB = '(?:截止|截至|结束|下线|停售|售罄为止|活动至|售卖至|限时至)'
+// 日期与动词之间可能夹着「（周五）」等括号说明，以及空格
+const GAP = '\\s*(?:[（(][^）)]*[）)])?\\s*'
 
 /**
  * 抽取活动期。
@@ -57,7 +61,7 @@ export function extractPeriod(title, pubDate = null) {
   let source = ''
 
   // 1. 完整年月日 + 开售动词："2026年12月4日正式开售"
-  let m = t.match(new RegExp(YMD + '\\s*' + START_VERB))
+  let m = t.match(new RegExp(YMD + GAP + START_VERB))
   if (m) {
     start = fmt(new Date(+m[1], +m[2] - 1, +m[3]))
     source = '标题年月日+开售动词'
@@ -65,7 +69,7 @@ export function extractPeriod(title, pubDate = null) {
 
   // 2. 月日 + 开售动词："12月4日开售" / "定档12月4日"
   if (!start) {
-    m = t.match(new RegExp(MD + '\\s*' + START_VERB))
+    m = t.match(new RegExp(MD + GAP + START_VERB))
     if (m) {
       start = fmt(resolveYear(monthOf(m[1]), +m[2], anchor))
       source = '标题月日+开售动词'
@@ -76,6 +80,15 @@ export function extractPeriod(title, pubDate = null) {
     if (m) {
       start = fmt(resolveYear(monthOf(m[1]), +m[2], anchor))
       source = '标题定档'
+    }
+  }
+
+  // 2b. 月日 + 活动动词（非开售）："11月16日邀请玩家到店"
+  if (!start) {
+    m = t.match(new RegExp(MD + GAP + EVENT_VERB))
+    if (m) {
+      start = fmt(resolveYear(monthOf(m[1]), +m[2], anchor))
+      source = '标题月日+活动动词'
     }
   }
 
@@ -116,6 +129,19 @@ export function extractPeriod(title, pubDate = null) {
   if (!start && /即日起|今日(?:正式)?(?:开售|上线|开启|发售)|今天(?:正式)?(?:开售|上线|开启|发售)/.test(t)) {
     start = fmt(anchor)
     source = '标题即日起'
+  }
+
+  // 7. 模糊日期："12月底/12月初/12月中旬" → 近似日期（推断，date_source 标注）
+  if (!start) {
+    m = t.match(/(\d{1,2}|十[一二]?|[一二三四五六七八九])\s*月\s*(底|末|初|上旬|中旬|中|下旬)/)
+    if (m) {
+      const mo = monthOf(m[1])
+      const part = m[2]
+      const daysInMonth = new Date(anchor.getFullYear(), mo, 0).getDate()
+      const day = part === '底' || part === '末' ? daysInMonth : part === '初' || part === '上旬' ? 1 : part === '下旬' ? 20 : 15
+      start = fmt(resolveYear(mo, day, anchor))
+      source = '标题模糊日期推断'
+    }
   }
 
   // 一致性兜底：结束早于开始时，说明年份推断错了，把结束推到下一年
