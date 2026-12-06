@@ -65,7 +65,7 @@
       "name": "游民星空",
       "urlTemplate": "https://so.gamersky.com/{channel}/news?s={keyword}&p={page}",
       "channels": ["all", "shouyou"],
-      "keywords": ["联名", "联动", "周边", "跨界"],
+      "keywords": ["联名", "联动", "跨界"],
       "note": "channels 必须含 all：旧版只搜 shouyou（手游），漏掉网游/单机/主机/硬件联名（致态×影之刃零、迪锐克斯×切尔诺贝利之心等）。"
     },
     {
