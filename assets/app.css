@@ -67,6 +67,9 @@
   --ease: cubic-bezier(0.22, 0.8, 0.28, 1);
 }
 
+/* 站长后台能力：仅带 ?admin=<口令> 时 body 标 data-admin="1" 才显示 */
+body:not([data-admin="1"]) [data-admin-only] { display: none !important; }
+
 [data-theme="night"] {
   --paper: #170e1c;
   --surface: #221529;

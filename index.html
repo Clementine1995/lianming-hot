@@ -76,13 +76,13 @@
       <button class="navtab" data-view="radar" aria-current="page">雷达</button>
       <button class="navtab" data-view="calendar">日历</button>
       <button class="navtab" data-view="ips">IP 图谱</button>
-      <button class="navtab" data-view="console">采集台<span class="badge" id="gapBadge" hidden>0</span></button>
-      <button class="navtab" data-view="saved">收藏夹<span class="badge" id="favBadge" hidden>0</span></button>
+      <button class="navtab" data-view="console" data-admin-only>采集台<span class="badge" id="gapBadge" hidden>0</span></button>
+      <button class="navtab" data-view="saved" data-admin-only>收藏夹<span class="badge" id="favBadge" hidden>0</span></button>
     </nav>
     <div class="navtools">
       <button class="iconbtn" id="btnSearch" aria-label="搜索联名（快捷键 /）" title="搜索 /"><svg aria-hidden="true"><use href="#i-search"/></svg></button>
       <button class="iconbtn" id="btnTheme" aria-label="切换夜间模式" aria-pressed="false" title="夜间模式"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
-      <button class="cta" id="btnSubmit" aria-label="爆料联名"><svg aria-hidden="true"><use href="#i-sparkle"/></svg><span>爆料联名</span></button>
+      <button class="cta" id="btnSubmit" aria-label="爆料联名" data-admin-only><svg aria-hidden="true"><use href="#i-sparkle"/></svg><span>爆料联名</span></button>
     </div>
   </div>
 </header>
@@ -163,11 +163,11 @@
       <div class="bulkbar" id="bulkBar">
         <span>已选 <span class="n" id="bulkN">0</span> 条</span>
         <span class="spacer"></span>
-        <button data-bulk="fav">批量收藏</button>
-        <button data-bulk="remind">批量提醒</button>
+        <button data-bulk="fav" data-admin-only>批量收藏</button>
+        <button data-bulk="remind" data-admin-only>批量提醒</button>
         <button data-bulk="ics">导出日历</button>
         <button data-bulk="clear">取消选择</button>
-        <button data-bulk="delete" class="danger">删除</button>
+        <button data-bulk="delete" class="danger" data-admin-only>删除</button>
       </div>
       <div class="grid" id="grid" data-density="cozy"></div>
       <div class="loadmore" id="loadMore" hidden><button class="btn" id="btnMore"><svg aria-hidden="true"><use href="#i-down"/></svg>加载更多</button></div>

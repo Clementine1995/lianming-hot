@@ -66,6 +66,14 @@ function fmtMD(s) { const d = parseD(s); return d ? `${d.getMonth() + 1}.${pad2(
 function fmtCN(s) { const d = parseD(s); return d ? `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日` : '—' }
 const icon = (n, cls = '') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`
 
+/* ===================== 权限：站长口令 ===================== */
+// 带 ?admin=<口令> 才显示后台能力（采集台 / 收藏夹 / 爆料 / 删除 / 补全）。
+// 这是「软门槛」：前端源码对访客可见，口令只能挡住普通访客、不是真安全；真要鉴权得上云服务登录。
+// 想换口令，改下面这个常量即可（例如改成 ?admin=mysecret）。
+const ADMIN_KEY = 'lm2026'
+const isAdmin = new URLSearchParams(location.search).get('admin') === ADMIN_KEY
+document.body.dataset.admin = isAdmin ? '1' : '0'
+
 /* ===================== 状态 ===================== */
 const LS = 'lianming.radar.v1'
 const state = {
@@ -517,8 +525,8 @@ function cardHTML(it, idx) {
       ${period}
       <div class="cardfoot">
         <span class="src" title="${esc(it.source)}">${esc(it.source || '来源未知')}</span>
-        <button class="act" data-act="remind" data-id="${esc(it.id)}" aria-pressed="${rem}" aria-label="${rem ? '取消' : '设置'}开售提醒：${esc(it.title)}">${icon('bell')}</button>
-        <button class="act" data-act="fav" data-id="${esc(it.id)}" aria-pressed="${fav}" aria-label="${fav ? '取消收藏' : '收藏'}：${esc(it.title)}">${icon(fav ? 'heart-fill' : 'heart')}</button>
+        <button class="act" data-admin-only data-act="remind" data-id="${esc(it.id)}" aria-pressed="${rem}" aria-label="${rem ? '取消' : '设置'}开售提醒：${esc(it.title)}">${icon('bell')}</button>
+        <button class="act" data-admin-only data-act="fav" data-id="${esc(it.id)}" aria-pressed="${fav}" aria-label="${fav ? '取消收藏' : '收藏'}：${esc(it.title)}">${icon(fav ? 'heart-fill' : 'heart')}</button>
         <button class="act" data-act="open" data-id="${esc(it.id)}" aria-label="查看详情：${esc(it.title)}">${icon('right')}</button>
       </div>
     </div>
@@ -547,8 +555,8 @@ function renderGrid() {
     g.innerHTML = `<div class="state">
       <svg class="art" viewBox="0 0 80 90" fill="currentColor">${GLYPHS.plush}</svg>
       <h3>${hasFilter ? '这个组合下暂时没有联名' : '联名库还是空的'}</h3>
-      <p>${hasFilter ? '换一组筛选，或把时间窗口放宽到「全部」。也可能是这个赛道确实还没被源覆盖——去 IP 图谱看缺口。' : '等首轮采集入库，或先用爆料入口补一条。'}</p>
-      <div class="row">${hasFilter ? `<button class="btn primary" id="btnEmptyReset">${icon('refresh')}清空筛选</button><button class="btn" data-goto="ips">${icon('chart')}看覆盖缺口</button>` : `<button class="btn primary" id="btnEmptySubmit">${icon('sparkle')}爆料一条</button>`}</div>
+      <p>${hasFilter ? '换一组筛选，或把时间窗口放宽到「全部」。也可能是这个赛道确实还没被源覆盖——去 IP 图谱看缺口。' : '等首轮采集入库。'}</p>
+      <div class="row">${hasFilter ? `<button class="btn primary" id="btnEmptyReset">${icon('refresh')}清空筛选</button><button class="btn" data-goto="ips">${icon('chart')}看覆盖缺口</button>` : (isAdmin ? `<button class="btn primary" id="btnEmptySubmit">${icon('sparkle')}爆料一条</button>` : '')}</div>
     </div>`
     $('#loadMore').hidden = true
     return
@@ -673,11 +681,11 @@ function renderDrawer() {
     </div></div>` : ''}
   </div>
   <div class="dfoot">
-    <button class="btn ${fav ? '' : 'primary'}" data-act="fav" data-id="${esc(it.id)}">${icon(fav ? 'heart-fill' : 'heart')}${fav ? '已收藏' : '收藏'}</button>
-    <button class="btn" data-act="remind" data-id="${esc(it.id)}" aria-pressed="${rem}">${icon('bell')}${rem ? '已提醒' : '提醒'}</button>
+    <button class="btn ${fav ? '' : 'primary'}" data-admin-only data-act="fav" data-id="${esc(it.id)}">${icon(fav ? 'heart-fill' : 'heart')}${fav ? '已收藏' : '收藏'}</button>
+    <button class="btn" data-admin-only data-act="remind" data-id="${esc(it.id)}" aria-pressed="${rem}">${icon('bell')}${rem ? '已提醒' : '提醒'}</button>
     <span class="spacer"></span>
-    <button class="btn sm" data-act="edit" data-id="${esc(it.id)}">${icon('edit')}补全</button>
-    <button class="btn sm danger" data-act="delete" data-id="${esc(it.id)}" aria-label="删除这条联名">${icon('trash')}</button>
+    <button class="btn sm" data-admin-only data-act="edit" data-id="${esc(it.id)}">${icon('edit')}补全</button>
+    <button class="btn sm danger" data-admin-only data-act="delete" data-id="${esc(it.id)}" aria-label="删除这条联名">${icon('trash')}</button>
   </div>`
 }
 function editFormHTML(it) {
@@ -1197,6 +1205,8 @@ function exportPayload() {
 
 /* ===================== 视图切换 ===================== */
 function setView(v) {
+  // 非管理员不可进入后台视图（采集台 / 收藏夹）
+  if (!isAdmin && (v === 'console' || v === 'saved')) return
   state.view = v
   document.body.dataset.view = v
   $$('.view').forEach((el) => { el.dataset.active = el.id === 'view-' + v ? '1' : '0' })
@@ -1522,9 +1532,10 @@ function bind() {
     }
   })
 
-  // 导出变更入口（页脚）
+  // 导出变更入口（页脚，仅站长）
   const f = document.createElement('button')
   f.className = 'btn sm'; f.id = 'btnExportChanges'
+  f.setAttribute('data-admin-only', '')
   f.innerHTML = icon('download') + '导出本地变更'
   f.style.marginLeft = '10px'
   $('footer .wrap').appendChild(f)
