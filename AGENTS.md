@@ -105,11 +105,13 @@ lianming-hot/
 | image_url | TEXT | 封面主图（原文正文第一张有效图；新创华从列表页 `img[src*="uploadfile"]` 取，SocialBeta/游民星空/游研社抓详情页正文图；空则前端降级生成式渐变封面） |
 
 **封面图抓取踩坑（2026-12-06 修，详见 `backfill-images.js` / `collect.js` 的 `IMG_SEL`）**：
-- 游民星空正文图要**限定在 `.Mid2L_con` 容器内**取，裸选择器会先命中频道默认 banner（shouyou 页所有文章都是同一张 `origin_202511251946547188.png`）。
-- 游民星空图片有两条 CDN：旧 `img1…/upimg/pic/…` 和新 `img1b…/new/content/…`，选择器两条都要匹配。
+- 游民星空正文图要**限定在 `.Mid2L_con` 容器内**取，裸选择器会先命中频道默认 banner（shouyou 页所有文章都是同一张 `origin_202511251946547188.png`，它其实是「逆战：未来」游戏图标，不是正文图）。
+- 游民星空正文图有**三条 CDN**：旧 `img1…/upimg/pic/…`、新 `img1b…/new/content/…`、图文 `img1…/imageYYYY/…`。选择器直接按 `.Mid2L_con img[src*="gamersky.com"]` 匹配最稳（容器内全是正文图）。
 - 游民星空正文图是 `small_` 懒加载缩略图，入库前把 `small_` → `origin_` 换更高清原图（`/(\/|_)(small)_(\d+)/` → `$1origin_$3`）。
+- 部分 shouyou 文首图是游戏 `icon.jpg`（2023 年旧图标），要跳过取下一张正文图（`/\/icon\.(jpg|png)$/` 过滤）。
 - 新创华详情页补图用 `.l_bianjqbox img[src*="ueditor/upload/image"]`（正文容器内第一张），裸 `img[src*="uploadfile/images"]` 会先命中站点 banner。
-- 部分游民星空旧文是重定向页（`data-link="…club.gamersky.com/activity/…"`，正文无图），这类留空走渐变降级；360/微博/微信/搜索兜底杂源结构各异抓不到图，也走渐变降级。
+- 部分游民星空旧文是重定向页（`data-link="…club.gamersky.com/activity/…"`，正文无图），这类留空走渐变降级。
+- 杂源（360/微博/微信/QQ/头条/新浪/donews）结构各异：360 缩略图只有 123×82 太糊、微博图 `wx*.sinaimg.cn` 无 referer 返 403、微信/QQ/头条是 JS 渲染或反爬、donews 正文 JS 渲染。这些条目补图靠 `backfill-images.js` 的通用启发式（og:image 非 logo + 内容 CDN 优先 + data-src 懒加载 + zol `t_s` 尺寸升级），能中一部分、中不了走渐变降级。
 
 **表升级状态（2026-12-03）**：`db/migration.sql` 已写好（全部 `IF NOT EXISTS`、可分次执行、含 pub_date→start_date 与 fingerprint 回填）。**是否已在云库执行未确认**——Qoder 侧会话没有 genie-baas 工具，执行/核验要在 WorkBuddy 会话里做：`mode:"migrate"` 跑 migration.sql，再跑文件末尾的校验 SELECT。前端已兼容旧表（读不到新列自动退回 pub_date 逻辑），所以迁移没跑也不会白屏。
 

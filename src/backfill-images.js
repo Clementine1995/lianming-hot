@@ -10,8 +10,8 @@ const list = JSON.parse(readFileSync(new URL('../data/missing-image-urls.json', 
 const IMG_SEL = {
   socialbeta: 'img[src*="oss-cn-hangzhou.aliyuncs.com/upload/"]',
   // 游民星空正文容器 .Mid2L_con 内才是文章主图；裸选择器会先命中频道默认 banner（shouyou 页全是同一张）
-  // 图片有两条 CDN：旧 img1…/upimg/、新 img1b…/new/content/
-  gamersky: '.Mid2L_con img[src*="gamersky.com/upimg"], .Mid2L_con img[src*="gamersky.com/new/content"]',
+  // 图片 CDN 有三条：旧 img1…/upimg/、新 img1b…/new/content/、图文 img1…/imageYYYY/，故直接按域名匹配（容器内全是正文图）
+  gamersky: '.Mid2L_con img[src*="gamersky.com"]',
   yystv: 'img[src*="alioss.yystv.cn/news/"]',
 }
 const typeOf = (url) => {

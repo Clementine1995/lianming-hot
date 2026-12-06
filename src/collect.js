@@ -533,8 +533,8 @@ async function main() {
   const IMG_SEL = {
     socialbeta: 'img[src*="oss-cn-hangzhou.aliyuncs.com/upload/"]',
     // 游民星空正文容器 .Mid2L_con 内才是文章主图；裸选择器会先命中频道默认 banner（shouyou 页全是同一张）
-    // 图片有两条 CDN：旧 img1…/upimg/、新 img1b…/new/content/
-    gamersky: '.Mid2L_con img[src*="gamersky.com/upimg"], .Mid2L_con img[src*="gamersky.com/new/content"]',
+    // 图片 CDN 有三条：旧 img1…/upimg/、新 img1b…/new/content/、图文 img1…/imageYYYY/，故直接按域名匹配（容器内全是正文图）
+    gamersky: '.Mid2L_con img[src*="gamersky.com"]',
     yystv: 'img[src*="alioss.yystv.cn/news/"]',
   }
   const IMG_MAX = 80
@@ -550,7 +550,10 @@ async function main() {
     imgFetched++
     try {
       const html = await fetchHtml(it.url)
-      let src = load(html)(IMG_SEL[type]).first().attr('src') || ''
+      // 取正文容器内第一张非 icon 的图（部分 shouyou 文首图是游戏 icon.jpg，跳过）
+      let src = load(html)(IMG_SEL[type]).toArray()
+        .map((e) => e.attribs.src || '')
+        .find((s) => s && !/\/icon\.(jpg|png)$/i.test(s)) || ''
       // 游民星空正文图是 small_ 懒加载缩略图，换成 origin_ 原图更高清
       if (type === 'gamersky' && src) src = src.replace(/(\/|_)(small)_(\d+)/, '$1origin_$3')
       it.image_url = src
