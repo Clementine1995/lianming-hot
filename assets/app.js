@@ -66,6 +66,16 @@ function fmtMD(s) { const d = parseD(s); return d ? `${d.getMonth() + 1}.${pad2(
 function fmtCN(s) { const d = parseD(s); return d ? `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日` : '—' }
 const icon = (n, cls = '') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`
 
+// 判断 ip_name 是否是可展示的有效 IP：拆词 bug 会产出「款 / 机 / 礼盒 / ...」这类后缀或单字，这些不该当 IP 展示
+const IP_SUFFIX_RE = /^(款|机|礼盒|礼包|周边|系列|单品|套餐|同款|新品|上新|限定|版本|套装|款型|发售|开售|上市)$/
+function validIp(ip) {
+  const s = (ip || '').trim()
+  if (!s || s.length === 1) return false
+  if (/^[.…·]+$/.test(s)) return false
+  if (IP_SUFFIX_RE.test(s)) return false
+  return true
+}
+
 /* ===================== 权限：站长口令 ===================== */
 // 带 ?admin=<口令> 才显示后台能力（采集台 / 收藏夹 / 爆料 / 删除 / 补全）。
 // 这是「软门槛」：前端源码对访客可见，口令只能挡住普通访客、不是真安全；真要鉴权得上云服务登录。
@@ -331,13 +341,16 @@ function filtered() {
     ipfreq: (a, b) => (freq[b.ip] || 0) - (freq[a.ip] || 0) || (b.pubDate || '').localeCompare(a.pubDate || ''),
     az: (a, b) => (a.brand || a.title).localeCompare(b.brand || b.title, 'zh-Hans-CN'),
   }
-  return list.sort(cmp[state.sort] || cmp.newest)
+  const base = cmp[state.sort] || cmp.newest
+  // 缺/坏 IP 的条目（拆词 bug 产出的「款 / ...」）整体往后放，再按所选排序
+  const quality = (it) => (validIp(it.ip) ? 0 : 1)
+  return list.sort((a, b) => quality(a) - quality(b) || base(a, b))
 }
 
 /* ===================== 封面 ===================== */
 function coverHTML(it, extraClass = '') {
-  const b = it.brand || it.ip || '联名'
-  const ipn = it.ip || it.title
+  const b = it.brand || '联名'
+  const ipn = validIp(it.ip) ? it.ip : ''
   const img = it.image
     ? `<img class="cimg" src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
     : ''
@@ -346,7 +359,7 @@ function coverHTML(it, extraClass = '') {
     <div class="pat"></div>
     <svg class="glyph" viewBox="0 0 80 90" fill="currentColor" aria-hidden="true">${GLYPHS[it.glyph]}</svg>
     <div class="top"><span class="bname">${esc(b)}</span><span class="catpill">${esc(CATMAP[it.cat].label)}</span></div>
-    <div class="bottom"><span class="xmark">×</span><div class="ipname">${esc(ipn)}</div></div>
+    ${ipn ? `<div class="bottom"><span class="xmark">×</span><div class="ipname">${esc(ipn)}</div></div>` : ''}
   </div>`
 }
 function markHTML(it) {
@@ -363,7 +376,7 @@ function highlight(it) {
     const e = esc(needle)
     if (t.includes(e)) t = t.split(e).join(`<mark class="${cls}">${e}</mark>`)
   }
-  put(it.ip, 'hl-i')
+  if (validIp(it.ip)) put(it.ip, 'hl-i')
   put(it.brand, 'hl-b')
   if (q && q.length >= 1) {
     const e = esc(q)

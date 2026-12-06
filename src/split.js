@@ -159,6 +159,9 @@ function cleanBrand(b) {
   // brand 含《...》时优先取书名号内（如"益世界《这城有良田》"→"这城有良田"）
   const books = [...t.matchAll(/《([^》]{1,40})》/g)]
   if (books.length) return books[books.length - 1][1].trim()
+  // 品牌名后接发布动词，取动词前（"CHERRY发布PIXIU80三模机械键盘" → "CHERRY"）
+  const v = t.search(/发布|官宣|宣布|预热|推出|开启|上新|上线/)
+  if (v > 0) t = t.slice(0, v).trim()
   // 去掉宣传前缀：取最后一个口号小句之后的部分
   if (PROMO_SPLIT_RE.test(t)) {
     const parts = t.split(PROMO_SPLIT_RE).map((s) => s.trim()).filter(Boolean)
@@ -190,7 +193,8 @@ const BRAND_HINTS = new Set([
 
 // 主入口：拆分标题 → { brand, ip_name }
 export function splitBrandIp(title) {
-  const t = (title || '').trim()
+  // 去掉结尾省略号（360 等源会把标题截断成「…联名...」，否则 ip 会拆成 "..."）
+  const t = (title || '').trim().replace(/[.…]{2,}\s*$/, '').trim()
   if (!t) return { brand: '', ip_name: '' }
 
   // 1. 优先 ×（全角乘法符）、或前后非英文字母的 x/X（避免把 BOX/EXQUISITE 里的 X 当乘号）
@@ -245,7 +249,17 @@ export function splitBrandIp(title) {
   }
 
   const brand = cleanBrand(left)
-  const ip = extractIp(right)
+  let ip = extractIp(right)
+
+  // 「联名款 / 联名机 / 联名礼盒 / 联名周边」：右侧只是产品后缀，不是 IP → 清空。
+  if (ip && /^(款|机|礼盒|礼包|周边|系列|单品|套餐|同款|新品|上新|限定|版本|套装|款型|发售|开售|上市)$/.test(ip)) ip = ''
+
+  // 右侧抽不到 IP（后缀词、或「A联名礼盒」这种 IP 藏在左侧）：回退到左侧词典扫一遍。
+  if (!ip && left) {
+    for (const w of SORTED_DICT) {
+      if (!BRAND_HINTS.has(w) && left.includes(w)) { ip = w; break }
+    }
+  }
 
   return { brand, ip_name: ip }
 }
@@ -302,6 +316,11 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1].rep
     '荣耀 700 系列 × 鞠婧祎一起「投鞠所好」',
     '瑞幸和和平精英联名上线',
     '光与夜之恋联名瑞幸开启',
+    // 2026-12-06 追加：联名款/联名机/联名礼盒 后缀 + 结尾省略号 + 发布动词清洗
+    'CHERRY发布PIXIU80三模机械键盘联名款',
+    '拯救者《影之刃零》联名机开售！魂大人机身帅爆',
+    '致态影之刃零联名礼盒1179元起:内含专属定制物',
+    'CHERRY XTRFY PIXIU80键盘亮相,《少女前线2:追放》莉丝贝特联名...',
   ]
   for (const s of samples) {
     console.log(JSON.stringify(splitBrandIp(s)) + '  <=  ' + s)
