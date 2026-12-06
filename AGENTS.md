@@ -154,7 +154,8 @@ lianming-hot/
 - id：`<本地文件 .workbuddy/local-secrets.md>`，名称「联名速递每日采集」
 - 调度：`FREQ=DAILY;BYHOUR=8;BYMINUTE=0`（每天早 8 点）
 - **重要**：自动化的 Agent **不跑 `collect.js`**，而是自己用 WebFetch 抓 SocialBeta 8 入口 + 游民星空搜索（all+shouyou）+ 游研社上新 + 新创华「品牌授权」（**遍历 15 个 IP × 2 tab × 3 页**），再用 WebSearch 兜底，再调 `exec_sql` 写库。搜索兜底**核心是品类词扫描、不靠枚举 IP 名单**：①**动态时间扫**（治本主力，用 freshness=d1/d2 搜「联名 官宣」「国漫 联名」「日漫 联名」「动漫 周边 上新」等品类词，扫最近 1~2 天所有新联名，清单外的新 IP/品牌自动浮出）；②头部 IP/品牌必搜（兜底，防品类词漏掉的跨品类联名：宝可梦/三丽鸥/chiikawa/海绵宝宝/泡泡玛特/原神/鸣潮 + 国漫一人之下/非人哉/时光代理人/天官赐福/狐妖小红娘/魔道祖师/斩神 + 茶饮餐饮品牌星巴克/瑞幸/库迪/喜茶/奈雪/蜜雪/霸王茶姬/MANNER/肯德基/麦当劳）。**教训**：曾漏过"星巴克×宝可梦"、柯南和国漫——根因是"靠枚举 IP 名单 + 随机挑词"，所以现在改成品类词扫描为主、名单只是兜底，且新创华遍历 IP 覆盖了日漫。改采集逻辑时，**两处要同步**：`collect.js`/`sources.json`（本地脚本）和自动化的 prompt（定时任务）。
-- **2026-12-03 升级后 prompt 需同步的口径**（本地 collect.js 已实现，自动化 prompt 待对齐）：①传闻词 + 评论噪声两层剔除（约定 2）；②写库带新列 `start_date/end_date/date_source/phase/brand_track/fingerprint/also_urls/also_sources`（活动期只认标题明写日期，约定 3）；③时效放行活动未结束/未开始条目；④跨源同标题合并挂 also_*；⑤单源失败不拖垮整轮；⑥缺开售日条目抓原文正文补抽活动期（容器选择器与上下文词见约定 19，正文在售措辞→官宣日下界）。
+- **以下 ①~⑩ 口径均已同步到自动化 prompt（2026-12-06 对齐完成）**：
+  - **2026-12-03 升级口径**：①传闻词 + 评论噪声两层剔除（约定 2）；②写库带新列 `start_date/end_date/date_source/phase/brand_track/fingerprint/also_urls/also_sources`（活动期只认标题明写日期，约定 3）；③时效放行活动未结束/未开始条目；④跨源同标题合并挂 also_*；⑤单源失败不拖垮整轮；⑥缺开售日条目抓原文正文补抽活动期（容器选择器与上下文词见约定 19，正文在售措辞→官宣日下界）。
 - **2026-12-05 追加同步口径**：⑦日期格式容错（空格/括号/活动动词）+ 模糊日期推断（X月底→月末/X月初→1日/X月中旬→15日/X月下旬→20日，date_source 标「标题模糊日期推断」，「初」排除初音未来、后跟闭店动词不推断）；⑧纯预告（upcoming 且无活动期）发文窗口收紧 30 天（`UPCOMING_NO_DATE_DAYS`），其余仍 90 天，且在正文补抽之后判定。信源层预告缺口见约定 20（①已做、②受阻）。
 - **2026-12-06 追加同步口径**：⑨季节定向扫描补未来预告：WebSearch 用与 sources.json `so-news` 相同的 keywords（联名 / 联动 官宣 / 联动 定档 / 联名 预告 / 圣诞 联名 / 跨年 联名 / 春节 联名 / 周边 上新），freshness=d7；注意多词 AND 语义会漏「官宣联动」类，单词扫描为主；结果同走传闻/噪声/时效过滤与指纹合并。⑩指纹与拆分打磨：fingerprint 品牌+IP 排序拼接、无开始日退 `bi:pair|发文年月`（约定 14）；split 无 × 标题「A与B联名…」按 与/和 再切一次（词典跨度内不切，防误伤"光与夜之恋"）、brand 尾巴去官宣动词（小米官宣→小米）、中文口号前缀+空格剥离（整合会员体系 东航→东航）。
 
@@ -163,7 +164,7 @@ lianming-hot/
 - 网页改完后重新发布：`workbuddy_sites_deploy`，参数 `appId: wbapp_xJcfplAzA3ksc3kOcjhCiz`、`directory: <项目路径>`、`domainPrefix: lianming`、`language: static`。**index.html 与 assets/ 一起发**（逻辑/样式已拆出 assets，只发 index.html 会 404）。
 - 数据是网页端动态读云数据库的，**改数据不用重新发布**，刷新网页即可；只有改 `index.html`/`assets/` 才需要重新发布。
 - 项目根有 `.wbapp_xJcfplAzA3ksc3kOcjhCiz.genie` 标记文件，**不要删除**（内部应用追踪用）。
-- **云侧待办（2026-12-03 挂起，需在 WorkBuddy 会话执行，Qoder 侧无 genie-baas 工具）**：①`mode:"migrate"` 执行 `db/migration.sql` 并跑校验 SELECT；②把 `data/lianming.json` 的 255 条带新列写库（INSERT ON CONFLICT(url) DO NOTHING，空日期写 NULL）；③重新发布网页；④按第七章同步自动化 prompt。本地代码与预览已验证完毕（2026-12-03 浏览器实测五视图+交互零报错）。
+- **云侧待办状态**：①2026-12-03 挂起的 4 件待办已于 2026-12-05 全部执行完毕（迁移建表+回填 fingerprint/start_date、采集写库 114 条新 url、重新发布网页链接不变、同步自动化 prompt ⑦⑧）；②2026-12-06 远程 31496e4 新增「360资讯定向扫描 + 指纹/拆分打磨」，其云侧待办（同步 prompt ⑨⑩ + 360 新数据写库 11 条）也于 2026-12-06 完成。**当前无挂起云侧待办。**
 
 ## 九、写代码约定
 
