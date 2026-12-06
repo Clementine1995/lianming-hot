@@ -66,7 +66,8 @@ lianming-hot/
     ├── seed-scla-backfill.js # 新创华柯南 + 国漫联名灌库（历史用，2026-12-02）
     ├── seed-v2-backfill.js  # 全量灌库 SQL 生成（历史用，2026-12-05；ON CONFLICT(url)，指纹撞索引需按清单人工核对）
     ├── seed-v3-backfill.js  # 日期字段回填 SQL 生成（历史用，2026-12-05；COALESCE 只填空，须在 v2 之后跑）
-    └── seed-image-backfill.js # 主图回填 SQL 生成（2026-12-06；按 url 批量 UPDATE image_url）
+    ├── seed-image-backfill.js # 主图回填 SQL 生成（2026-12-06；按 url 批量 UPDATE image_url）
+    └── backfill-images.js     # 缺图条目补采（读 data/missing-image-urls.json 逐条抓详情页补图，2026-12-06）
 ```
 
 ## 四、云服务与数据库
@@ -102,6 +103,13 @@ lianming-hot/
 | completeness | SMALLINT DEFAULT 0 | 字段完整度 0-100，支撑待补全队列 |
 | last_verified_at | TIMESTAMPTZ | 最近核验时间 |
 | image_url | TEXT | 封面主图（原文正文第一张有效图；新创华从列表页 `img[src*="uploadfile"]` 取，SocialBeta/游民星空/游研社抓详情页正文图；空则前端降级生成式渐变封面） |
+
+**封面图抓取踩坑（2026-12-06 修，详见 `backfill-images.js` / `collect.js` 的 `IMG_SEL`）**：
+- 游民星空正文图要**限定在 `.Mid2L_con` 容器内**取，裸选择器会先命中频道默认 banner（shouyou 页所有文章都是同一张 `origin_202511251946547188.png`）。
+- 游民星空图片有两条 CDN：旧 `img1…/upimg/pic/…` 和新 `img1b…/new/content/…`，选择器两条都要匹配。
+- 游民星空正文图是 `small_` 懒加载缩略图，入库前把 `small_` → `origin_` 换更高清原图（`/(\/|_)(small)_(\d+)/` → `$1origin_$3`）。
+- 新创华详情页补图用 `.l_bianjqbox img[src*="ueditor/upload/image"]`（正文容器内第一张），裸 `img[src*="uploadfile/images"]` 会先命中站点 banner。
+- 部分游民星空旧文是重定向页（`data-link="…club.gamersky.com/activity/…"`，正文无图），这类留空走渐变降级；360/微博/微信/搜索兜底杂源结构各异抓不到图，也走渐变降级。
 
 **表升级状态（2026-12-03）**：`db/migration.sql` 已写好（全部 `IF NOT EXISTS`、可分次执行、含 pub_date→start_date 与 fingerprint 回填）。**是否已在云库执行未确认**——Qoder 侧会话没有 genie-baas 工具，执行/核验要在 WorkBuddy 会话里做：`mode:"migrate"` 跑 migration.sql，再跑文件末尾的校验 SELECT。前端已兼容旧表（读不到新列自动退回 pub_date 逻辑），所以迁移没跑也不会白屏。
 

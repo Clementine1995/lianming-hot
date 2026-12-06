@@ -29,6 +29,7 @@ const rows = data.items.map((it, i) => ({
   cities: it.cities || [],
   channels: it.channels || [],
   region_scope: it.region_scope || '',
+  image_url: it.image_url || '',
 }))
 
 const header = `/* 本地预览数据：由 npm run collect 的真实采集结果生成（${rows.length} 条，${day}）。

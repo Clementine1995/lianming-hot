@@ -532,7 +532,9 @@ async function main() {
   // url 级缓存 + 每轮上限，失败/无图留空，前端封面降级到生成式渐变。
   const IMG_SEL = {
     socialbeta: 'img[src*="oss-cn-hangzhou.aliyuncs.com/upload/"]',
-    gamersky: 'img[src*="img1.gamersky.com/upimg"]',
+    // 游民星空正文容器 .Mid2L_con 内才是文章主图；裸选择器会先命中频道默认 banner（shouyou 页全是同一张）
+    // 图片有两条 CDN：旧 img1…/upimg/、新 img1b…/new/content/
+    gamersky: '.Mid2L_con img[src*="gamersky.com/upimg"], .Mid2L_con img[src*="gamersky.com/new/content"]',
     yystv: 'img[src*="alioss.yystv.cn/news/"]',
   }
   const IMG_MAX = 80
@@ -548,7 +550,10 @@ async function main() {
     imgFetched++
     try {
       const html = await fetchHtml(it.url)
-      it.image_url = load(html)(IMG_SEL[type]).first().attr('src') || ''
+      let src = load(html)(IMG_SEL[type]).first().attr('src') || ''
+      // 游民星空正文图是 small_ 懒加载缩略图，换成 origin_ 原图更高清
+      if (type === 'gamersky' && src) src = src.replace(/(\/|_)(small)_(\d+)/, '$1origin_$3')
+      it.image_url = src
     } catch (e) {
       // 图抓不到不影响主流程，留空走前端降级
     }
