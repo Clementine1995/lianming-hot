@@ -303,6 +303,9 @@ function parseScla(html, source, ipName = '', region = 'cn') {
     }
     const url = 'https://www.scla.com.cn' + ($a.attr('href') || '')
     const dateRaw = $a.find('.l_sjzh').first().text().trim()
+    // 列表项缩略图：img[src*="uploadfile"] 是每条的主图（pindi.png 等是固定装饰图，跳过）
+    const imgSrc = $a.find('img[src*="uploadfile"]').first().attr('src') || ''
+    const image_url = imgSrc ? 'https://www.scla.com.cn' + imgSrc : ''
     if (title && url) {
       items.push({
         title,
@@ -315,6 +318,7 @@ function parseScla(html, source, ipName = '', region = 'cn') {
         region,
         brand,
         ip_name,
+        image_url,
       })
     }
   })
@@ -524,6 +528,34 @@ async function main() {
 
   result.sort((a, b) => (b.date || '').localeCompare(a.date || ''))
 
+  // 图片抓取：新创华已在列表页抓到缩略图，其余固定信源抓详情页正文第一张图。
+  // url 级缓存 + 每轮上限，失败/无图留空，前端封面降级到生成式渐变。
+  const IMG_SEL = {
+    socialbeta: 'img[src*="oss-cn-hangzhou.aliyuncs.com/upload/"]',
+    gamersky: 'img[src*="img1.gamersky.com/upimg"]',
+    yystv: 'img[src*="alioss.yystv.cn/news/"]',
+  }
+  const IMG_MAX = 80
+  const imgCachePath = new URL('../data/image-cache.json', import.meta.url)
+  let imgCache = {}
+  try { imgCache = JSON.parse(readFileSync(imgCachePath, 'utf8')) } catch { /* 首轮无缓存 */ }
+  let imgFetched = 0
+  for (const it of result) {
+    const type = typeOf[it.sourceId]
+    if (it.image_url || !IMG_SEL[type]) continue
+    if (imgCache[it.url] !== undefined) { it.image_url = imgCache[it.url]; continue }
+    if (imgFetched >= IMG_MAX) break
+    imgFetched++
+    try {
+      const html = await fetchHtml(it.url)
+      it.image_url = load(html)(IMG_SEL[type]).first().attr('src') || ''
+    } catch (e) {
+      // 图抓不到不影响主流程，留空走前端降级
+    }
+    imgCache[it.url] = it.image_url
+    await sleep(fetchCfg.delayMs)
+  }
+
   // 覆盖度报告：让「漏了什么」变成可观测指标，而不是靠猜
   const tally = (key) => result.reduce((a, x) => {
     const k = x[key] || '(空)'
@@ -565,6 +597,7 @@ async function main() {
   )
   writeFileSync('data/coverage.json', JSON.stringify(coverage, null, 2), 'utf8')
   writeFileSync(cachePath, JSON.stringify(periodCache, null, 2), 'utf8')
+  writeFileSync(imgCachePath, JSON.stringify(imgCache, null, 2), 'utf8')
 
   console.log(`\n=== 采集完成：${counts.raw} 原始 → ${result.length} 入库 ===`)
   console.log(`    传闻剔除 ${counts.rumor} | 评论噪声 ${counts.noise} | 非联名 ${counts.notCollab} | 过期 ${counts.stale} | url重复 ${counts.dupUrl} | 跨源合并 ${counts.dupFingerprint}`)

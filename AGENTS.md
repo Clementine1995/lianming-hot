@@ -65,7 +65,8 @@ lianming-hot/
     ├── backfill-brand-ip.js # brand/ip_name 回填（历史用，2026-12-02 修复过早期脏数据）
     ├── seed-scla-backfill.js # 新创华柯南 + 国漫联名灌库（历史用，2026-12-02）
     ├── seed-v2-backfill.js  # 全量灌库 SQL 生成（历史用，2026-12-05；ON CONFLICT(url)，指纹撞索引需按清单人工核对）
-    └── seed-v3-backfill.js  # 日期字段回填 SQL 生成（历史用，2026-12-05；COALESCE 只填空，须在 v2 之后跑）
+    ├── seed-v3-backfill.js  # 日期字段回填 SQL 生成（历史用，2026-12-05；COALESCE 只填空，须在 v2 之后跑）
+    └── seed-image-backfill.js # 主图回填 SQL 生成（2026-12-06；按 url 批量 UPDATE image_url）
 ```
 
 ## 四、云服务与数据库
@@ -100,6 +101,7 @@ lianming-hot/
 | region_scope / cities / channels | TEXT | 限定范围 national/city/online/overseas + 城市/渠道 JSON 数组 |
 | completeness | SMALLINT DEFAULT 0 | 字段完整度 0-100，支撑待补全队列 |
 | last_verified_at | TIMESTAMPTZ | 最近核验时间 |
+| image_url | TEXT | 封面主图（原文正文第一张有效图；新创华从列表页 `img[src*="uploadfile"]` 取，SocialBeta/游民星空/游研社抓详情页正文图；空则前端降级生成式渐变封面） |
 
 **表升级状态（2026-12-03）**：`db/migration.sql` 已写好（全部 `IF NOT EXISTS`、可分次执行、含 pub_date→start_date 与 fingerprint 回填）。**是否已在云库执行未确认**——Qoder 侧会话没有 genie-baas 工具，执行/核验要在 WorkBuddy 会话里做：`mode:"migrate"` 跑 migration.sql，再跑文件末尾的校验 SELECT。前端已兼容旧表（读不到新列自动退回 pub_date 逻辑），所以迁移没跑也不会白屏。
 

@@ -198,6 +198,7 @@ function normalize(r, i) {
     alsoUrls: parseArr(r.also_urls), alsoSources: parseArr(r.also_sources),
     cities: parseArr(r.cities), channels: parseArr(r.channels),
     regionScope: r.region_scope || '',
+    image: r.image_url || '',
     seed: h, c1: meta.c1, c2: meta.c2, pat: PATS[h % PATS.length], glyph: pickGlyph(cat, r.title),
     local: !!r._local,
   }
@@ -329,7 +330,11 @@ function filtered() {
 function coverHTML(it, extraClass = '') {
   const b = it.brand || it.ip || '联名'
   const ipn = it.ip || it.title
+  const img = it.image
+    ? `<img class="cimg" src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+    : ''
   return `<div class="cover ${extraClass}" data-pat="${it.pat}" style="--c1:${it.c1};--c2:${it.c2}">
+    ${img}
     <div class="pat"></div>
     <svg class="glyph" viewBox="0 0 80 90" fill="currentColor" aria-hidden="true">${GLYPHS[it.glyph]}</svg>
     <div class="top"><span class="bname">${esc(b)}</span><span class="catpill">${esc(CATMAP[it.cat].label)}</span></div>

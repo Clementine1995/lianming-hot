@@ -1,0 +1,35 @@
+# 联名速递每日采集 · 精简版 Prompt（约 1300 字）
+
+> 微信小程序输入框装不下完整版时用这个。整段复制粘贴到提示词框。
+
+为「联名速递」采集最新品牌×IP联名/周边，写入云数据库，每次只补新增（url 不重复）。
+
+【采集信源】
+1. SocialBeta：抓 https://socialbeta.com/campaigns（总索引）+ 标签页「跨界联名/联名产品/IP联名/游戏IP/动漫IP/品牌周边」，标题在 .tit a，日期在 .con .date，链接补全域名。
+2. 游民星空：https://so.gamersky.com/{all|shouyou}/news?s=<关键词>&p=<页>，关键词「联名/联动/周边/跨界」各翻2页，标题在 div.t2 的 a，日期在 div.time。
+3. 游研社上新：https://www.yystv.cn/ntag/393，标题 a.news-item-text，链接 /n/xxx 补全域名，日期 .news-item-latest-info。
+4. 新创华日漫授权：https://www.scla.com.cn/Cn/Index/listView/catid/18/ip/{ipId}/t/{1国内|2海外}.html，遍历 ipId=12柯南/13EVA/16初音/18奥特曼/11假面骑士/10犬夜叉/24超级战队/26面包超人/31哥斯拉，标题 .l_hdlbz、日期 .l_sjzh，标题去「国内/海外消息」前缀，含×拆brand/ip，否则ip=该频道IP名。
+5. 搜索兜底：WebSearch 用 freshness=d1/d2 搜「联名 官宣/联名 上新/IP联名 周边/国漫 联名/日漫 联名/游戏 联名 联动」；freshness=d7 搜「圣诞 联名/跨年 联名/春节 联名/联动 定档」补未来预告；必搜 IP：宝可梦、三丽鸥、chiikawa、海绵宝宝、泡泡玛特、原神、鸣潮、柯南；国漫：一人之下、非人哉、时光代理人、天官赐福、狐妖小红娘、魔道祖师、斩神；茶饮餐饮：星巴克、瑞幸、库迪、喜茶、奈雪、蜜雪冰城、霸王茶姬、MANNER、肯德基、麦当劳。
+
+【过滤】
+剔除：传闻/网传/或将/疑似/爆料等未定内容；招聘信息；评论盘点八卦（吐槽/盘点/回顾/评测/为什么/居然/离谱/翻车/争议/身材/丝袜/玩家热议/吗？/呢？）；闭店新闻、人事/SEO垃圾。只收标题含「×/联名/联动/携手/周边」的。
+
+【时效与活动期】
+发文近90天保留，或活动未结束（end_date≥今天）或未开始（start_date≥今天）。纯预告无日期窗口30天。日期支持「2026 年1月23日」「1月23日（周五）」「1月23日发售」「11月16日邀请到店」；模糊日期「X月底→月末/X月初→1日/X中旬→15日」标「模糊推断」；抽不到留空。
+
+【分类/赛道/地区】
+category：game游戏/anime动漫/toy玩具/other（游民星空默认game；柯南/初音/奥特曼/EVA/假面骑士=anime；宝可梦/三丽鸥/海绵宝宝=toy）。
+brand_track：food/toy/beauty/fashion/lux/culture/life（茶饮餐饮=food）。
+region：默认cn；含日本/韩国/美国/海外/全球/日服/外服/港澳台或新创华海外tab=overseas。
+
+【写库】
+用 mcp__genie-baas__workbuddy_cloudservice_db_exec_sql，applicationId="wbapp_xJcfplAzA3ksc3kOcjhCiz"，mode="write"：
+INSERT INTO collabs (title,brand,ip_name,product,url,source,pub_date,region,category,start_date,end_date,date_source,phase,brand_track,fingerprint,also_urls,also_sources,completeness) VALUES (...) ON CONFLICT (url) DO NOTHING;
+- brand/ip拆分：按×（含小写x/大写X但前后非字母）拆，左brand右ip；无×按携手/联动/联名拆；左含「与/和」再切双方；ip只取IP名本身（《》>英文词>动词前切分），brand去口号前缀/周年尾巴/末尾官宣动词。
+- fingerprint：有brand+ip且含分隔符→"bis:"+双方归一化排序拼接+"|"+start_date（无start用"bi:"+pair+"|"+发文年月）；否则"t:"+归一化标题。
+- completeness：brand2+ip2+日期1+start2+end1+product1。
+- pub_date相对时间「X小时前/天前」按当天换算；空写NULL；单引号转义''。
+- 标题抽不到开售日→抓原文正文补抽（容器 .content/.Mid2L_con/.l_bianjqbox），正文明说「现已发售」→官宣日作开始日下界标「发文日推断」。
+
+【收尾】
+报告：新增几条、游戏/动漫/周边各几条、海外几条、带活动期几条、未来预告几条、缺品牌/缺日期几条。
