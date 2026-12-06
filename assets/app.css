@@ -476,6 +476,8 @@ main { position: relative; z-index: 2; padding-top: var(--nav-h); }
   font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.7px; color: #fff;
   background: rgba(0, 0, 0, 0.24); padding: 3px 7px; border-radius: 99px; backdrop-filter: blur(3px); flex-shrink: 0;
 }
+/* 授权动态标签：中性灰棕，和彩色「IP 类型」标签区分，弱化非联名条目的存在感 */
+.cover .catpill.lic { background: rgba(70, 62, 54, 0.62); color: rgba(255, 255, 255, 0.92); letter-spacing: 0.5px; }
 .cover .bottom { position: relative; z-index: 2; }
 .cover .xmark { font-family: var(--font-display); font-size: 15px; font-weight: 800; color: rgba(255, 255, 255, 0.82); line-height: 1; }
 .cover .ipname {

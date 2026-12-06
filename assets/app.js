@@ -207,10 +207,12 @@ function normalize(r, i) {
   const h = hash(id + r.title)
   const meta = CATMAP[cat]
   const track = r.brand_track || guessTrack(brand, r.title)
+  // 授权动态（只有 IP、无品牌方）vs 联名（品牌×IP 双方都有）
+  const ctype = r.collab_type || (brand ? 'collab' : 'licensing')
   const it = {
     id, title: String(r.title).trim(), brand, ip, product: r.product || '',
     url: r.url || '', source: r.source || '', pubDate: pub,
-    createdAt: r.created_at || null, cat, track,
+    createdAt: r.created_at || null, cat, track, ctype,
     region: r.region === 'overseas' ? 'overseas' : 'cn',
     start, end, phase: r.phase || '', dateSource: r.date_source || '',
     alsoUrls: parseArr(r.also_urls), alsoSources: parseArr(r.also_sources),
@@ -342,24 +344,32 @@ function filtered() {
     az: (a, b) => (a.brand || a.title).localeCompare(b.brand || b.title, 'zh-Hans-CN'),
   }
   const base = cmp[state.sort] || cmp.newest
-  // 缺/坏 IP 的条目（拆词 bug 产出的「款 / ...」）整体往后放，再按所选排序
-  const quality = (it) => (validIp(it.ip) ? 0 : 1)
+  // 排序优先级：正常联名 > 缺 IP 联名 > 授权动态（只有 IP、无品牌方）
+  const quality = (it) => (it.ctype === 'licensing' ? 2 : (validIp(it.ip) ? 0 : 1))
   return list.sort((a, b) => quality(a) - quality(b) || base(a, b))
 }
 
 /* ===================== 封面 ===================== */
 function coverHTML(it, extraClass = '') {
+  const isLic = it.ctype === 'licensing'
   const b = it.brand || '联名'
   const ipn = validIp(it.ip) ? it.ip : ''
   const img = it.image
     ? `<img class="cimg" src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
     : ''
-  return `<div class="cover ${extraClass}" data-pat="${it.pat}" style="--c1:${it.c1};--c2:${it.c2}">
+  // 授权动态：左上显示 IP 名 + 灰色「授权动态」标签，右下不显示「×」（无对家品牌）
+  const top = isLic
+    ? `<div class="top"><span class="bname">${esc(it.ip || '授权动态')}</span><span class="catpill lic">授权动态</span></div>`
+    : `<div class="top"><span class="bname">${esc(b)}</span><span class="catpill">${esc(CATMAP[it.cat].label)}</span></div>`
+  const bottom = !isLic && ipn
+    ? `<div class="bottom"><span class="xmark">×</span><div class="ipname">${esc(ipn)}</div></div>`
+    : ''
+  return `<div class="cover ${extraClass}${isLic ? ' lic' : ''}" data-pat="${it.pat}" style="--c1:${it.c1};--c2:${it.c2}">
     ${img}
     <div class="pat"></div>
     <svg class="glyph" viewBox="0 0 80 90" fill="currentColor" aria-hidden="true">${GLYPHS[it.glyph]}</svg>
-    <div class="top"><span class="bname">${esc(b)}</span><span class="catpill">${esc(CATMAP[it.cat].label)}</span></div>
-    ${ipn ? `<div class="bottom"><span class="xmark">×</span><div class="ipname">${esc(ipn)}</div></div>` : ''}
+    ${top}
+    ${bottom}
   </div>`
 }
 function markHTML(it) {

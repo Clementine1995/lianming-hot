@@ -103,6 +103,7 @@ lianming-hot/
 | completeness | SMALLINT DEFAULT 0 | 字段完整度 0-100，支撑待补全队列 |
 | last_verified_at | TIMESTAMPTZ | 最近核验时间 |
 | image_url | TEXT | 封面主图（原文正文第一张有效图；新创华从列表页 `img[src*="uploadfile"]` 取，SocialBeta/游民星空/游研社抓详情页正文图；空则前端降级生成式渐变封面） |
+| collab_type | TEXT DEFAULT 'collab' | 联名类型：`collab`=品牌×IP 联名 / `licensing`=授权动态（只有 IP、无品牌方）。前端据此打「授权动态」标签并排序靠后；`normalize` 有兜底（brand 空则判 licensing） |
 
 **封面图抓取踩坑（2026-12-06 修，详见 `backfill-images.js` / `collect.js` 的 `IMG_SEL`）**：
 - 游民星空正文图要**限定在 `.Mid2L_con` 容器内**取，裸选择器会先命中频道默认 banner（shouyou 页所有文章都是同一张 `origin_202511251946547188.png`，它其实是「逆战：未来」游戏图标，不是正文图）。
