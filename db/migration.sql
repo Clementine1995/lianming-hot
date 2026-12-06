@@ -42,7 +42,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_collabs_fingerprint ON collabs (fingerprint
 -- 注意这是保守估计，真实活动期仍需靠标题抽取或人工补全。
 UPDATE collabs SET start_date = pub_date WHERE start_date IS NULL AND pub_date IS NOT NULL;
 
--- 回填 fingerprint（与 src/collect.js 的 fingerprint() 口径一致：归一化标题）
+-- 回填 fingerprint（旧行保守口径：归一化标题。新写入走 collect.js 的 bi/bis 口径：
+-- 品牌+IP 排序拼接，有开始日 bis:pair|start，无开始日 bi:pair|发文年月）
 UPDATE collabs
 SET fingerprint = 't:' || regexp_replace(lower(title), '[\s《》「」『』【】\[\]（）()·・.,，。!！?？:：;；|｜\-—~～"''’”“]', '', 'g')
 WHERE fingerprint IS NULL;

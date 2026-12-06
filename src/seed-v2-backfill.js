@@ -11,8 +11,11 @@ function normTitle(s) {
     .replace(/[\s《》「」『』【】\[\]（）()·・.,，。!！?？:：;；|｜\-—~～"'’”“]/g, '')
 }
 function fingerprint(it) {
-  if (it.brand && it.ip_name && it.start_date) {
-    return `bis:${normTitle(it.brand)}|${normTitle(it.ip_name)}|${it.start_date}`
+  // 与 collect.js 同口径：纯周边上新保留 t:；联名标题品牌/IP 排序拼接，无活动期退发文年月
+  if (it.brand && it.ip_name && /×|(?<![A-Za-z])[xX](?![A-Za-z])|携手|联动|联名/.test(it.title)) {
+    const pair = [normTitle(it.brand), normTitle(it.ip_name)].sort().join('|')
+    if (it.start_date) return `bis:${pair}|${it.start_date}`
+    return `bi:${pair}|${(it.date || '').slice(0, 7)}`
   }
   return `t:${normTitle(it.title)}`
 }
@@ -60,7 +63,8 @@ const rows = items.map((it) => {
 const sql = `INSERT INTO collabs (${cols.join(', ')}) VALUES\n${rows.join(',\n')}\nON CONFLICT (url) DO NOTHING;`
 writeFileSync(new URL('../data/backfill-v2.sql', import.meta.url), sql, 'utf8')
 
-// 同时输出每条的 fingerprint，便于写库前核对唯一索引冲突
+// 同时输出每条的 fingerprint：ON CONFLICT(url) 不覆盖 uq_collabs_fingerprint，
+// 「新 url 但指纹与库中已有行相同」会让整条 INSERT 报唯一违例，写库前必须按此清单核对
 const fps = items.map((it) => ({ title: it.title, url: it.url, fp: fingerprint(it) }))
 writeFileSync(new URL('../data/backfill-v2-fp.json', import.meta.url), JSON.stringify(fps, null, 2), 'utf8')
 

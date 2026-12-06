@@ -1,5 +1,7 @@
 // 日期字段回填脚本：读 data/lianming.json，生成 INSERT ... ON CONFLICT (url) DO UPDATE。
-// 只更新日期相关字段（start_date/end_date/date_source/phase），不动 brand/ip/fingerprint，避免撞唯一索引。
+// 冲突时只更新日期相关字段（start_date/end_date/date_source/phase），不动 brand/ip/fingerprint。
+// 前提：ON CONFLICT 只认 url，不覆盖 uq_collabs_fingerprint——「新 url 但指纹撞库中已有行」仍会整批报错。
+//       所以必须在 v2 灌库之后跑（url 已全部在库），或先按指纹核对剔除冲突行。
 // 用法：node src/seed-v3-backfill.js  → 生成 data/backfill-v3-batches/*.sql
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -13,8 +15,11 @@ function normTitle(s) {
     .replace(/[\s《》「」『』【】\[\]（）()·・.,，。!！?？:：;；|｜\-—~～"'’”“]/g, '')
 }
 function fingerprint(it) {
-  if (it.brand && it.ip_name && it.start_date) {
-    return `bis:${normTitle(it.brand)}|${normTitle(it.ip_name)}|${it.start_date}`
+  // 与 collect.js 同口径：纯周边上新保留 t:；联名标题品牌/IP 排序拼接，无活动期退发文年月
+  if (it.brand && it.ip_name && /×|(?<![A-Za-z])[xX](?![A-Za-z])|携手|联动|联名/.test(it.title)) {
+    const pair = [normTitle(it.brand), normTitle(it.ip_name)].sort().join('|')
+    if (it.start_date) return `bis:${pair}|${it.start_date}`
+    return `bi:${pair}|${(it.date || '').slice(0, 7)}`
   }
   return `t:${normTitle(it.title)}`
 }
@@ -29,8 +34,8 @@ function completeness(it) {
   return n
 }
 
-// 单引号转义 + 剔除 ASCII 双引号（PostgreSQL 会把它当标识符导致语法错误）
-const esc = (v) => (v == null || v === '') ? 'NULL' : `'${String(v).replace(/'/g, "''").replace(/"/g, '')}'`
+// 单引号转义即可：单引号字符串里的双引号是普通字符，不会被 PG 当标识符
+const esc = (v) => (v == null || v === '') ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`
 
 const cols = ['title', 'brand', 'ip_name', 'product', 'url', 'source', 'pub_date', 'region', 'category',
   'start_date', 'end_date', 'date_source', 'phase', 'brand_track', 'fingerprint', 'also_urls', 'also_sources', 'completeness']

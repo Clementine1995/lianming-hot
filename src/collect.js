@@ -102,11 +102,11 @@ function isRumor(title) {
   return RUMOR_RE.test(title || '')
 }
 
-// 评论/盘点/八卦文：标题含「联动」但不是联名公告。
+// 评论/盘点/八卦/闭店新闻：标题含「联动/周边」但不是联名公告。
 // 游民星空改用 all 全站频道后这类噪声明显变多（"联动才是主业？瑞幸现在咖啡不咋地"），
-// 它们违反「只收官方已确认」，必须挡掉。
+// 它们违反「只收官方已确认」，必须挡掉。「周边」也会误命中邻周商户（"广场闭店 周边商户搬走"）。
 const NOISE_RE =
-  /不咋地|也烂|太显眼|被改成|官方道歉|吐槽|盘点|回顾|评测|试玩|前瞻|详解|分析|为什么|凭什么|居然|竟然|离谱|炸裂|翻车|争议|风波|最爱|身材|丝袜|成人影星|大妈|油亮|如何评价|你怎么看|玩家热议|网友热议|评论区|冲上热搜|引发热议|吗？|呢？|？$|\?$/
+  /不咋地|也烂|太显眼|被改成|官方道歉|吐槽|盘点|回顾|评测|试玩|前瞻|详解|分析|为什么|凭什么|居然|竟然|离谱|炸裂|翻车|争议|风波|闭店|撤店|结业|关停|专利|特惠|促销|优惠券|干部|人事|任命|靠谱|购票平台|成功举办|隆重举行|圆满落幕|最爱|身材|丝袜|成人影星|大妈|油亮|如何评价|你怎么看|玩家热议|网友热议|评论区|冲上热搜|引发热议|吗？|呢？|？$|\?$/
 
 function isNoise(title) {
   return NOISE_RE.test(title || '')
@@ -144,8 +144,13 @@ function normTitle(s) {
 }
 
 function fingerprint(it) {
-  if (it.brand && it.ip_name && it.start_date) {
-    return `bis:${normTitle(it.brand)}|${normTitle(it.ip_name)}|${it.start_date}`
+  // 纯周边上新（标题无联名分隔符）每条是独立商品，不按 pair 合并，保留 t:
+  if (it.brand && it.ip_name && /×|(?<![A-Za-z])[xX](?![A-Za-z])|携手|联动|联名/.test(it.title)) {
+    // 品牌/IP 排序后拼接：媒体标题常把双方写反（"原神联动小米" vs "小米×原神"）
+    const pair = [normTitle(it.brand), normTitle(it.ip_name)].sort().join('|')
+    if (it.start_date) return `bis:${pair}|${it.start_date}`
+    // 无活动期时退「品牌+IP+发文年月」：同月官宣的同一事件跨源合并，不同月波次不混
+    return `bi:${pair}|${(it.date || '').slice(0, 7)}`
   }
   return `t:${normTitle(it.title)}`
 }
@@ -160,6 +165,35 @@ function completeness(it) {
   if (it.end_date) n += 1
   if (it.product) n += 1
   return n
+}
+
+// search（360 资讯）：.res-list 容器，a[title] 是完整标题（避开 <em> 高亮残片），
+// span.time 是发布时间（相对/绝对都走 parseDate），p.summary 是摘要（供正文补抽免抓原文）。
+function parseSearch(html, source) {
+  const $ = load(html)
+  const items = []
+  $('.res-list').each((_, el) => {
+    const $el = $(el)
+    const $a = $el.find('a[href]').first()
+    const title = ($a.attr('title') || $a.find('h3').text() || '').trim()
+    const url = $a.attr('href') || ''
+    const dateRaw = $el.find('span.time').first().text().trim()
+    const snippet = $el.find('p.summary').first().text().trim()
+    if (title && url && /^https?:/.test(url)) {
+      items.push({
+        title,
+        url,
+        dateRaw,
+        date: parseDate(dateRaw),
+        tags: [],
+        snippet,
+        source,
+        category: categorize(source, title),
+        region: detectRegion(title),
+      })
+    }
+  })
+  return items
 }
 
 function parseSocialBeta(html, source) {
@@ -335,6 +369,21 @@ async function collectSource(source, now) {
     }
     return items
   }
+  // search：引擎侧时间参数不可靠，时效靠客户端解析 span.time 硬过滤；无时间戳的卡片（广告等）直接丢
+  if (source.type === 'search') {
+    const items = []
+    const windowMs = (source.freshnessDays || 7) * 86400000
+    for (const kw of source.keywords) {
+      const url = source.urlTemplate.replace('{keyword}', encodeURIComponent(kw))
+      console.log(`    ${kw} ...`)
+      const html = await fetchHtml(url)
+      // 360 的 pn 分页实测不可靠（pn=2 返回去年旧闻），每词只取时间排序首页 10 条
+      items.push(...parseSearch(html, `${source.name}·${kw}`)
+        .filter((it) => it.date && now - new Date(`${it.date}T00:00:00`) <= windowMs))
+      await sleep(fetchCfg.delayMs)
+    }
+    return items
+  }
   // yystv：单页无分页
   if (source.type === 'yystv') {
     const html = await fetchHtml(source.url)
@@ -406,6 +455,12 @@ async function main() {
     if (!it.start_date && p.start_date) { it.start_date = p.start_date; hit = true }
     if (!it.end_date && p.end_date) { it.end_date = p.end_date; hit = true }
     if (hit) { if (p.date_source) it.date_source = p.date_source; bodyFilled++ }
+  }
+  // search 源：snippet 是短文本、无侧栏噪声，直接跑正文补抽，不抓原文也不占 BODY_MAX 额度
+  for (const it of all) {
+    if (typeOf[it.sourceId] === 'search' && !it.start_date && it.snippet) {
+      applyBody(it, extractPeriodFromBody(it.snippet, it.date))
+    }
   }
   const pending = all
     .filter((it) => !it.start_date && BODY_SEL[typeOf[it.sourceId]])

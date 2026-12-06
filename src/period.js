@@ -132,8 +132,9 @@ export function extractPeriod(title, pubDate = null) {
   }
 
   // 7. 模糊日期："12月底/12月初/12月中旬" → 近似日期（推断，date_source 标注）
+  // 「初」加负 lookahead：否则「12月初音未来…」会把 IP 名当成「月初」
   if (!start) {
-    m = t.match(/(\d{1,2}|十[一二]?|[一二三四五六七八九])\s*月\s*(底|末|初|上旬|中旬|中|下旬)/)
+    m = t.match(/(\d{1,2}|十[一二]?|[一二三四五六七八九])\s*月\s*(底|末|初(?!音)|上旬|中旬|中|下旬)(?!\s*(?:闭店|结业|撤店|关闭|停业|关停))/)
     if (m) {
       const mo = monthOf(m[1])
       const part = m[2]
@@ -235,8 +236,8 @@ export function inferPhase(title) {
   return ''
 }
 
-// 命令行自测：node src/period.js
-if (process.argv[1] && import.meta.url.endsWith('/period.js')) {
+// 命令行自测：node src/period.js（只在作为入口脚本时跑，被 collect.js import 时不跑）
+if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('/period.js')) {
   const samples = [
     ['4周年即将启幕！《太空杀》×《十日终焉》联动定档12月4日', '2026-11-28'],
     ['TANITA×初音未来联动电子体温计 已开始预售！', '2026-11-25'],
@@ -250,6 +251,8 @@ if (process.argv[1] && import.meta.url.endsWith('/period.js')) {
     ['瑞幸欢迎比奇堡的居民入驻！', '2026-12-02'],
     ['假面骑士×Artverse 头雕系列vol.1 上海CTE玩具展 首次展出', '2026-11-10'],
     ['1月5日开启预售', '2026-12-20'],
+    ['12月初音未来×瑞幸联动开启', '2026-12-01'],
+    ['胖东来生活广场12月底闭店 周边已有商户搬走', '2026-12-01'],
   ]
   for (const [t, d] of samples) {
     console.log(JSON.stringify({ ...extractPeriod(t, d), phase: inferPhase(t) }), '<=', t)

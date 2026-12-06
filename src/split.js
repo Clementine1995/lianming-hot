@@ -115,8 +115,8 @@ const STOP_RE = /画出|呈现|打造|推出|开启|一起|共赴|共同|携手|
 // 宣传前缀：品牌名前面挂着的口号小句（"光耀首发，英雄登场！奥特曼" → "奥特曼"）
 const PROMO_SPLIT_RE = /[，,！!。；;｜|]/
 
-// 品牌名尾巴：副标题 / 周年 / 年份（"初音未来·未来有你2026" → "初音未来"）
-const BRAND_TAIL_RE = /(?:[·・].*|\s*\d+\s*周年.*|\s*\d{4}\s*年?.*)$/
+// 品牌名尾巴：副标题 / 周年 / 年份 / 系列（"初音未来·未来有你2026" → "初音未来"、"荣耀 700 系列" → "荣耀"）
+const BRAND_TAIL_RE = /(?:[·・].*|\s*\d+\s*周年.*|\s*\d+\s*系列.*|\s*\d{4}\s*年?.*)$/
 
 // 提取 IP 名（参数是分隔符右侧的字符串）
 function extractIp(s) {
@@ -166,10 +166,15 @@ function cleanBrand(b) {
   }
   // 去掉【】前缀标记
   t = t.replace(/^【[^】]{0,12}】\s*/, '').trim()
+  // 中文口号前缀+空格+品牌（"整合会员体系 东航" → "东航"）；英文带空格品牌（Sony Store）不动
+  const sp = t.split(/\s+/).filter(Boolean)
+  if (sp.length > 1 && sp.slice(0, -1).every((s) => /^[一-龥]{4,}$/.test(s)) && /^[一-龥]{2,8}$/.test(sp[sp.length - 1])) {
+    t = sp[sp.length - 1]
+  }
   // 去掉副标题 / 周年 / 年份尾巴
   t = t.replace(BRAND_TAIL_RE, '').trim()
-  // 去掉末尾分隔词残留（按"词"匹配，避免字符类误删"联名/成名"里的单字）
-  return t.replace(/(?:携手|联动|联名|\s)+$/g, '').trim()
+  // 去掉末尾分隔词/官宣动词残留（按"词"匹配，避免字符类误删"联名/成名"里的单字）
+  return t.replace(/(?:携手|联动|联名|官宣|宣布|预热|推出|开启|合作|\s)+$/g, '').trim()
 }
 
 // 无分隔符标题里，开头往往是品牌而不是 IP（"瑞幸欢迎比奇堡的居民入驻！"）。
@@ -218,8 +223,28 @@ export function splitBrandIp(title) {
   }
 
   const idx = sep.index
-  const brand = cleanBrand(t.slice(0, idx))
+  const left = t.slice(0, idx)
   const right = t.slice(idx + sepText.length)
+
+  // 「A与B联名…」：双方都写在动词分隔符左侧时，再按 与/和 切一次
+  // （"鹰角网络与ATK联名推出…" → 鹰角网络 / ATK）。词典跨度内的 与/和 不切（"光与夜之恋"）。
+  if (/^(携手|联动|联名)$/.test(sepText)) {
+    const m = left.match(/[与和]/)
+    if (m && m.index >= 2) {
+      const i = m.index
+      const spanned = SORTED_DICT.some((w) => {
+        const s = left.indexOf(w)
+        return s >= 0 && s < i && i < s + w.length
+      })
+      if (!spanned) {
+        const b = cleanBrand(left.slice(0, i))
+        const ip2 = extractIp(left.slice(i + 1))
+        if (b && ip2) return { brand: b, ip_name: ip2 }
+      }
+    }
+  }
+
+  const brand = cleanBrand(left)
   const ip = extractIp(right)
 
   return { brand, ip_name: ip }
@@ -269,6 +294,14 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1].rep
     'piapro characters xクッピーラムネ 联动浴球在唐吉坷德限定发售',
     '沪上阿姨 ×《某某》重温不一样的「开学季」',
     'piapro characters×广博｜演出开始系列首发',
+    // 2026-12-06 新增：无 × 标题的动词切分 / 双方同侧样本
+    '小米官宣联动原神!或推出魈主题手环定制版',
+    '鹰角网络与ATK联名推出2027新春限定礼盒 售价359元含定制鼠标及键帽',
+    '鹰角网络携手ATK推出2027新春联名周边套装 涵盖鼠标键帽等多样好物',
+    '整合会员体系 东航与华住会开启联名合作',
+    '荣耀 700 系列 × 鞠婧祎一起「投鞠所好」',
+    '瑞幸和和平精英联名上线',
+    '光与夜之恋联名瑞幸开启',
   ]
   for (const s of samples) {
     console.log(JSON.stringify(splitBrandIp(s)) + '  <=  ' + s)
