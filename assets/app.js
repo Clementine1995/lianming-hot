@@ -76,6 +76,18 @@ function validIp(ip) {
   return true
 }
 
+// IP 热度分层：热门 IP 往前，政务/酒类/展会等冷门联名往后。
+// 只做「顺位微调」，排序主键仍是 quality → ipHeat → 所选排序（ending/newest/...）。
+// HOT 优先于 LOW 判断，避免「合肥轨道×一人之下」这类热门 IP 搭冷门品牌方时被误压。
+const HOT_IP_RE = /(原神|王者荣耀|崩坏|绝区零|明日方舟|英雄联盟|无畏契约|鹅鸭杀|恋与深空|如鸢|光遇|剑来|影之刃|鸣潮|第五人格|蛋仔派对|火影|海贼王|jojo|一人之下|时光代理人|天官赐福|狐妖小红娘|间谍过家家|进击的巨人|葬送的芙莉莲|芙莉莲|新世纪福音战士|eva|名侦探柯南|初音未来|奥特曼|假面骑士|哈利波特|霍格沃茨|吉卜力|龙猫|千与千寻|哈尔|咒术回战|鬼灭之刃|宝可梦|迪士尼|米奇|唐老鸭|漫威|复仇者|蜘蛛侠|钢铁侠|星球大战|星战|芭比|哆啦a梦|蜡笔小新|樱桃小丸子|chiikawa|吉伊卡哇|海绵宝宝|三丽鸥|泡泡玛特|labubu|the monsters|史努比|hellokitty|carebears|line ?friends|小黄人|神偷奶爸|疯狂动物城|星之卡比|马里奥|索尼克|芝麻街|姆明)/i
+const LOW_IP_RE = /(航展|白酒|茅台|五粮液|酒业|酒类|展会|博览会|政务|纪念币|纪念钞|银行|保险|地产|军工|航空展|南方\+)/
+function ipHeat(it) {
+  const s = `${it.ip || ''} ${it.brand || ''} ${it.title || ''}`
+  if (HOT_IP_RE.test(s)) return 0
+  if (LOW_IP_RE.test(s)) return 2
+  return 1
+}
+
 /* ===================== 权限：站长口令 ===================== */
 // 带 ?admin=<口令> 才显示后台能力（采集台 / 收藏夹 / 爆料 / 删除 / 补全）。
 // 这是「软门槛」：前端源码对访客可见，口令只能挡住普通访客、不是真安全；真要鉴权得上云服务登录。
@@ -344,9 +356,9 @@ function filtered() {
     az: (a, b) => (a.brand || a.title).localeCompare(b.brand || b.title, 'zh-Hans-CN'),
   }
   const base = cmp[state.sort] || cmp.newest
-  // 排序优先级：正常联名 > 缺 IP 联名 > 授权动态（只有 IP、无品牌方）
+  // 排序优先级：正常联名 > 缺 IP 联名 > 授权动态（只有 IP、无品牌方），再按 IP 热度微调（热门前、冷门后），最后套所选排序
   const quality = (it) => (it.ctype === 'licensing' ? 2 : (validIp(it.ip) ? 0 : 1))
-  return list.sort((a, b) => quality(a) - quality(b) || base(a, b))
+  return list.sort((a, b) => quality(a) - quality(b) || ipHeat(a) - ipHeat(b) || base(a, b))
 }
 
 /* ===================== 封面 ===================== */
