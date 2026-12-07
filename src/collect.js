@@ -537,6 +537,16 @@ async function main() {
     gamersky: '.Mid2L_con img[src*="gamersky.com"]',
     yystv: 'img[src*="alioss.yystv.cn/news/"]',
   }
+  // search 源（360 资讯）的条目 url 是门户文章（qq/sina/163/nfnews 等），无特定选择器，
+  // 用 og:image + 可直链 CDN 白名单兜底抓封面。白名单只收「无防盗链/可外链」的媒体 CDN，
+  // 微博 wx*.sinaimg.cn（需 referer，前端 no-referrer 会 403）与微信 mmbiz.qpic.cn（反爬）不在此列。
+  const PORTAL_IMG_RE = /(inews\.gtimg|n\.sinaimg|media\.nfnews|objectmc.*aliyuncs|nimg\.ws\.126|a\.zdmimg|media\.4anet|cdn\.sounova|oss-cn-hangzhou\.aliyuncs)/i
+  const fetchPortalImage = ($) => {
+    const og = $('meta[property="og:image"]').attr('content') || $('meta[name="og:image"]').attr('content') || ''
+    if (og && /\.(jpg|jpeg|png|webp)/i.test(og) && !/logo|share|avatar|default/i.test(og)) return (og.startsWith('//') ? 'https:' + og : og).replace(/^http:\/\//, 'https://')
+    const imgs = $('img').toArray().map((e) => e.attribs.src || e.attribs['data-src'] || '').filter(Boolean)
+    return (imgs.find((s) => PORTAL_IMG_RE.test(s) && /\.(jpg|jpeg|png|webp)/i.test(s) && !/logo|icon|avatar|qrcode|sprite|loading|default/i.test(s)) || '').replace(/^http:\/\//, 'https://')
+  }
   const IMG_MAX = 80
   const imgCachePath = new URL('../data/image-cache.json', import.meta.url)
   let imgCache = {}
@@ -544,18 +554,25 @@ async function main() {
   let imgFetched = 0
   for (const it of result) {
     const type = typeOf[it.sourceId]
-    if (it.image_url || !IMG_SEL[type]) continue
+    if (it.image_url) continue
+    const isSearch = type === 'search'
+    if (!isSearch && !IMG_SEL[type]) continue
     if (imgCache[it.url] !== undefined) { it.image_url = imgCache[it.url]; continue }
     if (imgFetched >= IMG_MAX) break
     imgFetched++
     try {
       const html = await fetchHtml(it.url)
-      // 取正文容器内第一张非 icon 的图（部分 shouyou 文首图是游戏 icon.jpg，跳过）
-      let src = load(html)(IMG_SEL[type]).toArray()
-        .map((e) => e.attribs.src || '')
-        .find((s) => s && !/\/icon\.(jpg|png)$/i.test(s)) || ''
-      // 游民星空正文图是 small_ 懒加载缩略图，换成 origin_ 原图更高清
-      if (type === 'gamersky' && src) src = src.replace(/(\/|_)(small)_(\d+)/, '$1origin_$3')
+      let src = ''
+      if (isSearch) {
+        src = fetchPortalImage(load(html))
+      } else {
+        // 取正文容器内第一张非 icon 的图（部分 shouyou 文首图是游戏 icon.jpg，跳过）
+        src = load(html)(IMG_SEL[type]).toArray()
+          .map((e) => e.attribs.src || '')
+          .find((s) => s && !/\/icon\.(jpg|png)$/i.test(s)) || ''
+        // 游民星空正文图是 small_ 懒加载缩略图，换成 origin_ 原图更高清
+        if (type === 'gamersky' && src) src = src.replace(/(\/|_)(small)_(\d+)/, '$1origin_$3')
+      }
       it.image_url = src
     } catch (e) {
       // 图抓不到不影响主流程，留空走前端降级

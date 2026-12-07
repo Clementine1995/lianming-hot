@@ -115,6 +115,8 @@ lianming-hot/
 - 部分游民星空旧文是重定向页（`data-link="…club.gamersky.com/activity/…"`，正文无图），这类留空走渐变降级。
 - 杂源（360/微博/微信/QQ/头条/新浪/donews）结构各异：360 缩略图只有 123×82 太糊、微博图 `wx*.sinaimg.cn` 无 referer 返 403、微信/QQ/头条是 JS 渲染或反爬、donews 正文 JS 渲染。这些条目补图靠 `backfill-images.js` 的通用启发式（og:image 非 logo + 内容 CDN 优先 + data-src 懒加载 + zol `t_s` 尺寸升级），能中一部分、中不了走渐变降级。
 
+**门户 og:image 兜底 + 可直链 CDN 白名单（2026-12-07 加）**：搜索兜底 / 角研社周刊补漏的条目，url 是门户文章（news.qq.com / new.qq.com / sina / 163 / nfnews / cet / sohu 等），无固定信源选择器。`collect.js` 加了 `fetchPortalImage()`（search 型信源用）：先取 `meta[property="og:image"]` / `meta[name="og:image"]`，命中「可直链 CDN 白名单」才用，否则扫正文 `<img>` 按白名单挑第一张。**白名单（无防盗链/可外链，前端 no-referrer 也能加载）**：`inews.gtimg.com`、`n.sinaimg.cn`、`media.nfnews.com`、`objectmc* 开头 aliyuncs`、`nimg.ws.126.net`、`a.zdmimg.com`、`media.4anet.com`、`cdn.sounova.com`、`socialbeta.oss-cn-hangzhou.aliyuncs.com`、`image-cdn.hypb.st`、`upload-bbs.miyoushe.com`。**不直链（跳过）**：微博图 `wx*.sinaimg.cn`（需 referer，前端 no-referrer 返 403）、微信图 `mmbiz.qpic.cn`（反爬）、`pics0.baidu.com` 等聚合页图。`http://` 开头统一升 `https://`。自动化 prompt 的 image_url 规则已同步这套白名单（2026-12-07）。
+
 **表升级状态（2026-12-03）**：`db/migration.sql` 已写好（全部 `IF NOT EXISTS`、可分次执行、含 pub_date→start_date 与 fingerprint 回填）。**是否已在云库执行未确认**——Qoder 侧会话没有 genie-baas 工具，执行/核验要在 WorkBuddy 会话里做：`mode:"migrate"` 跑 migration.sql，再跑文件末尾的校验 SELECT。前端已兼容旧表（读不到新列自动退回 pub_date 逻辑），所以迁移没跑也不会白屏。
 
 **写库工具**：`mcp__genie-baas__workbuddy_cloudservice_db_exec_sql`
