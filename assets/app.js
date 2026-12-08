@@ -280,11 +280,12 @@ function computeStatus(it) {
   if (it.end && it.end < t) return 'ended'
   if (it.end && dayDiff(it.end, t) <= 3) return 'ending'
   if (it.end) return 'live'
+  // 官方还在预告（phase=upcoming）的优先，不能因为官宣久就推定已结束
+  if (it.phase === 'upcoming') return 'upcoming'
   // 没有结束日：原文没写，不代表长期有效。按开始日（没开始日就用官宣日）算日龄，过久就推定已结束
   const ref = it.start || it.pubDate
   if (!ref) return 'unknown'
   if (dayDiff(t, ref) > ASSUME_ENDED_DAYS) return 'gone'
-  if (it.phase === 'upcoming') return 'upcoming'
   return 'live'
 }
 function missingFields(it) {
@@ -557,7 +558,9 @@ function cardHTML(it, idx) {
       <span class="cd" ${it.end && !ended ? `data-cd="${esc(it.id)}"` : ''}>${esc(cd)}</span>
     </div>`
   } else {
-    period = `<div class="period"><span>${it.pubDate ? fmtMD(it.pubDate) + ' 官宣' : '日期未知'}</span><span class="bar"><i style="width:18%;opacity:.4"></i></span><span class="cd" style="color:var(--amber)">日期见原文</span></div>`
+    const gone = it.status === 'gone'
+    const cd = gone ? '结束日未官宣' : '日期见原文'
+    period = `<div class="period" data-ended="${gone ? 1 : 0}"><span>${it.pubDate ? fmtMD(it.pubDate) + ' 官宣' : '日期未知'}</span><span class="bar"><i style="width:${gone ? '100%' : '18%'};${gone ? '' : 'opacity:.4'}"></i></span><span class="cd"${gone ? '' : ' style="color:var(--amber)"'}>${cd}</span></div>`
   }
   const tags = []
   if (it.region === 'overseas') tags.push(`<span class="tag" data-tone="overseas">${icon('pin')}海外</span>`)
