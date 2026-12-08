@@ -145,12 +145,14 @@ function normTitle(s) {
 
 function fingerprint(it) {
   // 纯周边上新（标题无联名分隔符）每条是独立商品，不按 pair 合并，保留 t:
-  if (it.brand && it.ip_name && /×|(?<![A-Za-z])[xX](?![A-Za-z])|携手|联动|联名/.test(it.title)) {
+  if (it.brand && it.ip_name && /×|(?<![A-Za-z])[xX](?![A-Za-z])|[&＆](?![A-Za-z])|携手|联动|联名/.test(it.title)) {
     // 品牌/IP 排序后拼接：媒体标题常把双方写反（"原神联动小米" vs "小米×原神"）
     const pair = [normTitle(it.brand), normTitle(it.ip_name)].sort().join('|')
     if (it.start_date) return `bis:${pair}|${it.start_date}`
     // 无活动期时退「品牌+IP+发文年月」：同月官宣的同一事件跨源合并，不同月波次不混
-    return `bi:${pair}|${(it.date || '').slice(0, 7)}`
+    if (it.date) return `bi:${pair}|${it.date.slice(0, 7)}`
+    // 发文日也缺失时不能退 `bi:pair|`：同品牌×同 IP 的无日期事件（不同波次/不同商品）会被并成一条，
+    // 写库时撞 uq_collabs_fingerprint 导致整批 INSERT 失败 → 退 t:
   }
   return `t:${normTitle(it.title)}`
 }
@@ -492,8 +494,14 @@ async function main() {
     await sleep(fetchCfg.delayMs)
   }
 
-  const counts = { raw: all.length, rumor: 0, noise: 0, notCollab: 0, stale: 0, dupUrl: 0, dupFingerprint: 0 }
+  // inferPhase 只看标题措辞（"1月5日开启预售" 里的「开启预售」会被判成 live），
+  // 但 start_date 落在未来就说明还没开卖，必须是 upcoming。
+  const today = fmtLocal(now)
+  for (const it of all) {
+    if (it.start_date && it.start_date > today) it.phase = 'upcoming'
+  }
 
+  const counts = { raw: all.length, rumor: 0, noise: 0, notCollab: 0, stale: 0, dupUrl: 0, dupFingerprint: 0 }
   const byUrl = new Set()
   const byFp = new Map()
   const result = []

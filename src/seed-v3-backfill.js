@@ -15,11 +15,11 @@ function normTitle(s) {
     .replace(/[\s《》「」『』【】\[\]（）()·・.,，。!！?？:：;；|｜\-—~～"'’”“]/g, '')
 }
 function fingerprint(it) {
-  // 与 collect.js 同口径：纯周边上新保留 t:；联名标题品牌/IP 排序拼接，无活动期退发文年月
-  if (it.brand && it.ip_name && /×|(?<![A-Za-z])[xX](?![A-Za-z])|携手|联动|联名/.test(it.title)) {
+  // 与 collect.js 同口径：纯周边上新保留 t:；联名标题品牌/IP 排序拼接，无活动期退发文年月，发文日也缺则退 t:
+  if (it.brand && it.ip_name && /×|(?<![A-Za-z])[xX](?![A-Za-z])|[&＆](?![A-Za-z])|携手|联动|联名/.test(it.title)) {
     const pair = [normTitle(it.brand), normTitle(it.ip_name)].sort().join('|')
     if (it.start_date) return `bis:${pair}|${it.start_date}`
-    return `bi:${pair}|${(it.date || '').slice(0, 7)}`
+    if (it.date) return `bi:${pair}|${it.date.slice(0, 7)}`
   }
   return `t:${normTitle(it.title)}`
 }

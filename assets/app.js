@@ -603,6 +603,19 @@ function renderGrid() {
 }
 
 /* ===================== 渲染：详情抽屉 ===================== */
+// 移动端系统「返回」手势（iOS 左缘右滑 / Android 侧滑返回）会直接离开页面，
+// 打开抽屉时压一条 history，让返回手势先变成「关抽屉」。
+let drawerPushed = false
+function pushDrawerHistory() {
+  if (drawerPushed) return
+  history.pushState({ lmDrawer: 1 }, '')
+  drawerPushed = true
+}
+window.addEventListener('popstate', () => {
+  drawerPushed = false
+  if (state.drawerId) closeDrawer()
+})
+
 function openDrawer(id, edit = false) {
   const it = state.items.find((x) => x.id === id)
   if (!it) return
@@ -612,6 +625,7 @@ function openDrawer(id, edit = false) {
   $('#drawer').setAttribute('aria-hidden', 'false')
   $('#scrim').dataset.on = '1'
   document.body.style.overflow = 'hidden'
+  pushDrawerHistory()
   setTimeout(() => { const f = $('#drawer .dclose'); if (f) f.focus() }, 60)
 }
 function closeDrawer() {
@@ -622,6 +636,7 @@ function closeDrawer() {
     $('#scrim').dataset.on = '0'
     document.body.style.overflow = ''
   }
+  if (drawerPushed) { drawerPushed = false; history.back() }
 }
 function renderDrawer() {
   const it = state.items.find((x) => x.id === state.drawerId)
@@ -1455,6 +1470,38 @@ function bind() {
     if (e.target.closest('.dclose')) { if (state.drawerEdit) { state.drawerEdit = false; renderDrawer() } else closeDrawer() }
     if (e.target.closest('#btnSaveEdit')) saveEdit()
   })
+  // 抽屉内右滑跟手关闭；只有横向占优才接管，纵向留给正文滚动，编辑态不拦截（避免和输入框手势打架）
+  {
+    const dEl = $('#drawer')
+    let sw = null
+    dEl.addEventListener('touchstart', (e) => {
+      if (state.drawerEdit || e.touches.length !== 1) { sw = null; return }
+      sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, on: false }
+    }, { passive: true })
+    dEl.addEventListener('touchmove', (e) => {
+      if (!sw) return
+      const dx = e.touches[0].clientX - sw.x
+      const dy = e.touches[0].clientY - sw.y
+      if (!sw.on) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+        if (dx <= 0 || Math.abs(dx) < Math.abs(dy) * 1.2) { sw = null; return }
+        sw.on = true
+        dEl.style.transition = 'none'
+      }
+      sw.dx = Math.max(0, dx)
+      dEl.style.transform = `translateX(${sw.dx}px)`
+    }, { passive: true })
+    const endSwipe = () => {
+      if (!sw) return
+      const s = sw
+      sw = null
+      dEl.style.transition = ''
+      dEl.style.transform = ''
+      if (s.on && s.dx > Math.min(120, dEl.offsetWidth * 0.3)) closeDrawer()
+    }
+    dEl.addEventListener('touchend', endSwipe)
+    dEl.addEventListener('touchcancel', endSwipe)
+  }
   $('#modal').addEventListener('click', (e) => {
     if (e.target === $('#modal')) closeModal()
     if (e.target.closest('#btnDoSubmit')) doSubmit()

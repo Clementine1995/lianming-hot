@@ -248,7 +248,7 @@ export function splitBrandIp(title) {
     }
   }
 
-  const brand = cleanBrand(left)
+  let brand = cleanBrand(left)
   let ip = extractIp(right)
 
   // 「联名款 / 联名机 / 联名礼盒 / 联名周边」：右侧只是产品后缀，不是 IP → 清空。
@@ -257,7 +257,19 @@ export function splitBrandIp(title) {
   // 右侧抽不到 IP（后缀词、或「A联名礼盒」这种 IP 藏在左侧）：回退到左侧词典扫一遍。
   if (!ip && left) {
     for (const w of SORTED_DICT) {
-      if (!BRAND_HINTS.has(w) && left.includes(w)) { ip = w; break }
+      if (!BRAND_HINTS.has(w) && left.includes(w)) {
+        ip = w
+        // brand 尾部残留同一个 IP（"致态影之刃零联名礼盒" / "拯救者《影之刃零》联名机"）会让 pair 退化成
+        // 「IP|IP」，既与其它源的写法对不上、也会让不同品牌的同 IP 联名撞同一指纹 → 从 brand 里剥掉。
+        if (brand.endsWith(w)) {
+          const i = left.indexOf(w)
+          let rest = left.slice(0, i) + left.slice(i + w.length)
+          if (rest.endsWith('》')) rest = rest.slice(0, -1)
+          if (rest.endsWith('《')) rest = rest.slice(0, -1)
+          brand = cleanBrand(rest)
+        }
+        break
+      }
     }
   }
 

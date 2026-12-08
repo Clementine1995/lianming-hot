@@ -596,6 +596,7 @@ body[data-bulk="1"] .bulkbar { display: flex; animation: popin 0.22s var(--ease)
   background: var(--paper); border-left: 1px solid var(--line-strong); box-shadow: var(--shadow-lg);
   transform: translateX(102%); transition: transform 0.38s var(--ease);
   display: flex; flex-direction: column; overflow: hidden;
+  touch-action: pan-y; /* 横向手势归 JS（右滑关闭），纵向留给正文滚动 */
 }
 .drawer[data-on="1"] { transform: none; }
 .drawer .dhead { position: relative; flex-shrink: 0; }
