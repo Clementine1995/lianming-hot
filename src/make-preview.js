@@ -36,9 +36,33 @@ const header = `/* 本地预览数据：由 npm run collect 的真实采集结�
    仅在 file:// 打开或 ?preview=1 时使用；线上站点读云数据库 collabs 表。
    重新生成：node src/make-preview.js */
 `
+
+// 待审队列：discovery 源里没通过正文确证的条目（data/review-queue.json）。
+// 线上读不到本地文件，所以只在预览模式里进采集台的线索队列，采纳后走「导出回灌云端」。
+let queue = []
+try {
+  queue = JSON.parse(readFileSync(new URL('../data/review-queue.json', import.meta.url), 'utf8')).items || []
+} catch { /* 还没跑过带确证的采集 */ }
+const leads = queue.map((q, i) => ({
+  id: `rv-${i}`,
+  review: true,
+  title: q.title,
+  sub: `待确证：${(q.reasons || []).join('；')}`,
+  conf: (q.score || 0) * 20,
+  url: q.url || '',
+  source: q.source || '',
+  pub: q.date || null,
+  brand: q.brand || '',
+  ip: q.ip_name || '',
+  cat: q.category || 'other',
+  region: q.region || 'cn',
+  start: q.start_date || null,
+  end: q.end_date || null,
+}))
+
 writeFileSync(
   new URL('../assets/preview-data.js', import.meta.url),
-  header + 'window.PREVIEW_ROWS = ' + JSON.stringify(rows) + ';\n',
+  header + 'window.PREVIEW_ROWS = ' + JSON.stringify(rows) + ';\nwindow.PREVIEW_LEADS = ' + JSON.stringify(leads) + ';\n',
   'utf8',
 )
-console.log(`preview-data.js 已生成：${rows.length} 条（${day}）`)
+console.log(`preview-data.js 已生成：${rows.length} 条（${day}），待审线索 ${leads.length} 条`)

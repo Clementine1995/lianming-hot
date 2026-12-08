@@ -105,12 +105,11 @@ const LS = 'lianming.radar.v1'
 const state = {
   view: 'radar',
   q: '', cat: 'all', track: 'all', status: 'all', region: 'all', window: 'active', sort: 'young',
-  density: 'cozy', theme: 'day', bulk: false,
+  density: 'cozy', theme: 'day',
   items: [], loading: true, error: null, truncated: false, preview: false,
   page: 1, perPage: 24,
-  favs: [], favOrder: [], reminders: {}, leads: [], subs: [], contrib: [],
+  favs: [], favOrder: [], reminders: {}, leads: [], leadDone: [], subs: [], contrib: [],
   views: [], keywords: [], leadDays: 3, swEnding: true, swFavOnly: false,
-  selection: new Set(),
   drawerId: null, drawerEdit: false, modal: null,
   calMonth: null, calDay: null,
   sourceHealth: {},
@@ -121,7 +120,7 @@ function persist() {
   try {
     localStorage.setItem(LS, JSON.stringify({
       theme: state.theme, density: state.density, favs: state.favs, favOrder: state.favOrder,
-      reminders: state.reminders, leads: state.leads, subs: state.subs, contrib: state.contrib,
+      reminders: state.reminders, leads: state.leads, leadDone: state.leadDone, subs: state.subs, contrib: state.contrib,
       views: state.views, keywords: state.keywords, leadDays: state.leadDays,
       swEnding: state.swEnding, swFavOnly: state.swFavOnly,
       overrides: state.overrides || {}, deleted: state.deleted || [], extra: state.extra || [],
@@ -137,7 +136,7 @@ function restore() {
     const s = JSON.parse(raw)
     Object.assign(state, {
       theme: s.theme || 'day', density: s.density || 'cozy', favs: s.favs || [], favOrder: s.favOrder || [],
-      reminders: s.reminders || {}, leads: s.leads || [], subs: s.subs || [], contrib: s.contrib || [],
+      reminders: s.reminders || {}, leads: s.leads || [], leadDone: s.leadDone || [], subs: s.subs || [], contrib: s.contrib || [],
       views: s.views || [], keywords: s.keywords || [], leadDays: s.leadDays ?? 3,
       swEnding: s.swEnding !== false, swFavOnly: !!s.swFavOnly,
       overrides: s.overrides || {}, deleted: s.deleted || [], extra: s.extra || [],
@@ -191,6 +190,7 @@ async function loadData() {
     if (isPreviewMode()) {
       state.preview = true
       rows = (window.PREVIEW_ROWS || []).slice()
+      seedReviewLeads()
       await new Promise((r) => setTimeout(r, 420)) // 让骨架屏可见，避免闪烁
     } else {
       const r = await fetchCloudRows()
@@ -497,9 +497,7 @@ function renderToolbar() {
   $('#selWindow').dataset.active = state.window !== 'active' ? 1 : 0
   $('#selSort').dataset.active = state.sort !== 'young' ? 1 : 0
   $('#btnDensity').setAttribute('aria-pressed', String(state.density === 'compact'))
-  $('#btnBulk').setAttribute('aria-pressed', String(state.bulk))
   $('#grid').dataset.density = state.density
-  document.body.dataset.bulk = state.bulk ? '1' : '0'
   $('#searchBox').dataset.filled = state.q ? '1' : '0'
   if ($('#q').value !== state.q) $('#q').value = state.q
 
@@ -519,7 +517,6 @@ function renderToolbar() {
   const kwHit = state.keywords.length ? list.filter((it) => state.keywords.some((k) => `${it.title}${it.brand}${it.ip}`.toLowerCase().includes(k.toLowerCase()))).length : 0
   $('#dataFlag').innerHTML = (state.preview ? '<span class="previewflag">本地预览数据</span>' : '') +
     (kwHit ? `<span class="previewflag" style="background:var(--grape-wash);color:var(--grape);border-color:color-mix(in srgb,var(--grape) 30%,transparent)">订阅命中 ${kwHit}</span>` : '')
-  $('#bulkN').textContent = state.selection.size
   renderViewList()
 }
 function renderViewList() {
@@ -534,7 +531,6 @@ function cardHTML(it, idx) {
   const st = STATUS[it.status]
   const fav = state.favs.includes(it.id)
   const rem = !!state.reminders[it.id]
-  const sel = state.selection.has(it.id)
   const t = todayStr()
   let period = ''
   if (it.start || it.end) {
@@ -558,10 +554,9 @@ function cardHTML(it, idx) {
   if (it.track) tags.push(`<span class="tag" data-tone="track" style="--cat:${CATMAP[it.cat].c}">${esc(TRACKMAP[it.track] || it.track)}</span>`)
   if (it.cities.length) tags.push(`<span class="tag" data-tone="city">${icon('pin')}${esc(it.cities.slice(0, 2).join('/'))}</span>`)
   if (it.product) tags.push(`<span class="tag">${esc(String(it.product).slice(0, 14))}</span>`)
-  if (it.missing.length >= 3) tags.push(`<span class="tag" style="color:var(--amber);border-color:color-mix(in srgb,var(--amber) 30%,transparent)">缺 ${it.missing.length} 项</span>`)
+  if (it.missing.length >= 3) tags.push(`<span class="tag" data-admin-only style="color:var(--amber);border-color:color-mix(in srgb,var(--amber) 30%,transparent)">缺 ${it.missing.length} 项</span>`)
 
-  return `<article class="card" data-cat="${it.cat}" data-id="${esc(it.id)}" data-fav="${fav ? 1 : 0}" data-selected="${sel ? 1 : 0}" style="--cat:${CATMAP[it.cat].c};animation-delay:${Math.min(idx, 12) * 26}ms">
-    <button class="act" data-act="select" data-id="${esc(it.id)}" aria-pressed="${sel}" aria-label="选择 ${esc(it.title)}">${icon('check')}</button>
+  return `<article class="card" data-cat="${it.cat}" data-id="${esc(it.id)}" data-fav="${fav ? 1 : 0}" style="--cat:${CATMAP[it.cat].c};animation-delay:${Math.min(idx, 12) * 26}ms">
     ${it.status !== 'live' ? `<span class="ribbon" data-s="${it.status}" style="--rc:${st.c}"><i></i>${st.label}</span>` : `<span class="ribbon" data-s="live" style="--rc:${st.c}"><i></i>${st.label}</span>`}
     <button data-open="${esc(it.id)}" style="display:block;width:100%;text-align:left" aria-label="查看 ${esc(it.title)} 详情">${coverHTML(it)}</button>
     <div class="cardbody">
@@ -580,6 +575,43 @@ function cardHTML(it, idx) {
 function skeletonHTML(n = 6) {
   return Array.from({ length: n }, () => '<div class="skel"><div class="sc"></div><div class="sl"></div><div class="sl s"></div></div>').join('')
 }
+/* ===================== 触屏：卡片滚动揭示 ===================== */
+// 移动端没有 hover 抬起，改成「贴纸贴到纸上」：卡片滚进视口才落位（CSS 只在 ≤720px 认 data-reveal）。
+// 桌面端不受影响；不支持 IntersectionObserver 时直接全部显示。
+let revealObserver = null
+const revealedIds = new Set()
+function revealCards() {
+  const cards = document.querySelectorAll('#grid .card')
+  if (!cards.length) return
+  const show = (c) => { c.dataset.reveal = '1'; if (c.dataset.id) revealedIds.add(c.dataset.id) }
+  if (!('IntersectionObserver' in window)) { cards.forEach(show); return }
+  // 视口高度为 0（隐藏 iframe / 预渲染 webview / 后台标签页）时 fold 会算成 0，所有卡片都被判成「首屏外」，
+  // 而 IntersectionObserver 在零高度根下永远不触发 → 卡片永久隐形。这种情况下直接全部显示。
+  const vh = Math.max(window.innerHeight, document.documentElement.clientHeight)
+  if (!vh) { cards.forEach(show); return }
+  if (!revealObserver) {
+    revealObserver = new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        if (!en.isIntersecting) continue
+        show(en.target)
+        revealObserver.unobserve(en.target)
+      }
+    }, { rootMargin: '0px 0px -6% 0px', threshold: 0.08 })
+  } else {
+    // 只在 renderGrid() 刚换完 innerHTML 后调用，旧卡片全部已脱离文档；不 disconnect 的话它们会一直挂在观察列表里
+    revealObserver.disconnect()
+  }
+  const fold = vh * 0.92
+  cards.forEach((c, i) => {
+    if (c.dataset.reveal) return
+    // 首屏内的卡片直接显示，不做揭示（避免首屏闪一下）；已经揭示过的（筛选/加载更多后重渲染）也直接显示
+    if (revealedIds.has(c.dataset.id) || c.getBoundingClientRect().top < fold) { show(c); return }
+    c.style.setProperty('--rot', `${i % 2 ? 1.1 : -1.1}deg`)
+    c.dataset.reveal = '0'
+    revealObserver.observe(c)
+  })
+}
+
 function renderGrid() {
   const g = $('#grid')
   if (state.loading) { g.innerHTML = skeletonHTML(6); $('#loadMore').hidden = true; return }
@@ -610,6 +642,7 @@ function renderGrid() {
   g.innerHTML = shown.map(cardHTML).join('')
   $('#loadMore').hidden = shown.length >= list.length
   $('#btnMore').innerHTML = `${icon('down')}加载更多（还有 ${list.length - shown.length} 条）`
+  revealCards()
 }
 
 /* ===================== 渲染：详情抽屉 ===================== */
@@ -931,6 +964,18 @@ function renderIps() {
 }
 
 /* ===================== 渲染：采集台 ===================== */
+// 预览模式把本地采集的「待审队列」（discovery 源没过正文确证的条目）灌进线索队列。
+// 线上读不到本地文件，所以只有预览/站长本地能看；采纳后走「导出回灌云端」写进 collabs。
+function seedReviewLeads() {
+  const incoming = window.PREVIEW_LEADS || []
+  if (!incoming.length) return
+  const done = new Set(state.leadDone || [])
+  const have = new Set((state.leads || []).map((l) => l.id))
+  const add = incoming.filter((l) => !done.has(l.id) && !have.has(l.id))
+  if (!add.length) return
+  state.leads = [...add, ...(state.leads || [])]
+  persist()
+}
 function buildLeads() {
   const auto = state.items.filter((it) => it.missing.length >= 3)
     .sort((a, b) => b.missing.length - a.missing.length || (b.pubDate || '').localeCompare(a.pubDate || ''))
@@ -1100,7 +1145,6 @@ function deleteItems(ids) {
   state.extra = (state.extra || []).filter((x) => !ids.includes(String(x.id)))
   state.favs = state.favs.filter((x) => !ids.includes(x))
   state.favOrder = state.favOrder.filter((x) => !ids.includes(x))
-  ids.forEach((id) => state.selection.delete(id))
   if (ids.includes(state.drawerId)) closeDrawer()
   applyLocalMutations(); persist(); buildSourceHealth(); renderAll()
   toast(`已删除 ${removed.length} 条（本地标记，可导出回灌云端）`, 'warn', () => {
@@ -1320,11 +1364,6 @@ function bind() {
       if (act.dataset.act === 'fav') { toggleFav(id); act.classList.add('pop'); setTimeout(() => act.classList.remove('pop'), 380) }
       else if (act.dataset.act === 'remind') toggleRemind(id)
       else if (act.dataset.act === 'open') openDrawer(id)
-      else if (act.dataset.act === 'select') {
-        if (state.selection.has(id)) state.selection.delete(id); else state.selection.add(id)
-        if (state.selection.size && !state.bulk) { state.bulk = true }
-        renderToolbar(); renderGrid()
-      }
       else if (act.dataset.act === 'edit') { state.drawerEdit = true; renderDrawer() }
       else if (act.dataset.act === 'cancelEdit') { state.drawerEdit = false; renderDrawer() }
       else if (act.dataset.act === 'delete') deleteItems([id])
@@ -1361,13 +1400,24 @@ function bind() {
       const id = tk.dataset.takelead
       const l = (state.leads || []).find((x) => x.id === id)
       if (l) {
-        const raw = { id: 'lead-' + id, title: l.title, brand: l.brand || '', ip_name: l.ip || '', url: l.url || '', source: '人工线索', pub_date: dstr(new Date()), category: l.cat || 'other', region: 'cn', start_date: l.start || null, end_date: l.end || null, date_source: '人工线索采纳', _local: true }
+        // 待审队列来的线索（l.review）保留原文的来源/日期/地区/分类/活动期，回灌云端时不丢溯源
+        const raw = {
+          id: 'lead-' + id, title: l.title, brand: l.brand || '', ip_name: l.ip || '', url: l.url || '',
+          source: l.review ? (l.source || '人工线索') : '人工线索',
+          pub_date: l.review ? (l.pub || dstr(new Date())) : dstr(new Date()),
+          category: l.cat || 'other', region: l.region || 'cn',
+          start_date: l.start || null, end_date: l.end || null,
+          date_source: l.review ? '待审队列采纳' : '人工线索采纳',
+          _local: true,
+        }
         state.extra = [raw, ...(state.extra || [])]
         state.leads = state.leads.filter((x) => x.id !== id)
+        state.leadDone = [...new Set([...(state.leadDone || []), id])]
         applyLocalMutations(); persist(); buildSourceHealth(); renderAll()
         toast('线索已采纳入库', 'ok', () => {
           state.extra = (state.extra || []).filter((x) => x.id !== raw.id)
           state.leads = [l, ...state.leads]
+          state.leadDone = (state.leadDone || []).filter((x) => x !== id)
           applyLocalMutations(); persist(); buildSourceHealth(); renderAll()
         })
       }
@@ -1376,8 +1426,14 @@ function bind() {
     const sk = e.target.closest('[data-skiplead]')
     if (sk) {
       const id = sk.dataset.skiplead; const l = (state.leads || []).find((x) => x.id === id)
-      state.leads = state.leads.filter((x) => x.id !== id); persist(); renderConsole()
-      toast('已忽略该线索', 'info', () => { state.leads = [l, ...state.leads]; persist(); renderConsole() })
+      state.leads = state.leads.filter((x) => x.id !== id)
+      state.leadDone = [...new Set([...(state.leadDone || []), id])]
+      persist(); renderConsole()
+      toast('已忽略该线索', 'info', () => {
+        state.leads = [l, ...state.leads]
+        state.leadDone = (state.leadDone || []).filter((x) => x !== id)
+        persist(); renderConsole()
+      })
       return
     }
     const ac = e.target.closest('[data-accept]'); if (ac) { acceptSub(ac.dataset.accept); return }
@@ -1437,11 +1493,6 @@ function bind() {
   selBind('#trackSel', 'track'); selBind('#statusSel', 'status'); selBind('#regionSel', 'region')
   selBind('#windowSel', 'window'); selBind('#sortSel', 'sort')
   $('#btnDensity').addEventListener('click', () => { state.density = state.density === 'cozy' ? 'compact' : 'cozy'; persist(); renderAll() })
-  $('#btnBulk').addEventListener('click', () => {
-    state.bulk = !state.bulk
-    if (!state.bulk) state.selection.clear()
-    renderToolbar(); renderGrid()
-  })
   $('#btnClearFilters').addEventListener('click', () => {
     Object.assign(state, { q: '', cat: 'all', track: 'all', status: 'all', region: 'all', window: 'active', sort: 'young', page: 1 })
     $('#q').value = ''; persist(); renderAll(); toast('筛选已重置', 'info')
@@ -1463,21 +1514,6 @@ function bind() {
     $('#viewName').value = ''; persist(); renderViewList(); toast(`视图「${name}」已保存`, 'ok')
   })
   $('#viewName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#btnAddView').click() } })
-
-  // 批量
-  $('#bulkBar').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-bulk]'); if (!b) return
-    const ids = [...state.selection]
-    if (!ids.length && b.dataset.bulk !== 'clear') { toast('先选择条目', 'warn'); return }
-    if (b.dataset.bulk === 'fav') { ids.forEach((id) => { if (!state.favs.includes(id)) { state.favs.push(id); state.favOrder.push(id) } }); persist(); renderAll(); toast(`已收藏 ${ids.length} 条`, 'ok') }
-    else if (b.dataset.bulk === 'remind') { ids.forEach((id) => { state.reminders[id] = { at: Date.now(), lead: state.leadDays } }); persist(); renderAll(); toast(`已为 ${ids.length} 条设置提醒`, 'ok') }
-    else if (b.dataset.bulk === 'ics') {
-      const list = state.items.filter((x) => ids.includes(x.id))
-      download('lianming-selection.ics', buildICS(list)); toast(`已导出 ${list.length} 条到 .ics`, 'ok')
-    }
-    else if (b.dataset.bulk === 'clear') { state.selection.clear(); state.bulk = false; renderToolbar(); renderGrid() }
-    else if (b.dataset.bulk === 'delete') deleteItems(ids)
-  })
 
   // 抽屉 / 模态
   $('#scrim').addEventListener('click', () => { if (state.modal) closeModal(); else closeDrawer() })
@@ -1622,7 +1658,6 @@ function bind() {
       if (state.modal) closeModal()
       else if (state.drawerId) { if (state.drawerEdit) { state.drawerEdit = false; renderDrawer() } else closeDrawer() }
       else if ($('#viewPop').dataset.on === '1') { $('#viewPop').dataset.on = '0'; $('#btnSaveView').setAttribute('aria-expanded', 'false') }
-      else if (state.bulk) { state.bulk = false; state.selection.clear(); renderToolbar(); renderGrid() }
     }
     if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
       e.preventDefault(); setView('radar'); setTimeout(() => $('#q').focus(), 100)

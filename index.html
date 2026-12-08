@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="day">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="description" content="联名速递：品牌 × IP 联名与周边雷达。按活动期而非发文日收录，10 类 IP + 品牌赛道双轴筛选，覆盖度与漏报线索公开可查。">
 <meta name="theme-color" content="#fff6ee">
 <meta property="og:type" content="website">
@@ -24,11 +24,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 字体与云 SDK 都是境外资源，阻塞渲染时国内网络一卡就白屏到超时（刷新有缓存才恢复）：字体异步加载、SDK 延后执行 -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Manrope:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="assets/app.css?v=20261208c">
+<link rel="stylesheet" href="assets/app.css?v=20261208h">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23e62e6b'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='2' opacity='.65'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%23fff'/%3E%3Cpath d='M16 16 L27 9' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <script defer src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
 </head>
-<body data-view="radar" data-bulk="0">
+<body data-view="radar">
 
 <!-- 图标精灵 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
@@ -68,9 +68,12 @@
 <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
 <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
 <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5" stroke-linecap="round"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.4 1.4 6.3L12 16.6l-5.7 3.3 1.4-6.3L2.9 9.2l6.4-.7z"/></symbol>
+<symbol id="i-flower" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="6.4" r="3.9"/><circle cx="17.4" cy="10.4" r="3.9"/><circle cx="15.4" cy="16.9" r="3.9"/><circle cx="8.6" cy="16.9" r="3.9"/><circle cx="6.6" cy="10.4" r="3.9"/><circle cx="12" cy="12" r="2.4" fill="#fff"/></symbol>
 </defs></svg>
 
 <div class="ambient" aria-hidden="true"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+<div class="dots" aria-hidden="true"></div>
 <div class="grain" aria-hidden="true"></div>
 
 <header class="nav">
@@ -105,6 +108,12 @@
 <main id="top">
   <!-- ============ 雷达视图 ============ -->
   <section class="hero" id="hero">
+    <div class="deco" aria-hidden="true">
+      <svg style="--s:40px;--c:var(--berry-hot);--r:-12deg;top:4%;left:41%;animation-delay:-1s"><use href="#i-heart-fill"/></svg>
+      <svg style="--s:34px;--c:var(--grape);--r:10deg;top:5%;right:9%;animation-delay:-3s"><use href="#i-sparkle"/></svg>
+      <svg style="--s:30px;--c:var(--amber);--r:8deg;bottom:16%;left:47%;animation-delay:-5s"><use href="#i-star"/></svg>
+      <svg style="--s:46px;--c:var(--matcha);--r:-8deg;bottom:9%;right:2%;animation-delay:-2s"><use href="#i-flower"/></svg>
+    </div>
     <div class="wrap">
       <div>
         <span class="eyebrow"><i class="live"></i><span id="heroEyebrow">每日自动采集 · 只收官方已确认</span></span>
@@ -153,7 +162,6 @@
           <option value="young">为你推荐</option><option value="ending">即将结束优先</option><option value="newest">最新官宣</option><option value="start">即将开售</option><option value="ipfreq">IP 最热（联名次数）</option><option value="az">品牌 A→Z</option>
         </select></label>
         <button class="toolbtn" id="btnDensity" aria-pressed="false" title="切换紧凑密度"><svg aria-hidden="true"><use href="#i-grid"/></svg><span>紧凑</span></button>
-        <button class="toolbtn" id="btnBulk" aria-pressed="false" title="批量选择"><svg aria-hidden="true"><use href="#i-check"/></svg><span>批量</span></button>
         <div class="popwrap">
           <button class="toolbtn" id="btnSaveView" aria-expanded="false" aria-controls="viewPop"><svg aria-hidden="true"><use href="#i-bookmark"/></svg><span>视图</span></button>
           <div class="pop" id="viewPop" data-on="0" role="dialog" aria-label="保存的视图">
@@ -175,15 +183,6 @@
 
   <div class="view" id="view-radar" data-active="1">
     <div class="wrap results">
-      <div class="bulkbar" id="bulkBar">
-        <span>已选 <span class="n" id="bulkN">0</span> 条</span>
-        <span class="spacer"></span>
-        <button data-bulk="fav" data-admin-only>批量收藏</button>
-        <button data-bulk="remind" data-admin-only>批量提醒</button>
-        <button data-bulk="ics">导出日历</button>
-        <button data-bulk="clear">取消选择</button>
-        <button data-bulk="delete" class="danger" data-admin-only>删除</button>
-      </div>
       <div class="grid" id="grid" data-density="cozy"></div>
       <div class="loadmore" id="loadMore" hidden><button class="btn" id="btnMore"><svg aria-hidden="true"><use href="#i-down"/></svg>加载更多</button></div>
     </div>
@@ -335,6 +334,6 @@
 <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
 
 <script defer src="assets/preview-data.js"></script>
-<script defer src="assets/app.js?v=20261208c"></script>
+<script defer src="assets/app.js?v=20261208h"></script>
 </body>
 </html>

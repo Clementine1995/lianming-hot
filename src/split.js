@@ -193,7 +193,37 @@ const BRAND_HINTS = new Set([
 
 // 主入口：拆分标题 → { brand, ip_name }
 // 「联名款 / 联名机 / 联名礼盒」这类只是产品后缀，不是 IP 名
-export const PRODUCT_SUFFIX_RE = /^(款|机|礼盒|礼包|周边|系列|单品|套餐|同款|新品|上新|限定|版本|套装|款型|发售|开售|上市)$/
+export const PRODUCT_SUFFIX_RE = /^(款|新款|机|礼盒|礼包|周边|系列|单品|套餐|同款|新品|上新|限定|版本|套装|款型|发售|开售|上市)$/
+
+// 描述/产品/动词词：出现在拆出来的名字里，说明拆到的是一句话而不是实体
+// （"必胜客联动国产二游大作《鸣潮》" 拆出 "国产二游大作"、"《影之刃零》联动海底捞宣传片公布" 拆出 "海底捞宣传片公布"）
+export const DESCRIPTIVE_RE =
+  /宣传片|宣传视频|视频|海报|图片|造型|外观|设计|公布|公开|亮相|登场|推出|上线|发售|开售|预售|官宣|宣布|正式|将于|即将|联动|联名|合作|携手|活动|系列|限定|周边|礼盒|礼包|套餐|新品|上新|首发|来袭|开启|发布|详情|一览|揭晓|曝光|贵出|天际|做工|精美|好看|晒|秀|称|表示|回应|的|与|和|及/
+
+/** 拆出来的名字像不像一个实体（用于入库前的质量闸） */
+export function isEntityLike(s) {
+  const t = String(s || '').trim()
+  if (t.length < 2 || t.length > 16) return false
+  if (DESCRIPTIVE_RE.test(t)) return false
+  // 空书名号是 cleanBrand 把《》清剩的残渣（"《影之刃零》又有联名" → brand "《》又有"）
+  if (t.includes('《》')) return false
+  return !/^[。，！？、…\s·\-—]+$/.test(t)
+}
+
+/**
+ * 拆不出可信实体时回退：IP 取标题里的《》名，brand 里若含同一个 IP 就剥掉。
+ * 返回 { brand, ip_name, ok }，ok=false 表示这条不该直接入库。
+ */
+export function reliablePair(title) {
+  const { brand, ip_name } = splitBrandIp(title)
+  if (isEntityLike(ip_name) && (!brand || isEntityLike(brand))) return { brand, ip_name, ok: true }
+  const book = ((title || '').match(/《([^》]{2,40})》/) || [])[1]
+  if (book) {
+    const b = isEntityLike(brand) && !brand.includes(book) ? brand : ''
+    return { brand: b, ip_name: book.trim(), ok: true }
+  }
+  return { brand, ip_name, ok: false }
+}
 
 export function splitBrandIp(title) {
   // 去掉结尾省略号（360 等源会把标题截断成「…联名...」，否则 ip 会拆成 "..."）
@@ -276,7 +306,20 @@ export function splitBrandIp(title) {
     }
   }
 
-  return { brand, ip_name: ip }
+  return { brand, ip_name: ipFromFollowingBook(title, ip) }
+}
+
+/**
+ * 「必胜客联动国产二游大作《鸣潮》」这类标题：分隔符右侧开头是一段泛指修饰语，真正的 IP 在紧随其后的《》里。
+ * 判据很窄——拆出来的名字在标题里必须**紧贴**书名号，才认定它只是修饰语。
+ */
+function ipFromFollowingBook(title, ip) {
+  if (!ip) return ip
+  const t = String(title || '')
+  if (!t.includes(`${ip}《`)) return ip
+  const m = t.slice(t.indexOf(`${ip}《`)).match(/^[^《]*《([^》]{1,40})》/)
+  const book = m && m[1].trim()
+  return book && !book.includes(ip) ? book : ip
 }
 
 // 纯周边上新标题（无分隔符）里，IP 名前面的部分往往就是品牌/厂牌。

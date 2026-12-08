@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import * as cheerio from 'cheerio'
+import { pickImage, normalizeImgUrl, PREFER_IMG_RE } from './imgcheck.js'
 
 const listPath = new URL('../data/missing-image-urls.json', import.meta.url)
 const list = existsSync(listPath)
@@ -19,20 +20,18 @@ const IMG_SEL = {
   gamersky: '.Mid2L_con img[src*="gamersky.com"]',
   yystv: 'img[src*="alioss.yystv.cn/news/"]',
 }
-// 门户文章（360 资讯来的条目）没有固定选择器：og:image 优先，否则扫正文图，只收可无 referer 直链的 CDN
-const PORTAL_IMG_RE = /(inews\.gtimg|n\.sinaimg|media\.nfnews|objectmc.*aliyuncs|nimg\.ws\.126|a\.zdmimg|media\.4anet|cdn\.sounova|oss-cn-hangzhou\.aliyuncs|img\d*\.iqilu\.com|img\d*\.pconline\.com\.cn)/i
 const typeOf = (url) => {
   if (url.includes('socialbeta.com')) return 'socialbeta'
   if (url.includes('gamersky.com')) return 'gamersky'
   if (url.includes('yystv.cn')) return 'yystv'
   return 'portal'
 }
-// 游民星空 small_ 缩略图 → origin_ 原图（更高清），已是 origin_ 或其它前缀不换
-const upgrade = (u, type) => {
-  if (type === 'gamersky' && u) return u.replace(/(\/|_)(small)_(\d+)/, '$1origin_$3')
-  return u
+const srcAttrs = (els) => els.flatMap((e) => [e.attribs['data-src'], e.attribs.src]).filter(Boolean)
+// 游民星空 small_ 缩略图 → origin_ 原图（更高清），origin_ 实测取不到时退回 small_
+const hdFirst = (urls) => {
+  const up = (u) => u.replace(/(\/|_)(small)_(\d+)/, '$1origin_$3')
+  return [...new Set(urls.flatMap((u) => [up(u), u]))]
 }
-const httpsify = (u) => (u.startsWith('//') ? 'https:' + u : u).replace(/^http:\/\//, 'https://')
 
 const fetchHtml = async (url) => {
   const r = await fetch(url, {
@@ -44,13 +43,11 @@ const fetchHtml = async (url) => {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-const portalImage = ($) => {
+// 门户文章没有固定选择器：og:image 优先 → 已知媒体 CDN → 其余按文档顺序；能不能用由 imgcheck 实测决定
+const portalCandidates = ($) => {
   const og = $('meta[property="og:image"]').attr('content') || $('meta[name="og:image"]').attr('content') || ''
-  if (og && /\.(jpg|jpeg|png|webp)/i.test(og) && !/logo|share|avatar|default|blank/i.test(og)) return httpsify(og)
-  // data-src 优先：不少门户用 src="blank.gif" 占位、真图放在 data-src（pconline 就是这样）
-  const imgs = $('img').toArray().flatMap((e) => [e.attribs['data-src'], e.attribs.src]).filter(Boolean)
-  const hit = imgs.find((s) => PORTAL_IMG_RE.test(s) && /\.(jpg|jpeg|png|webp)/i.test(s) && !/logo|icon|avatar|qrcode|sprite|loading|default|blank/i.test(s))
-  return hit ? httpsify(hit) : ''
+  const rest = srcAttrs($('img').toArray()).map(normalizeImgUrl).filter(Boolean)
+  return [normalizeImgUrl(og), ...rest.filter((u) => PREFER_IMG_RE.test(u)), ...rest.filter((u) => !PREFER_IMG_RE.test(u))].filter(Boolean)
 }
 
 // 游民星空「重定向页」正文是 1.5KB 空壳，图在 data-link 指向的 club 活动页里
@@ -59,10 +56,8 @@ const gamerskyClubImage = async (html) => {
   if (!link) return ''
   try {
     const $ = cheerio.load(await fetchHtml(link))
-    const src = $('img[src*="gamersky.com"]').toArray()
-      .flatMap((e) => [e.attribs['data-src'], e.attribs.src])
-      .find((s) => s && /users\/clubcontent/.test(s) && !/\/icon\.(jpg|png)$/i.test(s))
-    return src ? upgrade(httpsify(src), 'gamersky') : ''
+    const cands = srcAttrs($('img[src*="gamersky.com"]').toArray()).filter((s) => s && /users\/clubcontent/.test(s))
+    return pickImage(hdFirst(cands))
   } catch {
     return ''
   }
@@ -76,16 +71,9 @@ for (const [i, item] of list.entries()) {
   let err = ''
   try {
     const html = await fetchHtml(item.url)
-    if (type === 'portal') {
-      img = portalImage(cheerio.load(html))
-    } else {
-      // 取正文容器内第一张非 icon / 非占位的图（部分 shouyou 文首图是游戏 icon.jpg，专题页里还有 blank.png）
-      img = cheerio.load(html)(IMG_SEL[type]).toArray()
-        .map((e) => e.attribs.src || e.attribs['data-src'] || '')
-        .find((s) => s && !/\/icon\.(jpg|png)$/i.test(s) && !/blank|spacer|logo/i.test(s)) || ''
-      img = upgrade(img, type)
-      if (type === 'gamersky' && !img) img = await gamerskyClubImage(html)
-    }
+    const $ = cheerio.load(html)
+    img = await pickImage(type === 'portal' ? portalCandidates($) : hdFirst(srcAttrs($(IMG_SEL[type]).toArray())))
+    if (type === 'gamersky' && !img) img = await gamerskyClubImage(html)
   } catch (e) {
     err = e.message
   }
@@ -95,11 +83,12 @@ for (const [i, item] of list.entries()) {
 }
 
 const got = out.filter((x) => x.ok)
-writeFileSync(new URL('../data/image-backfill-2.json', import.meta.url), JSON.stringify(out, null, 2))
+const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+writeFileSync(new URL(`../data/image-backfill-${stamp}.json`, import.meta.url), JSON.stringify(out, null, 2))
 
 const esc = (v) => (v == null ? 'NULL' : "'" + String(v).replace(/'/g, "''") + "'")
 const B = 40
-const dir = fileURLToPath(new URL('../data/image-batches-2', import.meta.url))
+const dir = fileURLToPath(new URL(`../data/image-batches-${stamp}`, import.meta.url))
 rmSync(dir, { recursive: true, force: true })
 mkdirSync(dir, { recursive: true })
 const batches = []
@@ -109,8 +98,8 @@ for (let i = 0; i < got.length; i += B) {
   const sql = `UPDATE collabs AS c SET image_url = v.image_url\nFROM (VALUES\n${vals}\n) AS v(url, image_url)\nWHERE c.url = v.url;`
   batches.push(sql)
   const n = String(i / B + 1).padStart(2, '0')
-  writeFileSync(`${dir}/ib2-${n}.sql`, sql, 'utf8')
-  writeFileSync(`${dir}/ib2-${n}.oneline.sql`, sql.replace(/\n/g, ' '), 'utf8')
+  writeFileSync(`${dir}/ib-${n}.sql`, sql, 'utf8')
+  writeFileSync(`${dir}/ib-${n}.oneline.sql`, sql.replace(/\n/g, ' '), 'utf8')
 }
-console.log(`\n${got.length}/${out.length} 抓到图 -> ${batches.length} 批`)
-batches.forEach((b, i) => console.log(`  ib2-${String(i + 1).padStart(2, '0')}: ${Buffer.from(b).length} 字节`))
+console.log(`\n${got.length}/${out.length} 抓到图 -> ${batches.length} 批（data/image-batches-${stamp}/）`)
+batches.forEach((b, i) => console.log(`  ib-${String(i + 1).padStart(2, '0')}: ${Buffer.from(b).length} 字节`))

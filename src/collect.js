@@ -1,8 +1,11 @@
 import { load } from 'cheerio'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { categorize, brandTrack } from './categorize.js'
-import { splitBrandIp, inferBrandBeforeIp, PRODUCT_SUFFIX_RE } from './split.js'
+import { splitBrandIp, inferBrandBeforeIp, reliablePair, PRODUCT_SUFFIX_RE } from './split.js'
 import { extractPeriod, extractPeriodFromBody, inferPhase } from './period.js'
+import { verifyCollab } from './verify.js'
+import { pickImage, normalizeImgUrl, PREFER_IMG_RE } from './imgcheck.js'
 
 // 信源配置：加信源只改 sources.json，不改代码
 const CONFIG = JSON.parse(readFileSync(new URL('../sources.json', import.meta.url), 'utf8'))
@@ -18,6 +21,8 @@ const UA =
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // 带重试 + 超时的抓取（失败按 attempt 递增退避，请求间由调用方限流）
+// 按页面声明的字符集解码：门户站（pconline 等）仍是 GBK，当 UTF-8 读会整页乱码，
+// 正文确证/活动期抽取/封面图全都白抓。
 async function fetchHtml(url) {
   let lastErr
   for (let attempt = 0; attempt <= fetchCfg.retries; attempt++) {
@@ -30,7 +35,19 @@ async function fetchHtml(url) {
       })
       clearTimeout(timer)
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`)
-      return await res.text()
+      const buf = await res.arrayBuffer()
+      const ct = res.headers.get('content-type') || ''
+      let charset = (ct.match(/charset=["']?([\w-]+)/i) || [])[1]
+      if (!charset) {
+        const head = Buffer.from(buf.slice(0, 2048)).toString('latin1')
+        charset = (head.match(/charset=["']?([\w-]+)/i) || [])[1]
+      }
+      const enc = /gb2312|gbk|gb18030/i.test(charset || '') ? 'gb18030' : charset || 'utf-8'
+      try {
+        return new TextDecoder(enc).decode(buf)
+      } catch {
+        return new TextDecoder('utf-8').decode(buf)
+      }
     } catch (e) {
       lastErr = e
       if (attempt < fetchCfg.retries) {
@@ -39,6 +56,16 @@ async function fetchHtml(url) {
     }
   }
   throw lastErr
+}
+
+// 详情页 HTML 的进程内缓存：正文确证、活动期补抽、封面图三处都要读同一篇原文，
+// 不缓存就会对同一 url 抓三次（360 资讯连续约 10 次请求后开始限流）。
+const htmlCache = new Map()
+async function getHtml(url) {
+  if (htmlCache.has(url)) return htmlCache.get(url)
+  const html = await fetchHtml(url)
+  htmlCache.set(url, html)
+  return html
 }
 
 // 本地日期格式化（避免 toISOString 的 UTC 偏移导致日期差一天）
@@ -89,14 +116,20 @@ function parseDate(raw, now = new Date()) {
   return null
 }
 
+// 「联名信 / 联名协议 / 联名声明」里的「联名」是文件文书，不是品牌合作——先从标题里抹掉再判信号
+const FAKE_COLLAB_RE =
+  /联名(信|协议|合同|声明|公告|函|书|邮件|请愿|上书|举报|投诉|诉讼|起诉|追讨|维权|倡议|签名)/
+
 function isCollab(title) {
-  return /×|联名|联动|携手|梦幻联动|IP|周边/.test(title)
+  const t = (title || '').replace(FAKE_COLLAB_RE, '')
+  return /×|联名|联动|携手|梦幻联动|IP|周边/.test(t)
 }
 
 // 约定 2「只收官方真实」此前只在自动化 prompt 里执行，本地脚本从未实现 → 这里补上。
 // 注意 `未定(?!事件簿)`：否则会把游戏 IP《未定事件簿》整条误杀。
+// 2026-12-08 追加「正谈/洽谈中/有意联动」：标题自述还在谈 = 未官宣，不收。
 const RUMOR_RE =
-  /传闻|网传|或将|疑似|据传|爆料|谣言|辟谣|有望|谍照|偷跑|暗示|尚未官宣|暂未确认|未定(?!事件簿)/
+  /传闻|网传|或将|疑似|据传|爆料|谣言|辟谣|有望|谍照|偷跑|暗示|尚未官宣|暂未确认|未定(?!事件簿)|正谈|洽谈中|有意联动|有意合作/
 
 function isRumor(title) {
   return RUMOR_RE.test(title || '')
@@ -105,11 +138,21 @@ function isRumor(title) {
 // 评论/盘点/八卦/闭店新闻：标题含「联动/周边」但不是联名公告。
 // 游民星空改用 all 全站频道后这类噪声明显变多（"联动才是主业？瑞幸现在咖啡不咋地"），
 // 它们违反「只收官方已确认」，必须挡掉。「周边」也会误命中邻周商户（"广场闭店 周边商户搬走"）。
+// 2026-12-08 追加：新闻叙事（人事/纠纷/赛事进程）也会撞上「联名」二字，如
+// "前总监:博塔弗戈员工曾被强迫签支持约翰-特克托的联名信"——由 FAKE_COLLAB_RE + isNewsStory 拦。
 const NOISE_RE =
-  /不咋地|也烂|太显眼|被改成|官方道歉|吐槽|盘点|回顾|评测|试玩|前瞻|详解|分析|为什么|凭什么|居然|竟然|离谱|炸裂|翻车|争议|风波|闭店|撤店|结业|关停|专利|特惠|促销|优惠券|干部|人事|任命|靠谱|购票平台|成功举办|隆重举行|圆满落幕|最爱|身材|丝袜|成人影星|大妈|油亮|如何评价|你怎么看|玩家热议|网友热议|评论区|冲上热搜|引发热议|吗？|呢？|？$|\?$|开箱|代购|炒疯|炒到|叫苦|手搓|丁字裤|娘化|同人|闲鱼|封禁|UP主|逆天|最贵|卖到/
+  /不咋地|也烂|太显眼|被改成|官方道歉|吐槽|盘点|回顾|评测|试玩|前瞻|详解|分析|为什么|凭什么|居然|竟然|离谱|炸裂|翻车|争议|风波|闭店|撤店|结业|关停|专利|特惠|促销|优惠券|干部|人事|任命|靠谱|购票平台|成功举办|隆重举行|圆满落幕|最爱|身材|丝袜|成人影星|大妈|油亮|如何评价|你怎么看|玩家热议|网友热议|评论区|冲上热搜|引发热议|吗？|呢？|？$|\?$|开箱|代购|炒疯|炒到|叫苦|手搓|丁字裤|娘化|同人|闲鱼|封禁|UP主|逆天|最贵|卖到|前总监|总监|主帅|主教练|教练组|管理层|员工|被强迫|强迫签|欠薪|罢训|抗议|起诉|被判|获刑|涉嫌|调查|回应|知情人|消息人士|媒体称|据悉|股权纠纷|纠纷|逼平|绝杀|逆转|输球|赢球|进球|红牌|乌龙|点球|降级|转会|续约|解约|球迷|裁判/
 
 function isNoise(title) {
   return NOISE_RE.test(title || '')
+}
+
+// 引语式新闻标题（「某某:…」+ 叙述词）且没有「实体×实体」形态 → 判噪声。
+// 真联名标题的 × 两侧是品牌/IP 名，不会是一整句叙述。
+function isNewsStory(title) {
+  const t = title || ''
+  if (/[^\s：:，。！？、]{1,14}\s*×\s*[^\s：:，。！？、]{1,14}/.test(t)) return false
+  return /[：:]/.test(t) && /被|曾|表示|称|回应|透露|坦言|直言|曝光|纠纷|员工|总监|教练|球员|俱乐部/.test(t)
 }
 
 const OVERSEAS_RE =
@@ -434,12 +477,26 @@ async function main() {
     sourceStats.push(stat)
   }
 
+  // 信源分级（sources.json 的 tier，缺省 trusted）：
+  //   trusted  —— SocialBeta / 新创华 / 游研社这类整站就是联名或授权内容的源，标题过词形即可入库；
+  //   discovery —— 游民星空搜索、360 资讯搜索这类「按关键词搜全网」的源，命中「联名」二字的绝大多数
+  //                不是品牌合作。它们只当线索，必须抓原文确证（见 verify.js），确证不了进待审队列。
+  const typeOf = Object.fromEntries(sources.map((s) => [s.id, s.type]))
+  const tierOf = Object.fromEntries(sources.map((s) => [s.id, s.tier || 'trusted']))
+
   // 补活动期 + 阶段 + 品牌赛道（在过滤前做，isFresh 需要活动期）
   for (const it of all) {
     if (!it.source.includes('新创华')) {
-      const { brand, ip_name } = splitBrandIp(it.title)
-      it.brand = brand
-      it.ip_name = ip_name
+      // discovery 源额外过一道实体可信度闸：拆出来的是描述词（「做工精美」「周边贵出天际」）就回退到
+      // 标题里的《》名；仍不可信则 pairOk=false，后面进待审队列——脏 IP 名会直接污染 IP 图谱。
+      const pair = tierOf[it.sourceId] === 'discovery'
+        ? reliablePair(it.title)
+        : { ...splitBrandIp(it.title), ok: true }
+      it.brand = pair.brand
+      it.ip_name = pair.ip_name
+      it.pairOk = pair.ok
+    } else {
+      it.pairOk = true
     }
     const p = extractPeriod(it.title, it.date)
     it.start_date = p.start_date
@@ -458,6 +515,50 @@ async function main() {
     it.collab_type = it.brand ? 'collab' : 'licensing'
   }
 
+  // 正文确证：discovery 源的候选抓原文验「是不是官方合作公告」（见 verify.js）。
+  // 只对「过了时效 + url 去重、真的要入库」的条目确证——放在过滤主循环里、时效之后，
+  // 否则过期旧闻会把确证额度吃光（本轮实测 150 条额度有 123 条是被过期条目占掉的）。
+  const titleOk = (it) =>
+    !isRumor(it.title) && !isNoise(it.title) && !isNewsStory(it.title) && (isCollab(it.title) || it.source.includes('新创华'))
+  const VERIFY_SEL = { gamersky: '.Mid2L_con' }
+  const VERIFY_MAX = 300
+  let verifyFetched = 0
+  const ensureVerified = async (it) => {
+    if (it.verify) return it.verify.pass
+    if (!it.pairOk) {
+      it.verify = { pass: false, score: 0, reasons: ['标题拆不出可信的品牌/IP 名'] }
+      return false
+    }
+    if (verifyFetched >= VERIFY_MAX) {
+      it.verify = { pass: false, score: 0, reasons: ['本轮确证额度用尽'] }
+      return false
+    }
+    verifyFetched++
+    try {
+      const $ = load(await getHtml(it.url))
+      const sel = VERIFY_SEL[typeOf[it.sourceId]]
+      let body = sel ? $(sel).first().text() : ''
+      // 游民星空「重定向页」正文只有 1.5KB 空壳，真内容在 data-link 指向的 club 活动页
+      const link = body.trim() ? '' : $('[data-link]').first().attr('data-link')
+      if (!body.trim()) {
+        // 门户文章没有固定正文容器；整页文本会带导航噪声，但确证只看「IP 是否出现 + 有无商业/官方语境」，够用
+        $('script,style,noscript').remove()
+        body = $('body').text()
+      }
+      if (link && /^https?:\/\//.test(link)) {
+        const $2 = load(await getHtml(link))
+        $2('script,style,noscript').remove()
+        const alt = $2('body').text()
+        if (alt.trim().length > body.trim().length) body = alt
+      }
+      it.verify = verifyCollab({ title: it.title, brand: it.brand, ip_name: it.ip_name, body })
+    } catch (e) {
+      it.verify = { pass: false, score: 0, reasons: [`原文抓取失败：${e.message}`] }
+    }
+    await sleep(fetchCfg.delayMs)
+    return it.verify.pass
+  }
+
   // 正文补抽：标题没写开售日的条目再抓一次原文，从正文容器抽活动期。
   // url 级缓存 + 每轮上限：首轮补最近的缺日期条目，之后只抓新增/未缓存的，不全量重抓。
   const BODY_SEL = { socialbeta: '.content', gamersky: '.Mid2L_con', scla: '.l_bianjqbox', yystv: '.news-wrapper' }
@@ -465,7 +566,6 @@ async function main() {
   const cachePath = new URL('../data/period-cache.json', import.meta.url)
   let periodCache = {}
   try { periodCache = JSON.parse(readFileSync(cachePath, 'utf8')) } catch { /* 首轮无缓存 */ }
-  const typeOf = Object.fromEntries(sources.map((s) => [s.id, s.type]))
   let bodyFilled = 0
   const applyBody = (it, p) => {
     let hit = false
@@ -481,7 +581,7 @@ async function main() {
   }
   const pending = all
     .filter((it) => !it.start_date && BODY_SEL[typeOf[it.sourceId]])
-    .filter((it) => !isRumor(it.title) && !isNoise(it.title) && (isCollab(it.title) || it.source.includes('新创华')))
+    .filter(titleOk)
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
   let bodyFetched = 0
   for (const it of pending) {
@@ -492,7 +592,7 @@ async function main() {
     let p = { start_date: null, end_date: null, date_source: '' }
     let ok = false
     try {
-      const html = await fetchHtml(it.url)
+      const html = await getHtml(it.url)
       const body = load(html)(BODY_SEL[typeOf[it.sourceId]]).first().text()
       if (body.trim()) p = extractPeriodFromBody(body, it.date)
       ok = true
@@ -512,18 +612,26 @@ async function main() {
     if (it.start_date && it.start_date > today) it.phase = 'upcoming'
   }
 
-  const counts = { raw: all.length, rumor: 0, noise: 0, notCollab: 0, stale: 0, dupUrl: 0, dupFingerprint: 0 }
+  const counts = { raw: all.length, rumor: 0, noise: 0, news: 0, notCollab: 0, unverified: 0, stale: 0, dupUrl: 0, dupFingerprint: 0 }
   const byUrl = new Set()
   const byFp = new Map()
   const result = []
+  const queued = []
 
   for (const it of all) {
     if (isRumor(it.title)) { counts.rumor++; continue }
     if (isNoise(it.title)) { counts.noise++; continue }
+    if (isNewsStory(it.title)) { counts.news++; continue }
     if (!(isCollab(it.title) || it.source.includes('新创华'))) { counts.notCollab++; continue }
     if (!isFresh(it, now)) { counts.stale++; continue }
     if (byUrl.has(it.url)) { counts.dupUrl++; continue }
     byUrl.add(it.url)
+    // discovery 源没通过正文确证的：不入库，进待审队列（data/review-queue.json → 本地预览的采集台可一键采纳）
+    if (tierOf[it.sourceId] === 'discovery' && !(await ensureVerified(it))) {
+      counts.unverified++
+      queued.push(it)
+      continue
+    }
 
     const fp = fingerprint(it)
     const prev = byFp.get(fp)
@@ -548,7 +656,8 @@ async function main() {
   result.sort((a, b) => (b.date || '').localeCompare(a.date || ''))
 
   // 图片抓取：新创华已在列表页抓到缩略图，其余固定信源抓详情页正文第一张图。
-  // url 级缓存 + 每轮上限，失败/无图留空，前端封面降级到生成式渐变。
+  // url 级缓存 + 每轮上限；**候选图一律过 imgcheck.js 的实测**（无 referer 直链 + image/* + 体积够大），
+  // 取不到就留空，前端封面降级到生成式渐变。白名单只做候选优先级，不再一票否决。
   const IMG_SEL = {
     socialbeta: 'img[src*="oss-cn-hangzhou.aliyuncs.com/upload/"]',
     // 游民星空正文容器 .Mid2L_con 内才是文章主图；裸选择器会先命中频道默认 banner（shouyou 页全是同一张）
@@ -556,72 +665,97 @@ async function main() {
     gamersky: '.Mid2L_con img[src*="gamersky.com"]',
     yystv: 'img[src*="alioss.yystv.cn/news/"]',
   }
-  // search 源（360 资讯）的条目 url 是门户文章（qq/sina/163/nfnews 等），无特定选择器，
-  // 用 og:image + 可直链 CDN 白名单兜底抓封面。白名单只收「无防盗链/可外链」的媒体 CDN，
-  // 微博 wx*.sinaimg.cn（需 referer，前端 no-referrer 会 403）与微信 mmbiz.qpic.cn（反爬）不在此列。
-  // 2026-12-08 扩了 iqilu / pconline（实测无 referer 直链 200）；blank.jpg 是 pconline 的占位图，要排掉。
-  const PORTAL_IMG_RE = /(inews\.gtimg|n\.sinaimg|media\.nfnews|objectmc.*aliyuncs|nimg\.ws\.126|a\.zdmimg|media\.4anet|cdn\.sounova|oss-cn-hangzhou\.aliyuncs|img\d*\.iqilu\.com|img\d*\.pconline\.com\.cn)/i
-  const fetchPortalImage = ($) => {
+  const srcAttrs = (els) => els.flatMap((e) => [e.attribs['data-src'], e.attribs.src]).filter(Boolean)
+  // 游民星空正文图是 small_ 懒加载缩略图，origin_ 原图更高清；origin_ 实测取不到时退回 small_
+  const hdFirst = (urls, type) => {
+    const up = (u) => (type === 'gamersky' ? u.replace(/(\/|_)(small)_(\d+)/, '$1origin_$3') : u)
+    return [...new Set(urls.flatMap((u) => [up(u), u]))]
+  }
+  // search 源（360 资讯）的条目 url 是门户文章（qq/sina/163/nfnews/新京报…），无固定选择器：
+  // og:image 优先 → 已知媒体 CDN → 其余按文档顺序兜底，全部交给实测决定能不能用
+  const portalCandidates = ($) => {
     const og = $('meta[property="og:image"]').attr('content') || $('meta[name="og:image"]').attr('content') || ''
-    if (og && /\.(jpg|jpeg|png|webp)/i.test(og) && !/logo|share|avatar|default|blank/i.test(og)) return (og.startsWith('//') ? 'https:' + og : og).replace(/^http:\/\//, 'https://')
-    // data-src 优先：不少门户用 src="blank.gif" 占位、真图放在 data-src（pconline 就是这样）
-    const imgs = $('img').toArray().flatMap((e) => [e.attribs['data-src'], e.attribs.src]).filter(Boolean)
-    return (imgs.find((s) => PORTAL_IMG_RE.test(s) && /\.(jpg|jpeg|png|webp)/i.test(s) && !/logo|icon|avatar|qrcode|sprite|loading|default|blank/i.test(s)) || '').replace(/^http:\/\//, 'https://')
+    const rest = srcAttrs($('img').toArray()).map(normalizeImgUrl).filter(Boolean)
+    return [normalizeImgUrl(og), ...rest.filter((u) => PREFER_IMG_RE.test(u)), ...rest.filter((u) => !PREFER_IMG_RE.test(u))].filter(Boolean)
   }
   // 游民星空「重定向页」：正文只有 1.5KB 空壳 + data-link 指向 club 活动页，图在活动页里
-  // （img1b.gamersky.com/users/clubcontent/…，实测无 referer 直链 200）。不跟进就永远判无图。
+  // （img1b.gamersky.com/users/clubcontent/…）。活动页图片是 src="blank.png" + 真图在 data-src；
+  // 只认 users/clubcontent，放宽到 upimg 会抓到站点通用的旧图。
   const fetchGamerskyClubImage = async (html) => {
     const link = (html.match(/data-link=["']([^"']+)["']/i) || [])[1]
     if (!link) return ''
     try {
       const $2 = load(await fetchHtml(link))
-      const src = $2('img[src*="gamersky.com"]').toArray()
-        .flatMap((e) => [e.attribs['data-src'], e.attribs.src])
-        .find((s) => s && /users\/clubcontent/.test(s) && !/\/icon\.(jpg|png)$/i.test(s)) || ''
-      return src ? (src.startsWith('//') ? 'https:' + src : src).replace(/(\/|_)(small)_(\d+)/, '$1origin_$3') : ''
+      const cands = srcAttrs($2('img[src*="gamersky.com"]').toArray()).filter((s) => s && /users\/clubcontent/.test(s))
+      return pickImage(hdFirst(cands, 'gamersky'))
     } catch {
       return ''
     }
   }
-  const IMG_MAX = 300
+  const IMG_MAX = 400
   const IMG_RETRY_DAYS = 7
   const imgCachePath = new URL('../data/image-cache.json', import.meta.url)
   let imgCache = {}
   try { imgCache = JSON.parse(readFileSync(imgCachePath, 'utf8')) } catch { /* 首轮无缓存 */ }
   let imgFetched = 0
+  let imgOk = 0
   for (const it of result) {
     const type = typeOf[it.sourceId]
-    if (it.image_url) continue
     const isSearch = type === 'search'
-    if (!isSearch && !IMG_SEL[type]) continue
-    // 缓存只信「抓到图」的结果；抓失败/原文无图记 { fail: 日期 }，7 天后再试。
+    // 新创华在列表页就拿到了缩略图（preset），以前直接沿用、现在也要过实测
+    const preset = it.image_url ? [it.image_url] : null
+    if (!preset && !isSearch && !IMG_SEL[type]) continue
+    // 缓存只信「实测通过」的结果；抓失败/原文无图记 { fail: 日期 }，7 天后再试。
     // 以前空值也永久缓存，一次限流就让这条永远缺图（data/image-cache.json 里现有 6 条这种死缓存）。
     const cached = imgCache[it.url]
     if (typeof cached === 'string' && cached) { it.image_url = cached; continue }
-    if (cached && cached.fail && Date.now() - Date.parse(cached.fail) < IMG_RETRY_DAYS * 864e5) continue
+    if (cached && cached.fail && Date.now() - Date.parse(cached.fail) < IMG_RETRY_DAYS * 864e5) { it.image_url = ''; continue }
     if (imgFetched >= IMG_MAX) break
     imgFetched++
+    let src = ''
     try {
-      const html = await fetchHtml(it.url)
-      let src = ''
-      if (isSearch) {
-        src = fetchPortalImage(load(html))
+      if (preset) {
+        src = await pickImage(preset)
       } else {
-        // 取正文容器内第一张非 icon / 非占位的图（shouyou 文首图有游戏 icon.jpg，专题页里还有 blank.png）
-        src = load(html)(IMG_SEL[type]).toArray()
-          .map((e) => e.attribs.src || e.attribs['data-src'] || '')
-          .find((s) => s && !/\/icon\.(jpg|png)$/i.test(s) && !/blank|spacer|logo/i.test(s)) || ''
-        // 游民星空正文图是 small_ 懒加载缩略图，换成 origin_ 原图更高清
-        if (type === 'gamersky' && src) src = src.replace(/(\/|_)(small)_(\d+)/, '$1origin_$3')
-        if (type === 'gamersky' && !src) src = await fetchGamerskyClubImage(html)
+        const html = await getHtml(it.url)
+        const $ = load(html)
+        src = await pickImage(isSearch ? portalCandidates($) : hdFirst(srcAttrs($(IMG_SEL[type]).toArray()), type))
+        if (!src && type === 'gamersky') src = await fetchGamerskyClubImage(html)
       }
-      it.image_url = src
     } catch (e) {
       // 图抓不到不影响主流程，留空走前端降级
     }
-    imgCache[it.url] = it.image_url ? it.image_url : { fail: fmtLocal(new Date()) }
+    it.image_url = src
+    if (src) imgOk++
+    imgCache[it.url] = src ? src : { fail: fmtLocal(new Date()) }
     await sleep(fetchCfg.delayMs)
   }
+
+  // 待审队列：discovery 源里没过正文确证的条目。宁可进队列等人工采纳，也不让噪声污染主站。
+  // 与上一轮合并（按 url 去重、只保留 45 天内、且本轮没重新判定的），避免旧线索被本轮覆盖掉。
+  const queuePath = new URL('../data/review-queue.json', import.meta.url)
+  let prevQueue = []
+  try { prevQueue = JSON.parse(readFileSync(queuePath, 'utf8')).items || [] } catch { /* 首轮无队列 */ }
+  const seenNow = new Set(all.map((x) => x.url))
+  const cutoff = fmtLocal(new Date(now.getTime() - 45 * 86400000))
+  const queue = [
+    ...prevQueue.filter((q) => !seenNow.has(q.url) && (q.at || '') >= cutoff),
+    ...queued.map((it) => ({
+      url: it.url,
+      title: it.title,
+      source: it.source,
+      date: it.date || null,
+      brand: it.brand || '',
+      ip_name: it.ip_name || '',
+      category: it.category || 'other',
+      region: it.region || 'cn',
+      start_date: it.start_date || null,
+      end_date: it.end_date || null,
+      score: it.verify ? it.verify.score : 0,
+      reasons: it.verify ? it.verify.reasons : ['未确证'],
+      at: fmtLocal(now),
+    })),
+  ]
 
   // 覆盖度报告：让「漏了什么」变成可观测指标，而不是靠猜
   const tally = (key) => result.reduce((a, x) => {
@@ -652,7 +786,18 @@ async function main() {
     withActivityPeriod: result.filter((x) => x.start_date || x.end_date).length,
     bodyFilled,
     bodyCacheSize: Object.keys(periodCache).length,
+    verify: {
+      candidates: verifyFetched,
+      passed: result.filter((x) => x.verify && x.verify.pass).length,
+      queued: queued.length,
+      queueSize: queue.length,
+    },
     mergedFromOtherSources: result.filter((x) => (x.also_urls || []).length).length,
+    image: {
+      tried: imgFetched,
+      verified: imgOk,
+      missing: result.filter((x) => !x.image_url).length,
+    },
     dateRange: { min: dates[0] || null, max: dates[dates.length - 1] || null },
   }
 
@@ -663,16 +808,23 @@ async function main() {
     'utf8',
   )
   writeFileSync('data/coverage.json', JSON.stringify(coverage, null, 2), 'utf8')
+  writeFileSync(queuePath, JSON.stringify({ collectedAt: now.toISOString(), count: queue.length, items: queue }, null, 2), 'utf8')
   writeFileSync(cachePath, JSON.stringify(periodCache, null, 2), 'utf8')
   writeFileSync(imgCachePath, JSON.stringify(imgCache, null, 2), 'utf8')
 
   console.log(`\n=== 采集完成：${counts.raw} 原始 → ${result.length} 入库 ===`)
-  console.log(`    传闻剔除 ${counts.rumor} | 评论噪声 ${counts.noise} | 非联名 ${counts.notCollab} | 过期 ${counts.stale} | url重复 ${counts.dupUrl} | 跨源合并 ${counts.dupFingerprint}`)
+  console.log(`    传闻剔除 ${counts.rumor} | 评论噪声 ${counts.noise} | 新闻叙事 ${counts.news} | 非联名 ${counts.notCollab} | 未过确证 ${counts.unverified} | 过期 ${counts.stale} | url重复 ${counts.dupUrl} | 跨源合并 ${counts.dupFingerprint}`)
+  console.log(`    正文确证 ${verifyFetched} 条候选 → 通过 ${coverage.verify.passed}，进待审队列 ${queued.length}（队列共 ${queue.length}）`)
   console.log(`    正文补抽 ${bodyFilled} 条（本轮新抓 ${bodyFetched}，缓存 ${Object.keys(periodCache).length}）`)
+  console.log(`    封面图 实测 ${imgFetched} 条 → 可直链 ${imgOk}，仍缺 ${coverage.image.missing} 条`)
   console.log(`    带活动期 ${coverage.withActivityPeriod} 条 | 缺品牌 ${coverage.missing.brand} 条 | 缺开始日 ${coverage.missing.start_date} 条`)
   console.log(`    分类分布 ${JSON.stringify(coverage.categories)}`)
   const failed = sourceStats.filter((s) => s.error)
   if (failed.length) console.log(`    !! 失败源 ${failed.length} 个：${failed.map((s) => s.name).join('、')}`)
+  if (queued.length) {
+    console.log('\n--- 待审队列（本轮）---')
+    queued.forEach((it) => console.log(`  · ${it.title}\n      ${it.source} | ${(it.verify && it.verify.reasons || []).join('；')}\n      ${it.url}`))
+  }
   console.log('')
   result.slice(0, 40).forEach((it) => {
     const period = it.start_date ? ` [${it.start_date}~${it.end_date || '长期'}]` : ''
@@ -680,7 +832,11 @@ async function main() {
   })
 }
 
-main().catch((e) => {
-  console.error('采集失败：', e)
-  process.exit(1)
-})
+export { isCollab, isRumor, isNoise, isNewsStory, fetchHtml }
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main().catch((e) => {
+    console.error('采集失败：', e)
+    process.exit(1)
+  })
+}

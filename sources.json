@@ -62,6 +62,7 @@
     {
       "id": "gamersky",
       "type": "gamersky",
+      "tier": "discovery",
       "name": "游民星空",
       "urlTemplate": "https://so.gamersky.com/{channel}/news?s={keyword}&p={page}",
       "channels": ["all", "shouyou"],
@@ -103,6 +104,7 @@
     {
       "id": "so-news",
       "type": "search",
+      "tier": "discovery",
       "name": "360资讯·定向扫描",
       "urlTemplate": "https://news.so.com/ns?q={keyword}&rank=rank_time&src=srp&fr=none",
       "keywords": ["联名", "联名 预售", "联名 礼盒", "联名 首发", "联名 周边", "联名 限定", "联名 上新", "圣诞 联名", "跨年 联名"],

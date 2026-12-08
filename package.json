@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "collect": "node src/collect.js",
-    "preview": "node src/serve.js"
+    "preview": "node src/serve.js",
+    "test": "node test/run.mjs"
   },
   "dependencies": {
     "cheerio": "^1.2.0"
