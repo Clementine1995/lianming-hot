@@ -76,16 +76,20 @@ function validIp(ip) {
   return true
 }
 
-// IP 热度分层：热门 IP 往前，政务/酒类/展会等冷门联名往后。
-// 只做「顺位微调」，排序主键仍是 quality → ipHeat → 所选排序（ending/newest/...）。
-// HOT 优先于 LOW 判断，避免「合肥轨道×一人之下」这类热门 IP 搭冷门品牌方时被误压。
+// 排序分层（0 最前 → 3 最后）：女性向热门 > 其它年轻人热门 > 中性 > 冷门 / 中年男性向。
+// 只做「顺位微调」，排序主键仍是 quality → heat → 所选排序（young/ending/newest/...）。
+// 判断顺序：女性向 > 热门 > 冷门，避免「泡泡玛特×某政务号」「合肥轨道×一人之下」这类被误压。
+const GIRL_IP_RE = /(chiikawa|吉伊卡哇|三丽鸥|hello ?kitty|库洛米|美乐蒂|布丁狗|大耳狗|肉桂狗|泡泡玛特|labubu|skullpanda|dimoo|molly|hirono|小甜豆|the monsters|线条小狗|loopy|黄油小熊|卡皮巴拉|水豚|mofusand|猫福珊迪|森贝儿|角落生物|轻松熊|rilakkuma|星黛露|玲娜贝儿|达菲|雪莉玫|杰拉多尼|可琦安|魔卡少女樱|百变小樱|犬夜叉|名侦探柯南|柯南|初音未来|恋与深空|光与夜之恋|未定事件簿|时空中的绘旅人|食物语|食之契约|世界之外|闪耀暖暖|无限暖暖|奇迹暖暖|以闪亮之名|代号鸢|如鸢|偶像梦幻祭|扭曲仙境|催眠麦克风|刀剑乱舞|碧蓝航线|赛马娘|世界计划|偶像大师|公主连结|天官赐福|魔道祖师|狐妖小红娘|时光代理人|罗小黑|非人哉|一人之下|斩神|斗罗大陆|斗破苍穹|全职高手|宝可梦|皮卡丘|迪士尼|吉卜力|龙猫|千与千寻|哈尔|芭比|哆啦a梦|蜡笔小新|樱桃小丸子|海绵宝宝|史努比|carebears|line ?friends|小黄人|疯狂动物城|星之卡比|姆明)/i
+// 女性向品类词（按标题/品牌命中）。刻意不收「手办/盲盒/扭蛋/毛绒」——那类词在授权周边上新里满地都是，会把整批周边顶到最前。
+const GIRL_CAT_RE = /(谷子|吧唧|立牌|小卡|痛包|美妆|彩妆|口红|唇釉|眼影|香水|香氛|护肤|面膜|美甲|穿戴甲|手账|贴纸|饰品|项链|手链|耳环|发饰|奶茶|拿铁|蛋糕|甜品|烘焙|下午茶|巧克力|冰淇淋|洛丽塔|JK)/
 const HOT_IP_RE = /(原神|王者荣耀|崩坏|绝区零|明日方舟|英雄联盟|无畏契约|鹅鸭杀|恋与深空|如鸢|光遇|剑来|影之刃|鸣潮|第五人格|蛋仔派对|火影|海贼王|jojo|一人之下|时光代理人|天官赐福|狐妖小红娘|间谍过家家|进击的巨人|葬送的芙莉莲|芙莉莲|新世纪福音战士|eva|名侦探柯南|初音未来|奥特曼|假面骑士|哈利波特|霍格沃茨|吉卜力|龙猫|千与千寻|哈尔|咒术回战|鬼灭之刃|宝可梦|迪士尼|米奇|唐老鸭|漫威|复仇者|蜘蛛侠|钢铁侠|星球大战|星战|芭比|哆啦a梦|蜡笔小新|樱桃小丸子|chiikawa|吉伊卡哇|海绵宝宝|三丽鸥|泡泡玛特|labubu|the monsters|史努比|hellokitty|carebears|line ?friends|小黄人|神偷奶爸|疯狂动物城|星之卡比|马里奥|索尼克|芝麻街|姆明)/i
-const LOW_IP_RE = /(航展|白酒|茅台|五粮液|酒业|酒类|展会|博览会|政务|纪念币|纪念钞|银行|保险|地产|军工|航空展|南方\+)/
+const LOW_IP_RE = /(航展|白酒|茅台|五粮液|酒业|酒类|展会|博览会|政务|纪念币|纪念钞|银行|保险|地产|军工|航空展|南方\+|汽车|轿车|越野|摩托|重卡|轮胎|柴油|工程机械|挖掘机|显卡|主板|内存|硬盘|散热器|机箱|电竞椅|体育|足球|篮球|世界杯|奥运|高尔夫|钓鱼|钓具|剃须|男装|证券|基金|理财|烟草|香烟|保健品)/
 function ipHeat(it) {
   const s = `${it.ip || ''} ${it.brand || ''} ${it.title || ''}`
-  if (HOT_IP_RE.test(s)) return 0
-  if (LOW_IP_RE.test(s)) return 2
-  return 1
+  if (GIRL_IP_RE.test(s) || GIRL_CAT_RE.test(s)) return 0
+  if (HOT_IP_RE.test(s)) return 1
+  if (LOW_IP_RE.test(s)) return 3
+  return 2
 }
 
 /* ===================== 权限：站长口令 ===================== */
@@ -100,7 +104,7 @@ document.body.dataset.admin = isAdmin ? '1' : '0'
 const LS = 'lianming.radar.v1'
 const state = {
   view: 'radar',
-  q: '', cat: 'all', track: 'all', status: 'all', region: 'all', window: 'active', sort: 'ending',
+  q: '', cat: 'all', track: 'all', status: 'all', region: 'all', window: 'active', sort: 'young',
   density: 'cozy', theme: 'day', bulk: false,
   items: [], loading: true, error: null, truncated: false, preview: false,
   page: 1, perPage: 24,
@@ -138,7 +142,7 @@ function restore() {
       swEnding: s.swEnding !== false, swFavOnly: !!s.swFavOnly,
       overrides: s.overrides || {}, deleted: s.deleted || [], extra: s.extra || [],
       cat: s.cat || 'all', track: s.track || 'all', status: s.status || 'all',
-      region: s.region || 'all', window: s.window || 'active', sort: s.sort || 'ending',
+      region: s.region || 'all', window: s.window || 'active', sort: s.sort === 'ending' ? 'young' : (s.sort || 'young'),
     })
   } catch (e) { /* 损坏的本地数据直接忽略 */ }
 }
@@ -339,6 +343,12 @@ function filtered() {
   const freq = ipFrequency()
   const t = todayStr()
   const cmp = {
+    // 女生向优先（默认）：分层后，同层里先看「马上开售 / 马上结束」的，再按官宣时间
+    young: (a, b) => {
+      const au = a.status === 'upcoming' || a.status === 'ending' ? 0 : 1
+      const bu = b.status === 'upcoming' || b.status === 'ending' ? 0 : 1
+      return au - bu || (b.pubDate || '').localeCompare(a.pubDate || '')
+    },
     ending: (a, b) => {
       const ae = a.end ? dayDiff(a.end, t) : 99999
       const be = b.end ? dayDiff(b.end, t) : 99999
@@ -356,7 +366,7 @@ function filtered() {
     az: (a, b) => (a.brand || a.title).localeCompare(b.brand || b.title, 'zh-Hans-CN'),
   }
   const base = cmp[state.sort] || cmp.newest
-  // 排序优先级：正常联名 > 缺 IP 联名 > 授权动态（只有 IP、无品牌方），再按 IP 热度微调（热门前、冷门后），最后套所选排序
+  // 排序优先级：正常联名 > 缺 IP 联名 > 授权动态（只有 IP、无品牌方），再按「女性向 / 年轻人热门 / 冷门」分层，最后套所选排序
   const quality = (it) => (it.ctype === 'licensing' ? 2 : (validIp(it.ip) ? 0 : 1))
   return list.sort((a, b) => quality(a) - quality(b) || ipHeat(a) - ipHeat(b) || base(a, b))
 }
@@ -485,7 +495,7 @@ function renderToolbar() {
   $('#selStatus').dataset.active = state.status !== 'all' ? 1 : 0
   $('#selRegion').dataset.active = state.region !== 'all' ? 1 : 0
   $('#selWindow').dataset.active = state.window !== 'active' ? 1 : 0
-  $('#selSort').dataset.active = state.sort !== 'ending' ? 1 : 0
+  $('#selSort').dataset.active = state.sort !== 'young' ? 1 : 0
   $('#btnDensity').setAttribute('aria-pressed', String(state.density === 'compact'))
   $('#btnBulk').setAttribute('aria-pressed', String(state.bulk))
   $('#grid').dataset.density = state.density
@@ -695,11 +705,11 @@ function renderDrawer() {
         <dt>渠道</dt><dd>${it.channels.length ? esc(it.channels.join(' / ')) : '<span class="miss">待补全</span>'}</dd>
         <dt>限定</dt><dd>${it.regionScope ? esc({ national: '全国', city: '城市限定', online: '仅线上', overseas: '海外限定' }[it.regionScope] || it.regionScope) : (it.cities.length ? esc(it.cities.join(' / ')) : '未标注')}</dd>
         <dt>官宣日</dt><dd class="mono">${it.pubDate || '—'}</dd>
-        <dt>入库</dt><dd class="mono">${it.createdAt ? String(it.createdAt).slice(0, 10) : '—'}</dd>
+        <dt data-admin-only>入库</dt><dd class="mono" data-admin-only>${it.createdAt ? String(it.createdAt).slice(0, 10) : '—'}</dd>
       </dl>
     </div>
 
-    <div class="dsec">
+    <div class="dsec" data-admin-only>
       <h4>数据完整度</h4>
       <div class="comp" data-low="${it.completeness < 70 ? 1 : 0}">
         <svg class="ring" viewBox="0 0 42 42" aria-hidden="true">
@@ -767,6 +777,9 @@ function editFormHTML(it) {
         <div class="field"><label for="e_cities">限定城市</label><input id="e_cities" name="cities" value="${esc(it.cities.join('、'))}" placeholder="多个用、分隔，如 上海、成都"><div class="hint">区域限定是机器最容易漏的一类</div></div>
         <div class="field"><label for="e_channels">渠道</label><input id="e_channels" name="channels" value="${esc(it.channels.join('、'))}" placeholder="如 全国门店、小程序、天猫旗舰店"></div>
         <div class="field"><label for="e_url">官方来源链接</label><input id="e_url" name="url" type="url" value="${esc(it.url)}" placeholder="https://"><div class="err">请填写 http(s) 链接</div></div>
+        <div class="field"><label for="e_image">封面图链接</label><input id="e_image" name="image" type="url" value="${esc(it.image)}" placeholder="https://…（留空则用渐变封面）" oninput="var p=document.getElementById('e_imgPrev');if(p){p.src=this.value;p.style.display=this.value?'block':'none'}"><div class="hint">填能直接打开的图片直链；留空就渲染渐变封面</div><div class="err">请填写 http(s) 图片链接</div>
+          <img id="e_imgPrev" src="${esc(it.image)}" alt="" referrerpolicy="no-referrer" style="display:${it.image ? 'block' : 'none'};max-width:100%;margin-top:8px;border-radius:10px;border:1px solid var(--line)" onerror="this.style.display='none'">
+        </div>
       </form>
     </div>
     <div class="dfoot">
@@ -781,10 +794,12 @@ function saveEdit() {
   const f = $('#editForm')
   const title = f.title.value.trim()
   const url = f.url.value.trim()
+  const image = f.image.value.trim()
   let bad = false
   const mark = (name, invalid) => { const el = f[name].closest('.field'); el.dataset.invalid = invalid ? '1' : '0'; if (invalid) bad = true }
   mark('title', !title)
   mark('url', !!url && !/^https?:\/\/.+/i.test(url))
+  mark('image', !!image && !/^https?:\/\/.+/i.test(image))
   if (bad) { toast('请先修正标红的字段', 'bad'); return }
   const start = f.start.value || null
   const end = f.end.value || null
@@ -792,10 +807,10 @@ function saveEdit() {
   const patch = {
     title, brand: f.brand.value.trim(), ip: f.ip.value.trim(), start, end,
     cat: f.cat.value, track: f.track.value, product: f.product.value.trim(),
-    regionScope: f.scope.value, region: f.region.value,
+    regionScope: f.regionScope.value, region: f.region.value,
     cities: f.cities.value.split(/[、,，]/).map((s) => s.trim()).filter(Boolean),
     channels: f.channels.value.split(/[、,，]/).map((s) => s.trim()).filter(Boolean),
-    url: url || it.url, dateSource: '人工补全',
+    url: url || it.url, image, dateSource: '人工补全',
   }
   const meta = CATMAP[patch.cat]
   patch.c1 = meta.c1; patch.c2 = meta.c2; patch.glyph = pickGlyph(patch.cat, title)
@@ -1233,7 +1248,7 @@ function acceptSub(id) {
 function exportHTML(payload) {
   const text = payload || ''
   return `<div class="sheet">
-    <div class="mhead"><div><h3>导出回灌云端</h3><p>本地的补全、采纳与删除都在浏览器里。导出这份 JSON，用 <code style="font-family:var(--font-mono);font-size:12px">node src/ingest-leads.js</code> 写回 collabs 表。</p></div>
+    <div class="mhead"><div><h3>导出回灌云端</h3><p>本地的补全、采纳与删除都在浏览器里。下载这份 JSON，再跑 <code style="font-family:var(--font-mono);font-size:12px">node src/ingest-leads.js &lt;json路径&gt;</code> 生成 SQL 写回 collabs 表。</p></div>
       <button class="iconbtn" data-close-modal aria-label="关闭">${icon('x')}</button></div>
     <div class="mbody">
       <div class="field"><label>变更内容</label><textarea readonly style="min-height:220px;font-family:var(--font-mono);font-size:11.6px">${esc(text)}</textarea></div>
@@ -1428,7 +1443,7 @@ function bind() {
     renderToolbar(); renderGrid()
   })
   $('#btnClearFilters').addEventListener('click', () => {
-    Object.assign(state, { q: '', cat: 'all', track: 'all', status: 'all', region: 'all', window: 'active', sort: 'ending', page: 1 })
+    Object.assign(state, { q: '', cat: 'all', track: 'all', status: 'all', region: 'all', window: 'active', sort: 'young', page: 1 })
     $('#q').value = ''; persist(); renderAll(); toast('筛选已重置', 'info')
   })
   $('#btnMore').addEventListener('click', () => { state.page++; renderGrid() })

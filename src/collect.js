@@ -1,7 +1,7 @@
 import { load } from 'cheerio'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { categorize, brandTrack } from './categorize.js'
-import { splitBrandIp, inferBrandBeforeIp } from './split.js'
+import { splitBrandIp, inferBrandBeforeIp, PRODUCT_SUFFIX_RE } from './split.js'
 import { extractPeriod, extractPeriodFromBody, inferPhase } from './period.js'
 
 // 信源配置：加信源只改 sources.json，不改代码
@@ -298,6 +298,14 @@ function parseScla(html, source, ipName = '', region = 'cn') {
       const r = splitBrandIp(title)
       brand = r.brand
       ip_name = r.ip_name
+      // splitBrandIp 只认「×」左右，而新创华标题常把 IP 写在左边，方向会拆反
+      // （"假面骑士×布鲁可" → brand=假面骑士 / ip=布鲁可）。这里的 IP 是已知的：
+      // 标题里出现频道 IP 就以它为准，另一侧当品牌；另一侧只是产品后缀则视为没有品牌方。
+      if (ipName && title.includes(ipName) && brand.includes(ipName) && !ip_name.includes(ipName)) {
+        const other = PRODUCT_SUFFIX_RE.test(ip_name) ? '' : ip_name
+        ip_name = ipName
+        brand = other
+      }
     } else {
       ip_name = ipName
       // 纯周边上新标题里 IP 名前面往往就是厂牌（"怡芽面包超人营养杯面" → 怡芽）
@@ -386,7 +394,8 @@ async function collectSource(source, now) {
       // 360 的 pn 分页实测不可靠（pn=2 返回去年旧闻），每词只取时间排序首页 10 条
       items.push(...parseSearch(html, `${source.name}·${kw}`)
         .filter((it) => it.date && now - new Date(`${it.date}T00:00:00`) <= windowMs))
-      await sleep(fetchCfg.delayMs)
+      // 360 资讯连续约 10 次请求后开始返回空页（实测），关键词间隔单独放大
+      await sleep(source.delayMs || fetchCfg.delayMs)
     }
     return items
   }
@@ -445,12 +454,14 @@ async function main() {
     }
     it.brand_track = brandTrack(it.brand, it.title)
     it.category = categorize(it.source, it.title, it.brand, it.ip_name)
+    // collab_type：品牌×IP 双方都有 = collab；只有 IP、没有品牌方 = licensing（授权动态，前端打标签并排序靠后）
+    it.collab_type = it.brand ? 'collab' : 'licensing'
   }
 
   // 正文补抽：标题没写开售日的条目再抓一次原文，从正文容器抽活动期。
   // url 级缓存 + 每轮上限：首轮补最近的缺日期条目，之后只抓新增/未缓存的，不全量重抓。
   const BODY_SEL = { socialbeta: '.content', gamersky: '.Mid2L_con', scla: '.l_bianjqbox', yystv: '.news-wrapper' }
-  const BODY_MAX = 60
+  const BODY_MAX = 200
   const cachePath = new URL('../data/period-cache.json', import.meta.url)
   let periodCache = {}
   try { periodCache = JSON.parse(readFileSync(cachePath, 'utf8')) } catch { /* 首轮无缓存 */ }
@@ -548,14 +559,32 @@ async function main() {
   // search 源（360 资讯）的条目 url 是门户文章（qq/sina/163/nfnews 等），无特定选择器，
   // 用 og:image + 可直链 CDN 白名单兜底抓封面。白名单只收「无防盗链/可外链」的媒体 CDN，
   // 微博 wx*.sinaimg.cn（需 referer，前端 no-referrer 会 403）与微信 mmbiz.qpic.cn（反爬）不在此列。
-  const PORTAL_IMG_RE = /(inews\.gtimg|n\.sinaimg|media\.nfnews|objectmc.*aliyuncs|nimg\.ws\.126|a\.zdmimg|media\.4anet|cdn\.sounova|oss-cn-hangzhou\.aliyuncs)/i
+  // 2026-12-08 扩了 iqilu / pconline（实测无 referer 直链 200）；blank.jpg 是 pconline 的占位图，要排掉。
+  const PORTAL_IMG_RE = /(inews\.gtimg|n\.sinaimg|media\.nfnews|objectmc.*aliyuncs|nimg\.ws\.126|a\.zdmimg|media\.4anet|cdn\.sounova|oss-cn-hangzhou\.aliyuncs|img\d*\.iqilu\.com|img\d*\.pconline\.com\.cn)/i
   const fetchPortalImage = ($) => {
     const og = $('meta[property="og:image"]').attr('content') || $('meta[name="og:image"]').attr('content') || ''
-    if (og && /\.(jpg|jpeg|png|webp)/i.test(og) && !/logo|share|avatar|default/i.test(og)) return (og.startsWith('//') ? 'https:' + og : og).replace(/^http:\/\//, 'https://')
-    const imgs = $('img').toArray().map((e) => e.attribs.src || e.attribs['data-src'] || '').filter(Boolean)
-    return (imgs.find((s) => PORTAL_IMG_RE.test(s) && /\.(jpg|jpeg|png|webp)/i.test(s) && !/logo|icon|avatar|qrcode|sprite|loading|default/i.test(s)) || '').replace(/^http:\/\//, 'https://')
+    if (og && /\.(jpg|jpeg|png|webp)/i.test(og) && !/logo|share|avatar|default|blank/i.test(og)) return (og.startsWith('//') ? 'https:' + og : og).replace(/^http:\/\//, 'https://')
+    // data-src 优先：不少门户用 src="blank.gif" 占位、真图放在 data-src（pconline 就是这样）
+    const imgs = $('img').toArray().flatMap((e) => [e.attribs['data-src'], e.attribs.src]).filter(Boolean)
+    return (imgs.find((s) => PORTAL_IMG_RE.test(s) && /\.(jpg|jpeg|png|webp)/i.test(s) && !/logo|icon|avatar|qrcode|sprite|loading|default|blank/i.test(s)) || '').replace(/^http:\/\//, 'https://')
   }
-  const IMG_MAX = 80
+  // 游民星空「重定向页」：正文只有 1.5KB 空壳 + data-link 指向 club 活动页，图在活动页里
+  // （img1b.gamersky.com/users/clubcontent/…，实测无 referer 直链 200）。不跟进就永远判无图。
+  const fetchGamerskyClubImage = async (html) => {
+    const link = (html.match(/data-link=["']([^"']+)["']/i) || [])[1]
+    if (!link) return ''
+    try {
+      const $2 = load(await fetchHtml(link))
+      const src = $2('img[src*="gamersky.com"]').toArray()
+        .flatMap((e) => [e.attribs['data-src'], e.attribs.src])
+        .find((s) => s && /users\/clubcontent/.test(s) && !/\/icon\.(jpg|png)$/i.test(s)) || ''
+      return src ? (src.startsWith('//') ? 'https:' + src : src).replace(/(\/|_)(small)_(\d+)/, '$1origin_$3') : ''
+    } catch {
+      return ''
+    }
+  }
+  const IMG_MAX = 300
+  const IMG_RETRY_DAYS = 7
   const imgCachePath = new URL('../data/image-cache.json', import.meta.url)
   let imgCache = {}
   try { imgCache = JSON.parse(readFileSync(imgCachePath, 'utf8')) } catch { /* 首轮无缓存 */ }
@@ -565,7 +594,11 @@ async function main() {
     if (it.image_url) continue
     const isSearch = type === 'search'
     if (!isSearch && !IMG_SEL[type]) continue
-    if (imgCache[it.url] !== undefined) { it.image_url = imgCache[it.url]; continue }
+    // 缓存只信「抓到图」的结果；抓失败/原文无图记 { fail: 日期 }，7 天后再试。
+    // 以前空值也永久缓存，一次限流就让这条永远缺图（data/image-cache.json 里现有 6 条这种死缓存）。
+    const cached = imgCache[it.url]
+    if (typeof cached === 'string' && cached) { it.image_url = cached; continue }
+    if (cached && cached.fail && Date.now() - Date.parse(cached.fail) < IMG_RETRY_DAYS * 864e5) continue
     if (imgFetched >= IMG_MAX) break
     imgFetched++
     try {
@@ -574,18 +607,19 @@ async function main() {
       if (isSearch) {
         src = fetchPortalImage(load(html))
       } else {
-        // 取正文容器内第一张非 icon 的图（部分 shouyou 文首图是游戏 icon.jpg，跳过）
+        // 取正文容器内第一张非 icon / 非占位的图（shouyou 文首图有游戏 icon.jpg，专题页里还有 blank.png）
         src = load(html)(IMG_SEL[type]).toArray()
-          .map((e) => e.attribs.src || '')
-          .find((s) => s && !/\/icon\.(jpg|png)$/i.test(s)) || ''
+          .map((e) => e.attribs.src || e.attribs['data-src'] || '')
+          .find((s) => s && !/\/icon\.(jpg|png)$/i.test(s) && !/blank|spacer|logo/i.test(s)) || ''
         // 游民星空正文图是 small_ 懒加载缩略图，换成 origin_ 原图更高清
         if (type === 'gamersky' && src) src = src.replace(/(\/|_)(small)_(\d+)/, '$1origin_$3')
+        if (type === 'gamersky' && !src) src = await fetchGamerskyClubImage(html)
       }
       it.image_url = src
     } catch (e) {
       // 图抓不到不影响主流程，留空走前端降级
     }
-    imgCache[it.url] = it.image_url
+    imgCache[it.url] = it.image_url ? it.image_url : { fail: fmtLocal(new Date()) }
     await sleep(fetchCfg.delayMs)
   }
 

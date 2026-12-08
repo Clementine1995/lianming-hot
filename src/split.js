@@ -192,6 +192,9 @@ const BRAND_HINTS = new Set([
 ])
 
 // 主入口：拆分标题 → { brand, ip_name }
+// 「联名款 / 联名机 / 联名礼盒」这类只是产品后缀，不是 IP 名
+export const PRODUCT_SUFFIX_RE = /^(款|机|礼盒|礼包|周边|系列|单品|套餐|同款|新品|上新|限定|版本|套装|款型|发售|开售|上市)$/
+
 export function splitBrandIp(title) {
   // 去掉结尾省略号（360 等源会把标题截断成「…联名...」，否则 ip 会拆成 "..."）
   const t = (title || '').trim().replace(/[.…]{2,}\s*$/, '').trim()
@@ -252,7 +255,7 @@ export function splitBrandIp(title) {
   let ip = extractIp(right)
 
   // 「联名款 / 联名机 / 联名礼盒 / 联名周边」：右侧只是产品后缀，不是 IP → 清空。
-  if (ip && /^(款|机|礼盒|礼包|周边|系列|单品|套餐|同款|新品|上新|限定|版本|套装|款型|发售|开售|上市)$/.test(ip)) ip = ''
+  if (ip && PRODUCT_SUFFIX_RE.test(ip)) ip = ''
 
   // 右侧抽不到 IP（后缀词、或「A联名礼盒」这种 IP 藏在左侧）：回退到左侧词典扫一遍。
   if (!ip && left) {

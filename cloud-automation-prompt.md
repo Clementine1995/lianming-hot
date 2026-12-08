@@ -32,9 +32,10 @@
    - 标题在 a[href*="pageView/catid/18/id/"] 内的 .l_hdlbz，日期在 .l_sjzh（"2026年11月27日"格式），链接补全为 https://www.scla.com.cn + href
    - 标题去掉「国内消息/海外消息/国内新品」前缀（可能带「|」或「【】」包裹）；region 按 tab 定（1=cn、2=overseas）
    - 含「×/联动/联名/携手」的标题按 × 拆 brand/ip；否则是纯周边上新，ip=该频道 IP 名、brand 从 IP 名前切厂牌（"怡芽面包超人营养杯面"→怡芽）
+   - **方向以频道 IP 为准**：新创华标题常把 IP 写在「×」左边（"假面骑士×布鲁可"），直接按左右拆会得到 brand=假面骑士 / ip=布鲁可（反了）。标题里出现该频道 IP 名时，ip 必须是它、另一侧当 brand；另一侧只是「款/礼盒/周边」这类产品后缀则视为没有品牌方
 5. 用 WebSearch 搜索兜底（核心原则：品类词扫描为主，不靠枚举 IP 名单——名单永远补不完，新 IP 靠通用词自动浮出）：
    - 动态时间扫（治本主力）：用 freshness（d1=今天、d2=最近2天）搜品类词：「联名 官宣」「联名 上新」「IP 联名 周边」「跨界联名」「国漫 联名」「日漫 联名」「动漫 周边 上新」「游戏 联名 联动」，清单外新 IP/新品牌自动浮出
-   - 季节定向扫（补未来开售预告，2026-12-06 加）：用 freshness=d7 搜「联名」「联动 官宣」「联动 定档」「联名 预告」「圣诞 联名」「跨年 联名」「春节 联名」「周边 上新」；注意多词 query 是 AND 语义会漏「官宣联动」类标题，单词为主、组合为辅
+   - 季节定向扫（补未来开售预告，2026-12-08 按实测换词）：用 freshness=d7 搜「联名」「联名 预售」「联名 礼盒」「联名 首发」「联名 周边」「联名 限定」「联名 上新」「圣诞 联名」「跨年 联名」。实测「联名 预售/礼盒/首发/周边/限定/上新」7 天内都有产出，其中「联名 预售」直接命中预售/未来开售（致态×影之刃零礼盒预售、鹰角×ATK 2027 新春礼盒预售）；「联动 官宣」「联动 定档」「联名 定档」「联名 官宣」实测 0 产出已弃用。多词 query 是 AND 语义会漏「官宣联动」类标题，单词为主、组合为辅
    - 头部 IP/品牌必搜（兜底，每个都搜不跳过）：宝可梦、三丽鸥、chiikawa、海绵宝宝、泡泡玛特、原神、鸣潮；国漫一人之下/非人哉/时光代理人/天官赐福/狐妖小红娘/魔道祖师/斩神；茶饮餐饮星巴克/瑞幸/库迪/喜茶/奈雪/蜜雪冰城/霸王茶姬/MANNER/肯德基/麦当劳
 
 ## 过滤（两层剔除，务必执行）
@@ -60,7 +61,8 @@
 
 ## 写入数据库
 用工具 mcp__genie-baas__workbuddy_cloudservice_db_exec_sql，applicationId="wbapp_xJcfplAzA3ksc3kOcjhCiz"、mode="write"、sql 为一条 INSERT：
-INSERT INTO collabs (title, brand, ip_name, product, url, source, pub_date, region, category, start_date, end_date, date_source, phase, brand_track, fingerprint, also_urls, also_sources, completeness) VALUES (...),(...) ON CONFLICT (url) DO NOTHING;
+INSERT INTO collabs (title, brand, ip_name, product, url, source, pub_date, region, category, start_date, end_date, date_source, phase, brand_track, collab_type, image_url, fingerprint, also_urls, also_sources, completeness) VALUES (...),(...) ON CONFLICT (url) DO NOTHING;
+- collab_type：brand 和 ip_name 都有 → 'collab'（品牌×IP 联名）；只有 IP、brand 为空 → 'licensing'（纯授权动态，前端打「授权动态」标签并排序靠后）。**这一列必须写**，留空会让前端丢标签
 - brand/ip_name 拆分：优先按「×」（含全角 ×、前后非英文字母的 x/X）拆，左=brand 右=ip_name；无「×」时按「携手/联动/联名」拆；分隔符左侧若含「与/和」再切一次双方（"鹰角网络与ATK联名"→鹰角网络/ATK，词典跨度内的"与/和"不切，防误伤"光与夜之恋"）；ip_name 只取 IP 名本身（《》书名号 > 英文词 > 描述动词/标点前切分），别把描述尾巴算进去；brand 清洗去宣传前缀/口号空格前缀/周年年份系列尾巴/末尾官宣动词（"小米官宣"→小米）
 - start_date/end_date/date_source/phase：按「时效」规则（格式容错 + 模糊日期推断，date_source 标来源）
 - fingerprint（跨源去重，品牌+IP 排序拼接）：有 brand+ip_name 且标题含联名分隔符（×/携手/联动/联名）时，pair = 双方归一化后排序用「|」拼接（媒体常写反，如"原神联动小米" vs "小米×原神"）；有 start_date → "bis:"+pair+"|"+start_date；无 start_date → "bi:"+pair+"|"+发文年月(YYYY-MM)。缺 brand 或 ip、或纯周边上新（标题无 ×/携手/联动/联名 分隔符）→ "t:"+归一化标题。归一化 = 小写 + 去标点空格
@@ -72,6 +74,15 @@ INSERT INTO collabs (title, brand, ip_name, product, url, source, pub_date, regi
 ## 正文补抽活动期
 - 标题抽不到开售日的条目，再抓一次原文正文补抽活动期，只认「预订时间/活动时间/发售时间/售卖时间」等上下文词 + 紧邻日期；容器：socialbeta .content、gamersky .Mid2L_con、scla .l_bianjqbox、yystv .news-wrapper（侧栏/推荐位日期是噪声，别全页扫）
 - 正文明说「同步上线/全国上新/现已发售」但没日期 → 官宣日作开始日下界，date_source 标「正文在售措辞」
+
+## 封面图 image_url（这一列以前漏写，导致每天新增的条目全无封面）
+- 每条都要给 image_url：抓原文正文第一张有效图，**抓不到就写 NULL，绝不编造链接**（前端会降级成渐变封面）
+- 固定信源的选择器：socialbeta `img[src*="oss-cn-hangzhou.aliyuncs.com/upload/"]`、gamersky `.Mid2L_con img[src*="gamersky.com"]`（裸选择器会先命中频道默认 banner）、scla `.l_bianjqbox img[src*="ueditor/upload/image"]`、yystv `img[src*="alioss.yystv.cn/news/"]`
+- 游民星空：正文图是 `small_` 懒加载缩略图，入库前把 `small_` 换成 `origin_` 拿高清原图；文首的 `icon.jpg`（旧游戏图标）要跳过取下一张；**正文只有 1.5KB 空壳的重定向页，跟进页面里的 `data-link`（club.gamersky.com/activity/…）到活动页取 `img1b.gamersky.com/users/clubcontent/…` 的图**
+- 搜索兜底 / 角研社补漏的门户文章（qq/sina/163/nfnews 等）没有固定选择器：先取 `meta[property="og:image"]`（排除含 logo/share/avatar/default/blank 的），没有再扫正文 `<img>`（含 `data-src` 懒加载）挑第一张**可直链**的
+- **可直链 CDN 白名单**（无防盗链、前端 no-referrer 也能加载）：`inews.gtimg.com`、`n.sinaimg.cn`、`media.nfnews.com`、`objectmc*` 开头的 aliyuncs、`nimg.ws.126.net`、`a.zdmimg.com`、`media.4anet.com`、`cdn.sounova.com`、`socialbeta.oss-cn-hangzhou.aliyuncs.com`、`image-cdn.hypb.st`、`upload-bbs.miyoushe.com`、`img*.iqilu.com`、`img*.pconline.com.cn`
+- **不直链、一律跳过**：微博图 `wx*.sinaimg.cn`（需 referer，前端 no-referrer 返 403）、微信图 `mmbiz.qpic.cn`（反爬）、`pics0.baidu.com` 等聚合页图
+- `http://` 开头的统一改成 `https://`；`//` 开头的补 `https:`
 
 ## 收尾
 报告本次新增了几条联名、其中游戏/动漫/周边上新各几条、海外几条、带活动期几条、未来预告（start_date 在未来）几条、缺品牌/缺开始日几条。

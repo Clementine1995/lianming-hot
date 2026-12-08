@@ -22,10 +22,11 @@
 <title>联名速递 · 品牌 × IP 联名雷达</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Manrope:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=20261208a">
+<!-- 字体与云 SDK 都是境外资源，阻塞渲染时国内网络一卡就白屏到超时（刷新有缓存才恢复）：字体异步加载、SDK 延后执行 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Manrope:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="assets/app.css?v=20261208c">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23e62e6b'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='2' opacity='.65'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%23fff'/%3E%3Cpath d='M16 16 L27 9' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
-<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
 </head>
 <body data-view="radar" data-bulk="0">
 
@@ -149,7 +150,7 @@
           <option value="active">活动期相交</option><option value="7">近 7 天官宣</option><option value="30">近 30 天官宣</option><option value="90">近 90 天官宣</option><option value="all">全部</option>
         </select></label>
         <label class="sel" id="selSort"><select id="sortSel" aria-label="排序">
-          <option value="ending">即将结束优先</option><option value="newest">最新官宣</option><option value="start">即将开售</option><option value="ipfreq">IP 最热（联名次数）</option><option value="az">品牌 A→Z</option>
+          <option value="young">为你推荐</option><option value="ending">即将结束优先</option><option value="newest">最新官宣</option><option value="start">即将开售</option><option value="ipfreq">IP 最热（联名次数）</option><option value="az">品牌 A→Z</option>
         </select></label>
         <button class="toolbtn" id="btnDensity" aria-pressed="false" title="切换紧凑密度"><svg aria-hidden="true"><use href="#i-grid"/></svg><span>紧凑</span></button>
         <button class="toolbtn" id="btnBulk" aria-pressed="false" title="批量选择"><svg aria-hidden="true"><use href="#i-check"/></svg><span>批量</span></button>
@@ -333,7 +334,7 @@
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-hidden="true"></div>
 <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
 
-<script src="assets/preview-data.js"></script>
-<script src="assets/app.js?v=20261208a"></script>
+<script defer src="assets/preview-data.js"></script>
+<script defer src="assets/app.js?v=20261208c"></script>
 </body>
 </html>

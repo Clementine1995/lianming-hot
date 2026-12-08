@@ -8,8 +8,8 @@
 1. SocialBeta：抓 https://socialbeta.com/campaigns（总索引）+ 标签页「跨界联名/联名产品/IP联名/游戏IP/动漫IP/品牌周边」，标题在 .tit a，日期在 .con .date，链接补全域名。
 2. 游民星空：https://so.gamersky.com/{all|shouyou}/news?s=<关键词>&p=<页>，关键词「联名/联动/周边/跨界」各翻2页，标题在 div.t2 的 a，日期在 div.time。
 3. 游研社上新：https://www.yystv.cn/ntag/393，标题 a.news-item-text，链接 /n/xxx 补全域名，日期 .news-item-latest-info。
-4. 新创华日漫授权：https://www.scla.com.cn/Cn/Index/listView/catid/18/ip/{ipId}/t/{1国内|2海外}.html，遍历 ipId=12柯南/13EVA/16初音/18奥特曼/11假面骑士/10犬夜叉/24超级战队/26面包超人/31哥斯拉，标题 .l_hdlbz、日期 .l_sjzh，标题去「国内/海外消息」前缀，含×拆brand/ip，否则ip=该频道IP名。
-5. 搜索兜底：WebSearch 用 freshness=d1/d2 搜「联名 官宣/联名 上新/IP联名 周边/国漫 联名/日漫 联名/游戏 联名 联动」；freshness=d7 搜「圣诞 联名/跨年 联名/春节 联名/联动 定档」补未来预告；必搜 IP：宝可梦、三丽鸥、chiikawa、海绵宝宝、泡泡玛特、原神、鸣潮、柯南；国漫：一人之下、非人哉、时光代理人、天官赐福、狐妖小红娘、魔道祖师、斩神；茶饮餐饮：星巴克、瑞幸、库迪、喜茶、奈雪、蜜雪冰城、霸王茶姬、MANNER、肯德基、麦当劳。
+4. 新创华日漫授权：https://www.scla.com.cn/Cn/Index/listView/catid/18/ip/{ipId}/t/{1国内|2海外}.html，遍历 ipId=12柯南/13EVA/16初音/18奥特曼/11假面骑士/10犬夜叉/24超级战队/26面包超人/31哥斯拉，标题 .l_hdlbz、日期 .l_sjzh，标题去「国内/海外消息」前缀，含×拆brand/ip，否则ip=该频道IP名。**方向以频道IP为准**：标题里出现该频道IP名时ip必须是它、另一侧当brand（"假面骑士×布鲁可"→brand 布鲁可/ip 假面骑士），另一侧只是「款/礼盒/周边」等产品后缀则视为无品牌方。
+5. 搜索兜底：WebSearch 用 freshness=d1/d2 搜「联名 官宣/联名 上新/IP联名 周边/国漫 联名/日漫 联名/游戏 联名 联动」；freshness=d7 搜「联名/联名 预售/联名 礼盒/联名 首发/联名 周边/联名 限定/联名 上新/圣诞 联名/跨年 联名」补未来预告（"联动 官宣/联动 定档/联名 定档/联名 官宣"实测0产出已弃用）；必搜 IP：宝可梦、三丽鸥、chiikawa、海绵宝宝、泡泡玛特、原神、鸣潮、柯南；国漫：一人之下、非人哉、时光代理人、天官赐福、狐妖小红娘、魔道祖师、斩神；茶饮餐饮：星巴克、瑞幸、库迪、喜茶、奈雪、蜜雪冰城、霸王茶姬、MANNER、肯德基、麦当劳。
 
 【过滤】
 剔除：传闻/网传/或将/疑似/爆料等未定内容；招聘信息；评论盘点八卦（吐槽/盘点/回顾/评测/为什么/居然/离谱/翻车/争议/身材/丝袜/玩家热议/吗？/呢？）；闭店新闻、人事/SEO垃圾。只收标题含「×/联名/联动/携手/周边」的。
@@ -24,7 +24,9 @@ region：默认cn；含日本/韩国/美国/海外/全球/日服/外服/港澳�
 
 【写库】
 用 mcp__genie-baas__workbuddy_cloudservice_db_exec_sql，applicationId="wbapp_xJcfplAzA3ksc3kOcjhCiz"，mode="write"：
-INSERT INTO collabs (title,brand,ip_name,product,url,source,pub_date,region,category,start_date,end_date,date_source,phase,brand_track,fingerprint,also_urls,also_sources,completeness) VALUES (...) ON CONFLICT (url) DO NOTHING;
+INSERT INTO collabs (title,brand,ip_name,product,url,source,pub_date,region,category,start_date,end_date,date_source,phase,brand_track,collab_type,image_url,fingerprint,also_urls,also_sources,completeness) VALUES (...) ON CONFLICT (url) DO NOTHING;
+- collab_type 必写：brand+ip 都有→'collab'；只有 ip、brand 空→'licensing'（前端打「授权动态」标签）。
+- image_url 必写（以前漏写，新增条目全无封面）：抓原文正文第一张有效图，抓不到写 NULL、绝不编造。socialbeta `img[src*="oss-cn-hangzhou.aliyuncs.com/upload/"]`、gamersky `.Mid2L_con img[src*="gamersky.com"]`（small_ 换 origin_、跳过 icon.jpg；正文空壳的重定向页跟进 data-link 到 club 活动页取 img1b.gamersky.com/users/clubcontent/…）、scla `.l_bianjqbox img[src*="ueditor/upload/image"]`、yystv `img[src*="alioss.yystv.cn/news/"]`。门户文章取 og:image（排除 logo/share/avatar/default/blank）或正文图，只收可直链 CDN：inews.gtimg/n.sinaimg/media.nfnews/objectmc*aliyuncs/nimg.ws.126/a.zdmimg/media.4anet/cdn.sounova/socialbeta.oss-cn-hangzhou.aliyuncs/image-cdn.hypb.st/upload-bbs.miyoushe/img*.iqilu.com/img*.pconline.com.cn；微博 wx*.sinaimg.cn、微信 mmbiz.qpic.cn、pics0.baidu.com 一律跳过。http:// 改 https://。
 - brand/ip拆分：按×（含小写x/大写X但前后非字母）拆，左brand右ip；无×按携手/联动/联名拆；左含「与/和」再切双方；ip只取IP名本身（《》>英文词>动词前切分），brand去口号前缀/周年尾巴/末尾官宣动词。
 - fingerprint：有brand+ip且含分隔符→"bis:"+双方归一化排序拼接+"|"+start_date（无start用"bi:"+pair+"|"+发文年月）；否则"t:"+归一化标题。
 - completeness：brand2+ip2+日期1+start2+end1+product1。

@@ -928,12 +928,15 @@ footer .note { font-family: var(--font-mono); font-size: 10.8px; color: var(--fa
   .wrap { width: calc(100% - 28px); }
   .grid, .grid[data-density="compact"] { grid-template-columns: minmax(0, 1fr); gap: 15px; }
   .cover { aspect-ratio: 16 / 9; }
-  .hero { padding: 26px 0 20px; }
-  .hero h1 { font-size: clamp(33px, 9vw, 46px); letter-spacing: -0.9px; }
-  .herostats { gap: 8px; }
-  .stat { flex: 1 1 44%; min-width: 0; padding: 9px 12px; }
-  .stat b { font-size: 21px; }
-  .ticketstack { height: 286px; }
+  .hero { padding: 12px 0 8px; }
+  .hero h1 { font-size: clamp(27px, 7.6vw, 36px); letter-spacing: -0.7px; margin-top: 8px; }
+  .hero-lede { display: none; }
+  .herostats { gap: 6px; margin-top: 12px; }
+  .stat { flex: 1 1 0; min-width: 0; padding: 7px 9px; }
+  .stat b { font-size: 17px; }
+  .stat span { font-size: 10.5px; }
+  /* 移动端首屏让位给卡片：票堆（286px）在窄屏上纯占位，折叠掉 */
+  .ticketstack { display: none; }
   .ticket { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 12px 14px; gap: 10px; }
   .ticket .tmark { width: 40px; height: 40px; font-size: 18px; }
   .ticket:nth-child(2) { top: 96px; }
@@ -949,6 +952,10 @@ footer .note { font-family: var(--font-mono); font-size: 10.8px; color: var(--fa
   .srow .sa { grid-column: 1 / -1; justify-content: flex-end; }
   /* 窄屏下筛选区换行后高达 ~280px，继续 sticky 会盖住半屏并挡住卡片点击 */
   .toolbar { position: static; }
+  .toolbar .wrap { padding-block: 8px; gap: 7px; }
+  .toolrow { gap: 7px; }
+  /* ≤720px 网格恒为单列，「紧凑」密度没有任何效果，隐藏掉给卡片让位 */
+  #btnDensity { display: none; }
   .bulkbar { top: calc(var(--nav-h) + 8px); border-radius: var(--r-md); flex-wrap: wrap; }
   .calcell { min-height: 58px; padding: 5px; }
   .calgrid { gap: 4px; }
