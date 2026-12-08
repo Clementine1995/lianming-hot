@@ -29,8 +29,12 @@ const STATUS = {
   live:     { label: '进行中',   c: 'var(--matcha)' },
   ending:   { label: '最后 3 天', c: 'var(--chili)' },
   ended:    { label: '已结束',   c: 'var(--faint)' },
+  gone:     { label: '已结束（推定）', c: 'var(--faint)' },
   unknown:  { label: '日期待补', c: 'var(--amber)' },
 }
+// 原文没写结束日 ≠ 长期有效（实测 230 条里只有 2 条抽到了结束日）。超过这个天数还没结束日的，按「已结束（推定）」处理，
+// 不写进数据库、只在展示层判定；改这个数就改这一处。
+const ASSUME_ENDED_DAYS = 45
 const GLYPHS = {
   cup: '<path d="M18 26h44l-5 52a8 8 0 0 1-8 7H31a8 8 0 0 1-8-7z"/><path d="M62 34h10a10 10 0 0 1 0 20h-8"/><path d="M24 18c4-6 10-6 14 0M40 14c4-6 10-6 14 0" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>',
   plush: '<circle cx="40" cy="46" r="26"/><circle cx="20" cy="22" r="11"/><circle cx="60" cy="22" r="11"/><circle cx="32" cy="42" r="3.6" fill="#000" opacity=".35"/><circle cx="48" cy="42" r="3.6" fill="#000" opacity=".35"/><path d="M34 54q6 6 12 0" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="3.4" stroke-linecap="round"/>',
@@ -275,11 +279,13 @@ function computeStatus(it) {
   if (it.start && it.start > t) return 'upcoming'
   if (it.end && it.end < t) return 'ended'
   if (it.end && dayDiff(it.end, t) <= 3) return 'ending'
-  if (it.start || it.end) return 'live'
+  if (it.end) return 'live'
+  // 没有结束日：原文没写，不代表长期有效。按开始日（没开始日就用官宣日）算日龄，过久就推定已结束
+  const ref = it.start || it.pubDate
+  if (!ref) return 'unknown'
+  if (dayDiff(t, ref) > ASSUME_ENDED_DAYS) return 'gone'
   if (it.phase === 'upcoming') return 'upcoming'
-  if (it.phase === 'live') return 'live'
-  if (it.pubDate && dayDiff(t, it.pubDate) <= 45) return 'live'
-  return 'unknown'
+  return 'live'
 }
 function missingFields(it) {
   const m = []
@@ -312,6 +318,8 @@ function inWindow(it, w) {
   const t = todayStr()
   if (w === 'active') {
     if (it.status === 'ended') return false
+    // 推定已结束的保留展示（打标签 + 排序靠后），不默认隐藏——用户明确要求看得到记录
+    if (it.status === 'gone') return true
     if (it.start || it.end) return true
     return !!it.pubDate && dayDiff(t, it.pubDate) <= 45
   }
@@ -366,9 +374,10 @@ function filtered() {
     az: (a, b) => (a.brand || a.title).localeCompare(b.brand || b.title, 'zh-Hans-CN'),
   }
   const base = cmp[state.sort] || cmp.newest
-  // 排序优先级：正常联名 > 缺 IP 联名 > 授权动态（只有 IP、无品牌方），再按「女性向 / 年轻人热门 / 冷门」分层，最后套所选排序
+  // 排序优先级：未结束 > 已结束（确认或推定）> 缺 IP 联名 > 授权动态（只有 IP、无品牌方），再按「女性向 / 年轻人热门 / 冷门」分层，最后套所选排序
+  const expired = (it) => (it.status === 'ended' || it.status === 'gone' ? 1 : 0)
   const quality = (it) => (it.ctype === 'licensing' ? 2 : (validIp(it.ip) ? 0 : 1))
-  return list.sort((a, b) => quality(a) - quality(b) || ipHeat(a) - ipHeat(b) || base(a, b))
+  return list.sort((a, b) => expired(a) - expired(b) || quality(a) - quality(b) || ipHeat(a) - ipHeat(b) || base(a, b))
 }
 
 /* ===================== 封面 ===================== */
@@ -460,7 +469,7 @@ function renderHero() {
     const urgent = it.end && dayDiff(it.end, t) <= 3
     const cd = it.status === 'upcoming'
       ? { v: it.start ? `${dayDiff(it.start, t)} 天` : '待定', l: '后开售' }
-      : { v: it.end ? `${dayDiff(it.end, t)} 天` : '长期', l: it.end ? '后结束' : '无结束日' }
+      : { v: it.end ? `${dayDiff(it.end, t)} 天` : '未官宣', l: it.end ? '后结束' : '结束日' }
     return `<button class="ticket" data-open="${esc(it.id)}" data-urgent="${urgent ? 1 : 0}" style="--tc1:${it.c1};--tc2:${it.c2}" aria-label="查看 ${esc(it.title)}">
       <span class="tmark">${esc((it.brand || it.ip || '联').charAt(0))}</span>
       <span class="tbody"><b>${esc(it.brand || it.ip)} × ${esc(it.ip || it.title)}</b><span>${esc(CATMAP[it.cat].label)} · ${it.start ? fmtMD(it.start) + ' 起' : fmtMD(it.pubDate) + ' 官宣'}</span></span>
@@ -506,7 +515,7 @@ function renderToolbar() {
   if (state.q) af.push(['q', `搜索「${state.q}」`])
   if (state.cat !== 'all') af.push(['cat', CATMAP[state.cat].label])
   if (state.track !== 'all') af.push(['track', TRACKMAP[state.track]])
-  if (state.status !== 'all') af.push(['status', { live: '进行中', ending: '最后 3 天', upcoming: '即将开售', ended: '已结束', unknown: '日期待补' }[state.status]])
+  if (state.status !== 'all') af.push(['status', { live: '进行中', ending: '最后 3 天', upcoming: '即将开售', ended: '已结束', gone: '已结束（推定）', unknown: '日期待补' }[state.status]])
   if (state.region !== 'all') af.push(['region', state.region === 'cn' ? '国内' : '海外'])
   if (state.window !== 'active') af.push(['window', { 7: '近 7 天', 30: '近 30 天', 90: '近 90 天', all: '全部时间' }[state.window]])
   $('#activeFilters').innerHTML = af.map(([k, label]) => `<span class="af">${esc(label)}<button data-clear="${k}" aria-label="移除筛选 ${esc(label)}">${icon('x')}</button></span>`).join('')
@@ -536,15 +545,16 @@ function cardHTML(it, idx) {
   if (it.start || it.end) {
     const total = it.start && it.end ? Math.max(1, dayDiff(it.end, it.start)) : 0
     const gone = it.start && it.end ? Math.min(total, Math.max(0, dayDiff(t, it.start))) : 0
-    const pct = total ? Math.round((gone / total) * 100) : (it.status === 'upcoming' ? 0 : 50)
+    const ended = it.status === 'ended' || it.status === 'gone'
+    const pct = total ? Math.round((gone / total) * 100) : (it.status === 'upcoming' ? 0 : ended ? 100 : 50)
     const cd = it.status === 'upcoming'
       ? `${dayDiff(it.start, t)} 天后开售`
-      : it.end ? `剩 ${dayDiff(it.end, t)} 天` : '长期 · 无结束日'
-    const urgent = it.end && dayDiff(it.end, t) <= 3 && it.status !== 'ended'
-    period = `<div class="period" data-urgent="${urgent ? 1 : 0}">
+      : it.status === 'ended' ? '已结束' : it.end ? `剩 ${dayDiff(it.end, t)} 天` : '结束日未官宣'
+    const urgent = it.end && dayDiff(it.end, t) <= 3 && !ended
+    period = `<div class="period" data-urgent="${urgent ? 1 : 0}" data-ended="${ended ? 1 : 0}">
       <span>${fmtMD(it.start || it.pubDate)}${it.end ? ' → ' + fmtMD(it.end) : ''}</span>
       <span class="bar"><i style="width:${pct}%"></i></span>
-      <span class="cd" ${it.end && it.status !== 'ended' ? `data-cd="${esc(it.id)}"` : ''}>${esc(cd)}</span>
+      <span class="cd" ${it.end && !ended ? `data-cd="${esc(it.id)}"` : ''}>${esc(cd)}</span>
     </div>`
   } else {
     period = `<div class="period"><span>${it.pubDate ? fmtMD(it.pubDate) + ' 官宣' : '日期未知'}</span><span class="bar"><i style="width:18%;opacity:.4"></i></span><span class="cd" style="color:var(--amber)">日期见原文</span></div>`
@@ -695,7 +705,7 @@ function renderDrawer() {
   const tl = [
     { k: '官宣', d: it.pubDate, done: !!it.pubDate && it.pubDate <= t },
     { k: '开售 / 开始', d: it.start, done: !!it.start && it.start <= t, now: it.status === 'live' || it.status === 'ending' },
-    { k: '结束', d: it.end, done: !!it.end && it.end < t, now: it.status === 'ending' },
+    { k: '结束', d: it.end, na: '未官宣', done: !!it.end && it.end < t, now: it.status === 'ending' },
   ]
   const srcs = [{ name: it.source || '原始来源', url: it.url }]
     .concat((it.alsoSources || []).map((s, i) => ({ name: s, url: (it.alsoUrls || [])[i] || '' })))
@@ -722,9 +732,10 @@ function renderDrawer() {
     <div class="dsec">
       <h4>活动期</h4>
       <div class="timeline">
-        ${tl.map((x) => `<div class="tl" data-done="${x.done ? 1 : 0}" data-now="${x.now ? 1 : 0}"><b>${x.k}</b><span>${x.d ? fmtCN(x.d) : '待补全'}</span></div>`).join('')}
+        ${tl.map((x) => `<div class="tl" data-done="${x.done ? 1 : 0}" data-now="${x.now ? 1 : 0}"><b>${x.k}</b><span>${x.d ? fmtCN(x.d) : (x.na || '待补全')}</span></div>`).join('')}
       </div>
       ${it.dateSource ? `<p style="font-size:11.6px;color:var(--faint);margin-top:9px">日期来源：${esc(it.dateSource)}</p>` : ''}
+      ${it.status === 'gone' ? `<p style="font-size:12.5px;font-weight:700;color:var(--faint);margin-top:9px">原文没写结束日，距${it.start ? '开始' : '官宣'}已 ${dayDiff(t, it.start || it.pubDate)} 天，按已结束处理（超过 ${ASSUME_ENDED_DAYS} 天）</p>` : ''}
       ${it.status === 'upcoming' && it.start ? `<p style="font-size:13px;font-weight:800;color:var(--grape);margin-top:9px">${dayDiff(it.start, t)} 天后开售</p>` : ''}
       ${it.end && it.status !== 'ended' ? `<p style="font-size:13px;font-weight:800;color:${dayDiff(it.end, t) <= 3 ? 'var(--chili)' : 'var(--berry)'};margin-top:5px">距结束还有 ${dayDiff(it.end, t)} 天</p>` : ''}
     </div>

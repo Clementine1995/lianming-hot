@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 字体与云 SDK 都是境外资源，阻塞渲染时国内网络一卡就白屏到超时（刷新有缓存才恢复）：字体异步加载、SDK 延后执行 -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Manrope:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="assets/app.css?v=20261208h">
+<link rel="stylesheet" href="assets/app.css?v=20261208j">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23e62e6b'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='2' opacity='.65'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%23fff'/%3E%3Cpath d='M16 16 L27 9' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <script defer src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
 </head>
@@ -150,7 +150,7 @@
         <label class="sel" id="selTrack"><span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">品牌赛道</span>
           <select id="trackSel" aria-label="品牌赛道"><option value="all">品牌赛道 · 全部</option></select></label>
         <label class="sel" id="selStatus"><select id="statusSel" aria-label="活动状态">
-          <option value="all">状态 · 全部</option><option value="live">进行中</option><option value="ending">最后 3 天</option><option value="upcoming">即将开售</option><option value="ended">已结束</option><option value="unknown">日期待补</option>
+          <option value="all">状态 · 全部</option><option value="live">进行中</option><option value="ending">最后 3 天</option><option value="upcoming">即将开售</option><option value="ended">已结束</option><option value="gone">已结束（推定）</option><option value="unknown">日期待补</option>
         </select></label>
         <label class="sel" id="selRegion"><select id="regionSel" aria-label="地区">
           <option value="all">地区 · 全部</option><option value="cn">国内</option><option value="overseas">海外</option>
@@ -334,6 +334,6 @@
 <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
 
 <script defer src="assets/preview-data.js"></script>
-<script defer src="assets/app.js?v=20261208h"></script>
+<script defer src="assets/app.js?v=20261208i"></script>
 </body>
 </html>
