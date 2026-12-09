@@ -8,6 +8,7 @@
 - **时效看活动期，不只看发文日**：采集层 90 天发文窗口，但活动未结束 / 尚未开始的条目一律放行；展示层默认「活动期相交」窗口（可切近 7 / 30 / 90 天官宣 / 全部）
 - **事件驱动、不写死 IP 名单**：新游戏、新动漫 IP 自动进来
 - **跨源去重**：url 去重之外按指纹（品牌+IP+开始日；无开始日退品牌+IP+发文年月；再缺退归一化标题）合并同一联名的多家报道，保留溯源
+- **brand/ip 方向查表不猜**：IP 词表与品牌词表分开（`src/dicts.js`），只有「左侧命中 IP 表 + 右侧命中品牌表」这种角色冲突才调换方向；缩写别名（柯南→名侦探柯南、EVA→新世纪福音战士）统一归一
 
 ## 快速开始
 
@@ -24,6 +25,9 @@ node src/make-preview.js
 
 # 3) 起本地预览服务（127.0.0.1:8321，PORT 环境变量可改端口）
 npm run preview
+
+# 4) 未知 IP / 品牌候选（不写词表，只出 data/candidates.json + .md 供人工确认）
+npm run candidates            # 可加 -- --min=2 --top=20；--strict 恢复「含已知实体直接丢」的旧口径
 ```
 
 打开 <http://127.0.0.1:8321/index.html?preview=1> 即可看到五视图（雷达 / 日历 / IP 图谱 / 采集台 / 收藏夹）。
@@ -79,7 +83,9 @@ lianming-hot/
 ├── data/                  # 采集输出（gitignore）：lianming.json / coverage.json / period-cache.json
 └── src/
     ├── collect.js         # 采集脚本（抓取 + 过滤 + 去重 + enrich + 正文补抽）
-    ├── split.js           # brand / ip_name 拆分（《》>英文>词典>动词切分）
+    ├── dicts.js           # 词表：IP 表 / 品牌表 / 角色不明 + 缩写别名（方向判定查表用）
+    ├── split.js           # brand / ip_name 拆分（《》>英文>词典>动词切分 + 方向查表校正）
+    ├── candidates.js      # 未知 IP / 品牌候选探测（npm run candidates，只提示不写词表）
     ├── categorize.js      # 10 类 IP 分类 + 品牌赛道（只打标，不决定采集范围）
     ├── period.js          # 活动期抽取（标题 / 正文两层，只认明写日期）+ 阶段推断
     ├── make-preview.js    # 采集结果 → 预览数据

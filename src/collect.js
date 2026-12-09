@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { categorize, brandTrack } from './categorize.js'
 import { splitBrandIp, inferBrandBeforeIp, reliablePair, PRODUCT_SUFFIX_RE } from './split.js'
+import { canonicalBrand, canonicalIp, mentionsIp } from './dicts.js'
 import { extractPeriod, extractPeriodFromBody, inferPhase } from './period.js'
 import { verifyCollab } from './verify.js'
 import { pickImage, normalizeImgUrl, PREFER_IMG_RE } from './imgcheck.js'
@@ -190,7 +191,8 @@ function fingerprint(it) {
   // 纯周边上新（标题无联名分隔符）每条是独立商品，不按 pair 合并，保留 t:
   if (it.brand && it.ip_name && /×|(?<![A-Za-z])[xX](?![A-Za-z])|[&＆](?![A-Za-z])|携手|联动|联名/.test(it.title)) {
     // 品牌/IP 排序后拼接：媒体标题常把双方写反（"原神联动小米" vs "小米×原神"）
-    const pair = [normTitle(it.brand), normTitle(it.ip_name)].sort().join('|')
+    // 先过一遍别名归一（柯南 → 名侦探柯南、EVA → 新世纪福音战士），否则同一事件的两种写法指纹不同、合并不了
+    const pair = [normTitle(canonicalBrand(it.brand)), normTitle(canonicalIp(it.ip_name))].sort().join('|')
     if (it.start_date) return `bis:${pair}|${it.start_date}`
     // 无活动期时退「品牌+IP+发文年月」：同月官宣的同一事件跨源合并，不同月波次不混
     if (it.date) return `bi:${pair}|${it.date.slice(0, 7)}`
@@ -323,6 +325,34 @@ function parseYystv(html, source) {
 
 // 新创华「品牌授权」列表：<a href=".../pageView/catid/18/id/xxx/ip/N.html"> 内
 // 标题 div.l_hdlbz（"海外消息 | 名侦探柯南 × Bellemaison"）、日期 div.l_sjzh（"2026年11月27日"）
+/**
+ * 新创华标题的 brand/ip（纯函数，parseScla 与测试共用）。
+ * 含「×/联动/联名/携手/&」用 splitBrandIp 拆；否则是纯周边上新，IP=当前频道 IP 名。
+ * 拆完再按频道 IP 校一次方向：splitBrandIp 的查表校正只认词表里的角色，而频道 IP 一定在表里，
+ * 但标题常写缩写（频道「名侦探柯南」/ 标题「柯南」），所以这里用 mentionsIp 兜一层。
+ */
+export function resolveSclaPair(title, ipName = '') {
+  let brand = ''
+  let ip_name = ''
+  if (/×|(?<![A-Za-z])[xX](?![A-Za-z])|[&＆]|联动|联名|携手/.test(title)) {
+    const r = splitBrandIp(title)
+    brand = r.brand
+    ip_name = r.ip_name
+    // 新创华标题常把 IP 写在左边（"假面骑士×布鲁可" → brand=假面骑士 / ip=布鲁可）。
+    // 标题里出现频道 IP 就以它为准，另一侧当品牌；另一侧只是产品后缀则视为没有品牌方。
+    if (ipName && mentionsIp(title, ipName) && mentionsIp(brand, ipName) && !mentionsIp(ip_name, ipName)) {
+      const other = PRODUCT_SUFFIX_RE.test(ip_name) ? '' : ip_name
+      ip_name = ipName
+      brand = other
+    }
+  } else {
+    ip_name = ipName
+    // 纯周边上新标题里 IP 名前面往往就是厂牌（"怡芽面包超人营养杯面" → 怡芽）
+    brand = inferBrandBeforeIp(title, ipName)
+  }
+  return { brand: canonicalBrand(brand), ip_name: canonicalIp(ip_name) }
+}
+
 function parseScla(html, source, ipName = '', region = 'cn') {
   const $ = load(html)
   const items = []
@@ -334,26 +364,7 @@ function parseScla(html, source, ipName = '', region = 'cn') {
     const title = rawTitle
       .replace(/^【?\s*(国内消息|海外消息|国内新品|海外新品)\s*】?\s*[丨|｜:：]?\s*/, '')
       .trim()
-    // brand/ip：含「×/联动/联名/携手/&」用 splitBrandIp 拆；否则是纯周边上新，IP=当前频道 IP 名
-    let brand = ''
-    let ip_name = ''
-    if (/×|(?<![A-Za-z])[xX](?![A-Za-z])|[&＆]|联动|联名|携手/.test(title)) {
-      const r = splitBrandIp(title)
-      brand = r.brand
-      ip_name = r.ip_name
-      // splitBrandIp 只认「×」左右，而新创华标题常把 IP 写在左边，方向会拆反
-      // （"假面骑士×布鲁可" → brand=假面骑士 / ip=布鲁可）。这里的 IP 是已知的：
-      // 标题里出现频道 IP 就以它为准，另一侧当品牌；另一侧只是产品后缀则视为没有品牌方。
-      if (ipName && title.includes(ipName) && brand.includes(ipName) && !ip_name.includes(ipName)) {
-        const other = PRODUCT_SUFFIX_RE.test(ip_name) ? '' : ip_name
-        ip_name = ipName
-        brand = other
-      }
-    } else {
-      ip_name = ipName
-      // 纯周边上新标题里 IP 名前面往往就是厂牌（"怡芽面包超人营养杯面" → 怡芽）
-      brand = inferBrandBeforeIp(title, ipName)
-    }
+    const { brand, ip_name } = resolveSclaPair(title, ipName)
     const url = 'https://www.scla.com.cn' + ($a.attr('href') || '')
     const dateRaw = $a.find('.l_sjzh').first().text().trim()
     // 列表项缩略图：img[src*="uploadfile"] 是每条的主图（pindi.png 等是固定装饰图，跳过）

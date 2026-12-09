@@ -19,6 +19,7 @@
 //
 // 改这里的规则后跑 `npm test`（test/fixtures.json 有正反例），别凭感觉调。
 import { DESCRIPTIVE_RE } from './split.js'
+import { ipVariants, brandVariants } from './dicts.js'
 
 const COLLAB_WORD_RE = /联名|联动|合作|携手|跨界|联合推出/g
 
@@ -45,14 +46,20 @@ function norm(s) {
 // 描述性尾巴：实体名后面常跟「宣传片公布」「新鞋造型公布」这类修饰，截断后才是实体本身
 const TAIL_RE = DESCRIPTIVE_RE
 
-/** 一侧的候选锚点：全名、截断描述尾巴后的名字、标题里的《》名 */
-function anchors(name, title) {
+/**
+ * 一侧的候选锚点：全名、缩写别名（ip_name 已归一成规范名，正文常写缩写：
+ * 库里「新世纪福音战士」而正文写 EVA）、截断描述尾巴后的名字、标题里的《》名
+ */
+function anchors(name, title, variants = []) {
   const out = new Set()
   const n = String(name || '').trim()
   if (n) {
-    out.add(norm(n))
-    const cut = n.search(TAIL_RE)
-    if (cut >= 2) out.add(norm(n.slice(0, cut)))
+    for (const v of [n, ...variants]) {
+      if (!v) continue
+      out.add(norm(v))
+      const cut = v.search(TAIL_RE)
+      if (cut >= 2) out.add(norm(v.slice(0, cut)))
+    }
   }
   for (const m of String(title || '').matchAll(/《([^》]{2,40})》/g)) out.add(norm(m[1]))
   return [...out].filter((a) => a.length >= 2)
@@ -75,8 +82,8 @@ export function verifyCollab({ title = '', brand = '', ip_name = '', body = '' }
   if (!b.trim()) return { pass: false, score: 0, reasons: ['正文为空，无法确证'] }
   const nb = norm(b)
 
-  const ipHit = anchors(ip_name, title).some((a) => nb.includes(a))
-  const brandHit = anchors(brand, title).some((a) => nb.includes(a))
+  const ipHit = anchors(ip_name, title, ipVariants(ip_name)).some((a) => nb.includes(a))
+  const brandHit = anchors(brand, title, brandVariants(brand)).some((a) => nb.includes(a))
   const commerce = hitNear(b, COLLAB_WORD_RE, COMMERCE_RE)
   const official = hitNear(b, COLLAB_WORD_RE, OFFICIAL_RE)
 

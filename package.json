@@ -7,6 +7,7 @@
   "scripts": {
     "collect": "node src/collect.js",
     "preview": "node src/serve.js",
+    "candidates": "node src/candidates.js",
     "test": "node test/run.mjs"
   },
   "dependencies": {

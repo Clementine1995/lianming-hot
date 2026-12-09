@@ -2,8 +2,8 @@
 // 立刻能看到误杀（真联名被拦）和漏放（噪声通过）——不用等线上肉眼发现再回来补词。
 // 用法：npm test
 import { readFileSync } from 'node:fs'
-import { reliablePair } from '../src/split.js'
-import { isCollab, isRumor, isNoise, isNewsStory } from '../src/collect.js'
+import { reliablePair, splitBrandIp } from '../src/split.js'
+import { isCollab, isRumor, isNoise, isNewsStory, resolveSclaPair } from '../src/collect.js'
 import { verifyCollab } from '../src/verify.js'
 
 const { items } = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'))
@@ -24,14 +24,38 @@ function judge(e) {
     : { blocked: true, stage: '正文确证', reasons: v.reasons, score: v.score }
 }
 
+// 可选断言：fixtures 里给了 pair: { brand, ip } 就核对拆分结果（方向查表 / 别名归一）。
+// 走与采集完全相同的入口：discovery → reliablePair；新创华 → resolveSclaPair（频道 IP 取 source 第二段）；
+// 其余 trusted → splitBrandIp。改 split.js / dicts.js 的方向规则后，这里会直接报出行为变化。
+function pairOf(e) {
+  const src = e.source || ''
+  if (src.includes('新创华')) return resolveSclaPair(e.title, (src.split('·')[1] || '').trim())
+  return e.tier === 'discovery' ? reliablePair(e.title) : splitBrandIp(e.title)
+}
+
 const bad = []
 let pass = 0
+let pairChecked = 0
 for (const e of items) {
   const r = judge(e)
   const wantBlocked = e.kind === 'noise'
-  const ok = r.blocked === wantBlocked
+  let ok = r.blocked === wantBlocked
+  let pairErr = ''
+  if (e.pair) {
+    pairChecked++
+    const got = pairOf(e)
+    if (got.brand !== e.pair.brand || got.ip_name !== e.pair.ip) {
+      ok = false
+      pairErr = `拆分不符：期望 ${e.pair.brand}|${e.pair.ip}，实际 ${got.brand}|${got.ip_name}`
+    }
+  }
   if (ok) { pass++; continue }
-  bad.push({ e, r, type: wantBlocked ? '漏放（噪声通过了）' : '误杀（真联名被拦）' })
+  bad.push({
+    e,
+    r,
+    type: pairErr ? '拆分结果不符（方向/别名）' : wantBlocked ? '漏放（噪声通过了）' : '误杀（真联名被拦）',
+    pairErr,
+  })
 }
 
 console.log(`用例 ${items.length} 条：通过 ${pass}，问题 ${bad.length}\n`)
