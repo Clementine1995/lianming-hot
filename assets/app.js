@@ -127,10 +127,11 @@ document.body.dataset.admin = isAdmin ? '1' : '0'
 
 /* ===================== 状态 ===================== */
 const LS = 'lianming.radar.v1'
+const PREFS_VER = 2 // 默认偏好版本：改动「默认紧凑 + 默认国内」时 +1，老用户存量偏好一次性迁移
 const state = {
   view: 'radar',
-  q: '', cat: 'all', track: 'all', status: 'all', region: 'all', window: 'active', sort: 'young',
-  density: 'cozy', theme: 'day',
+  q: '', cat: 'all', track: 'all', status: 'all', region: 'cn', window: 'active', sort: 'young',
+  density: 'compact', theme: 'day',
   items: [], loading: true, error: null, truncated: false, preview: false,
   page: 1, perPage: 24,
   favs: [], favOrder: [], reminders: {}, leads: [], leadDone: [], subs: [], contrib: [],
@@ -150,7 +151,7 @@ function persist() {
       swEnding: state.swEnding, swFavOnly: state.swFavOnly,
       overrides: state.overrides || {}, deleted: state.deleted || [], extra: state.extra || [],
       cat: state.cat, track: state.track, status: state.status, region: state.region,
-      window: state.window, sort: state.sort,
+      window: state.window, sort: state.sort, prefsVer: PREFS_VER,
     }))
   } catch (e) { /* 隐私模式下 localStorage 不可用，功能降级为不持久化 */ }
 }
@@ -160,14 +161,16 @@ function restore() {
     if (!raw) return
     const s = JSON.parse(raw)
     Object.assign(state, {
-      theme: s.theme || 'day', density: s.density || 'cozy', favs: s.favs || [], favOrder: s.favOrder || [],
+      theme: s.theme || 'day', density: s.density || 'compact', favs: s.favs || [], favOrder: s.favOrder || [],
       reminders: s.reminders || {}, leads: s.leads || [], leadDone: s.leadDone || [], subs: s.subs || [], contrib: s.contrib || [],
       views: s.views || [], keywords: s.keywords || [], leadDays: s.leadDays ?? 3,
       swEnding: s.swEnding !== false, swFavOnly: !!s.swFavOnly,
       overrides: s.overrides || {}, deleted: s.deleted || [], extra: s.extra || [],
       cat: s.cat || 'all', track: s.track || 'all', status: s.status || 'all',
-      region: s.region || 'all', window: s.window || 'active', sort: s.sort === 'ending' ? 'young' : (s.sort || 'young'),
+      region: s.region || 'cn', window: s.window || 'active', sort: s.sort === 'ending' ? 'young' : (s.sort || 'young'),
     })
+    // 2026-12-09 默认改成「紧凑 + 国内」：老用户浏览器里存的是旧默认值，靠版本号一次性迁移
+    if (s.prefsVer !== PREFS_VER) { state.density = 'compact'; state.region = 'cn'; persist() }
   } catch (e) { /* 损坏的本地数据直接忽略 */ }
 }
 
@@ -522,7 +525,7 @@ function renderToolbar() {
   $('#sortSel').value = state.sort
   $('#selTrack').dataset.active = state.track !== 'all' ? 1 : 0
   $('#selStatus').dataset.active = state.status !== 'all' ? 1 : 0
-  $('#selRegion').dataset.active = state.region !== 'all' ? 1 : 0
+  $('#selRegion').dataset.active = state.region !== 'cn' ? 1 : 0
   $('#selWindow').dataset.active = state.window !== 'active' ? 1 : 0
   $('#selSort').dataset.active = state.sort !== 'young' ? 1 : 0
   $('#btnDensity').setAttribute('aria-pressed', String(state.density === 'compact'))
@@ -536,7 +539,7 @@ function renderToolbar() {
   if (state.cat !== 'all') af.push(['cat', CATMAP[state.cat].label])
   if (state.track !== 'all') af.push(['track', TRACKMAP[state.track]])
   if (state.status !== 'all') af.push(['status', { live: '进行中', ending: '最后 3 天', upcoming: '即将开售', ended: '已结束', gone: '已结束（推定）', unknown: '日期待补' }[state.status]])
-  if (state.region !== 'all') af.push(['region', state.region === 'cn' ? '国内' : '海外'])
+  if (state.region !== 'cn') af.push(['region', state.region === 'overseas' ? '海外' : '全部地区'])
   if (state.window !== 'active') af.push(['window', { 7: '近 7 天', 30: '近 30 天', 90: '近 90 天', all: '全部时间' }[state.window]])
   $('#activeFilters').innerHTML = af.map(([k, label]) => `<span class="af">${esc(label)}<button data-clear="${k}" aria-label="移除筛选 ${esc(label)}">${icon('x')}</button></span>`).join('')
 
@@ -660,7 +663,7 @@ function renderGrid() {
   }
   const list = filtered()
   if (!list.length) {
-    const hasFilter = state.q || state.cat !== 'all' || state.track !== 'all' || state.status !== 'all' || state.region !== 'all' || state.window !== 'active'
+    const hasFilter = state.q || state.cat !== 'all' || state.track !== 'all' || state.status !== 'all' || state.region !== 'cn' || state.window !== 'active'
     g.innerHTML = `<div class="state">
       <svg class="art" viewBox="0 0 80 90" fill="currentColor">${GLYPHS.plush}</svg>
       <h3>${hasFilter ? '这个组合下暂时没有联名' : '联名库还是空的'}</h3>
@@ -1492,7 +1495,7 @@ function bind() {
       else if (k === 'cat') state.cat = 'all'
       else if (k === 'track') state.track = 'all'
       else if (k === 'status') state.status = 'all'
-      else if (k === 'region') state.region = 'all'
+      else if (k === 'region') state.region = 'cn'
       else if (k === 'window') state.window = 'active'
       state.page = 1; persist(); renderAll(); return
     }
@@ -1608,7 +1611,7 @@ function bind() {
   selBind('#windowSel', 'window'); selBind('#sortSel', 'sort')
   $('#btnDensity').addEventListener('click', () => { state.density = state.density === 'cozy' ? 'compact' : 'cozy'; persist(); renderAll() })
   $('#btnClearFilters').addEventListener('click', () => {
-    Object.assign(state, { q: '', cat: 'all', track: 'all', status: 'all', region: 'all', window: 'active', sort: 'young', page: 1 })
+    Object.assign(state, { q: '', cat: 'all', track: 'all', status: 'all', region: 'cn', window: 'active', sort: 'young', page: 1 })
     $('#q').value = ''; persist(); renderAll(); toast('筛选已重置', 'info')
   })
   $('#btnMore').addEventListener('click', () => { state.page++; renderGrid() })
