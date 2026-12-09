@@ -7,6 +7,8 @@ import { canonicalBrand, canonicalIp, mentionsIp } from './dicts.js'
 import { extractPeriod, extractPeriodFromBody, inferPhase } from './period.js'
 import { verifyCollab } from './verify.js'
 import { pickImage, normalizeImgUrl, PREFER_IMG_RE } from './imgcheck.js'
+import { parseDigestIndex, parseDigestSection } from './digest.js'
+import { recallAgainst } from './recall.js'
 
 // 信源配置：加信源只改 sources.json，不改代码
 const CONFIG = JSON.parse(readFileSync(new URL('../sources.json', import.meta.url), 'utf8'))
@@ -18,6 +20,10 @@ const UPCOMING_NO_DATE_DAYS = 30
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'
+// 移动站（m.163.com 等）用桌面 UA 实测连接超时，按主机名选 UA
+const UA_MOBILE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+const uaFor = (url) => (/^https?:\/\/m\./.test(url) ? UA_MOBILE : UA)
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -31,7 +37,7 @@ async function fetchHtml(url) {
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), fetchCfg.timeoutMs)
       const res = await fetch(url, {
-        headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml' },
+        headers: { 'User-Agent': uaFor(url), Accept: 'text/html,application/xhtml+xml' },
         signal: controller.signal,
       })
       clearTimeout(timer)
@@ -157,10 +163,17 @@ function isNewsStory(title) {
 }
 
 const OVERSEAS_RE =
-  /日本|韩国|美国|英国|法国|德国|海外|欧美|全球|国际服|日服|韩服|美服|东南亚|港澳台|台服|港服|繁体|外服/
+  /日本|韩国|美国|英国|法国|德国|意大利|西班牙|加拿大|澳大利亚|澳洲|新加坡|马来西亚|泰国|越南|菲律宾|印尼|印度|海外|欧美|全球|国际服|日服|韩服|美服|东南亚|港澳台|香港|澳门|台服|港服|繁体|外服/
+
+// 产地/来源修饰语里的地名**不代表活动市场**：「韩国设计师品牌Woo Youngmi」是设计师国籍、
+// 「郑州全球总部旗舰店」是门店级别，两者都在国内卖。判地区前先把这类修饰抹掉再匹配
+// （与 FAKE_COLLAB_RE 先抹「联名信」再判联名信号同一手法）。
+// 实测：不抹会把蜜雪冰城×盗墓笔记、Manner×Woo Youngmi 误判成 overseas。
+const ORIGIN_ADJ_RE =
+  /(?:日本|韩国|美国|英国|法国|德国|意大利|西班牙|加拿大|澳大利亚|澳洲|新加坡|马来西亚|泰国|越南|菲律宾|印尼|印度|海外|欧美|全球|国际)(?:的)?(?:设计师|品牌|动漫|动画|游戏|漫画|IP|艺术家|插画|工作室|团队|成员|队长|偶像|歌手|乐队|潮流|玩具|厂牌|公司|企业|总部|厂商|大厂|手游|二游|大作|经典|人气|知名)/g
 
 function detectRegion(title) {
-  return OVERSEAS_RE.test(title || '') ? 'overseas' : 'cn'
+  return OVERSEAS_RE.test(String(title || '').replace(ORIGIN_ADJ_RE, '')) ? 'overseas' : 'cn'
 }
 
 // 采集层时效过滤。
@@ -390,6 +403,43 @@ function parseScla(html, source, ipName = '', region = 'cn') {
 }
 
 async function collectSource(source, now) {
+  // digest：盘点文，**一篇文章 = N 条联名**（与其它源的「一篇文章 = 一条」根本不同）。
+  // 账号页内嵌 JSON 自动发现期次 → 只解析「联名」小节 → 每条走既有 enrich 管线。
+  // 治的是信源覆盖缺口：茶咖联名的真实载体是周刊盘点，标题不含「联名」，按标题搜永远搜不到。
+  if (source.type === 'digest') {
+    const items = []
+    const indexHtml = await fetchHtml(source.url)
+    const issues = parseDigestIndex(indexHtml, {
+      titleRe: new RegExp(source.titlePattern || '联名|大事件'),
+      limit: source.maxIssues || 3,
+    })
+    if (!issues.length) console.log('    !! 账号页没发现匹配期次（titlePattern 或页面结构变了）')
+    const sectionRe = new RegExp(source.sectionPattern || '联名')
+    for (const art of issues) {
+      console.log(`    ${art.date || '无日期'} ${art.title.slice(0, 34)} ...`)
+      const html = await getHtml(art.url)
+      const secs = parseDigestSection(html, { sectionRe })
+      for (const s of secs) {
+        items.push({
+          title: s.pair,
+          // 同一期多条：用文章 URL + 序号锚点保证唯一（约定 22 已有此口径）
+          url: `${art.url}#d${s.n}`,
+          dateRaw: art.date,
+          date: art.date || null,
+          tags: [],
+          source: `${source.name}·${art.date || art.docid}`,
+          // desc 当成 snippet：短文本、无侧栏噪声，活动期直接走既有 snippet 补抽路径
+          snippet: s.desc,
+          category: categorize(source.name, s.pair),
+          // 地区要看描述（「霸王茶姬（新加坡）」「在韩国、新加坡…市场上线」），只看标题会漏
+          region: detectRegion(`${s.pair} ${s.desc}`),
+        })
+      }
+      console.log(`      -> 联名小节 ${secs.length} 条`)
+      await sleep(source.delayMs || fetchCfg.delayMs)
+    }
+    return items
+  }
   // scla：新创华授权动态，遍历所有 IP × tabs（1=国内, 2=海外）× 分页（每页 9 条）
   if (source.type === 'scla') {
     const items = []
@@ -500,7 +550,9 @@ async function main() {
     if (!it.source.includes('新创华')) {
       // discovery 源额外过一道实体可信度闸：拆出来的是描述词（「做工精美」「周边贵出天际」）就回退到
       // 标题里的《》名；仍不可信则 pairOk=false，后面进待审队列——脏 IP 名会直接污染 IP 图谱。
-      const pair = tierOf[it.sourceId] === 'discovery'
+      // digest 同样要过这道闸：盘点文的「品牌×IP」是编辑手写的，会带描述前缀
+      // （「Manner × 韩国设计师品牌Woo Youngmi」），trusted 只免正文确证、不免实体质量闸。
+      const pair = tierOf[it.sourceId] === 'discovery' || typeOf[it.sourceId] === 'digest'
         ? reliablePair(it.title)
         : { ...splitBrandIp(it.title), ok: true }
       it.brand = pair.brand
@@ -516,9 +568,14 @@ async function main() {
     it.phase = inferPhase(it.title)
     // 标题已明说「现已发售/正式上线」但没写日期时，用发文日作为开始日的保守下界。
     // 这是推断而非事实，date_source 里标清楚，前端与「待补全」队列都按推断处理。
+    // startInferred 标记它：正文补抽时**允许用正文里明写的日期覆盖它**——
+    // 2026-12-09 修的老 bug：这条推断跑在正文补抽之前，而补抽队列按 !start_date 过滤，
+    // 于是标题带「上线/开售」的条目永远进不了正文补抽（实测 30 条标注里 5 条错值都是它）。
+    it.startInferred = false
     if (!it.start_date && it.phase === 'live' && it.date) {
       it.start_date = it.date
       it.date_source = '发文日推断（标题称已在售）'
+      it.startInferred = true
     }
     it.brand_track = brandTrack(it.brand, it.title)
     it.category = categorize(it.source, it.title, it.brand, it.ip_name)
@@ -578,22 +635,32 @@ async function main() {
   let periodCache = {}
   try { periodCache = JSON.parse(readFileSync(cachePath, 'utf8')) } catch { /* 首轮无缓存 */ }
   let bodyFilled = 0
+  // 正文里**明写**的日期可以覆盖「标题称已在售 → 发文日」这条推断（startInferred），
+  // 但正文自己的「在售措辞兜底」不算——那和推断是同一个值，覆盖只会把 date_source 搅乱。
   const applyBody = (it, p) => {
     let hit = false
-    if (!it.start_date && p.start_date) { it.start_date = p.start_date; hit = true }
+    const bodyInferred = /在售措辞/.test(p.date_source || '')
+    if (p.start_date && (!it.start_date || (it.startInferred && !bodyInferred))) {
+      it.start_date = p.start_date
+      it.startInferred = false
+      hit = true
+    }
     if (!it.end_date && p.end_date) { it.end_date = p.end_date; hit = true }
     if (hit) { if (p.date_source) it.date_source = p.date_source; bodyFilled++ }
   }
-  // search 源：snippet 是短文本、无侧栏噪声，直接跑正文补抽，不抓原文也不占 BODY_MAX 额度
+  // search / digest 源：snippet 是短文本、无侧栏噪声，直接跑正文补抽，不抓原文也不占 BODY_MAX 额度。
+  // digest 的 snippet 是盘点文里该条的描述（「12月1日联名在中国内地正式开卖…」），活动期就写在里面。
   for (const it of all) {
-    if (typeOf[it.sourceId] === 'search' && !it.start_date && it.snippet) {
-      applyBody(it, extractPeriodFromBody(it.snippet, it.date))
+    const ty = typeOf[it.sourceId]
+    if ((ty === 'search' || ty === 'digest') && (!it.start_date || it.startInferred) && it.snippet) {
+      applyBody(it, extractPeriodFromBody(it.snippet, it.date, { title: it.title }))
     }
   }
+  // 补抽队列：完全没有开始日的排前面，其次是「只有推断值」的（正文可能有明写日期），再按发文日新的优先
   const pending = all
-    .filter((it) => !it.start_date && BODY_SEL[typeOf[it.sourceId]])
+    .filter((it) => (!it.start_date || it.startInferred) && BODY_SEL[typeOf[it.sourceId]])
     .filter(titleOk)
-    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+    .sort((a, b) => (a.start_date ? 1 : 0) - (b.start_date ? 1 : 0) || (b.date || '').localeCompare(a.date || ''))
   let bodyFetched = 0
   for (const it of pending) {
     const cached = periodCache[it.url]
@@ -605,7 +672,7 @@ async function main() {
     try {
       const html = await getHtml(it.url)
       const body = load(html)(BODY_SEL[typeOf[it.sourceId]]).first().text()
-      if (body.trim()) p = extractPeriodFromBody(body, it.date)
+      if (body.trim()) p = extractPeriodFromBody(body, it.date, { title: it.title })
       ok = true
     } catch (e) {
       console.error(`  !! 正文抓取失败 ${it.url}：${e.message}`)
@@ -621,9 +688,10 @@ async function main() {
   const today = fmtLocal(now)
   for (const it of all) {
     if (it.start_date && it.start_date > today) it.phase = 'upcoming'
+    delete it.startInferred // 只是补抽阶段的内部标记，不写进 data/ 与云库
   }
 
-  const counts = { raw: all.length, rumor: 0, noise: 0, news: 0, notCollab: 0, unverified: 0, stale: 0, dupUrl: 0, dupFingerprint: 0 }
+  const counts = { raw: all.length, rumor: 0, noise: 0, news: 0, notCollab: 0, badPair: 0, unverified: 0, stale: 0, dupUrl: 0, dupFingerprint: 0 }
   const byUrl = new Set()
   const byFp = new Map()
   const result = []
@@ -634,6 +702,9 @@ async function main() {
     if (isNoise(it.title)) { counts.noise++; continue }
     if (isNewsStory(it.title)) { counts.news++; continue }
     if (!(isCollab(it.title) || it.source.includes('新创华'))) { counts.notCollab++; continue }
+    // digest 是可信信源（整节就是编辑筛过的联名清单），不走 discovery 的正文确证/待审队列，
+    // 但实体质量闸仍要过：拆不出可信品牌/IP 就不入库，否则脏 IP 名直接污染 IP 图谱。
+    if (typeOf[it.sourceId] === 'digest' && !it.pairOk) { counts.badPair++; continue }
     if (!isFresh(it, now)) { counts.stale++; continue }
     if (byUrl.has(it.url)) { counts.dupUrl++; continue }
     byUrl.add(it.url)
@@ -775,6 +846,25 @@ async function main() {
     return a
   }, {})
   const dates = result.map((x) => x.date).filter(Boolean).sort()
+  // 召回率（2026-12-09 加）：coverage 以前只统计「自己抓到多少」，没有「外面有多少」，
+  // 所以漏采不可观测、只能等用户肉眼发现（用户报「库迪×蓝精灵没有」才查出一周 11 条漏 7 条）。
+  // ground truth = 本轮盘点文的联名清单（编辑筛过、与采集管线独立）。
+  // **两个数都报**：hitAll 含 digest 自身（接近满值是应该的）；hitWithoutDigest 才是
+  // 其余信源的真实覆盖力——它掉了说明盲区在扩大。别把 hitAll 当成绩。
+  const digestIds = new Set(sources.filter((s) => s.type === 'digest').map((s) => s.id))
+  const gt = all.filter((x) => digestIds.has(x.sourceId) && x.pairOk)
+  const nonDigest = result.filter((x) => !digestIds.has(x.sourceId))
+  const rAll = recallAgainst(result, gt)
+  const rOther = recallAgainst(nonDigest, gt)
+  const recall = {
+    groundTruth: gt.length,
+    hitAll: rAll.hit,
+    hitWithoutDigest: rOther.hit,
+    recallWithoutDigest: gt.length ? Math.round((rOther.hit / gt.length) * 1000) / 1000 : null,
+    // 其它信源漏掉、靠盘点文补上的条目——这就是盲区的具象清单
+    coveredOnlyByDigest: rOther.misses.map((m) => ({ brand: m.brand, ip: m.ip, title: m.title, url: m.url })),
+  }
+
   const coverage = {
     collectedAt: now.toISOString(),
     windowDays: publishedAfterDays,
@@ -810,6 +900,7 @@ async function main() {
       missing: result.filter((x) => !x.image_url).length,
     },
     dateRange: { min: dates[0] || null, max: dates[dates.length - 1] || null },
+    recall,
   }
 
   mkdirSync('data', { recursive: true })
@@ -828,6 +919,10 @@ async function main() {
   console.log(`    正文确证 ${verifyFetched} 条候选 → 通过 ${coverage.verify.passed}，进待审队列 ${queued.length}（队列共 ${queue.length}）`)
   console.log(`    正文补抽 ${bodyFilled} 条（本轮新抓 ${bodyFetched}，缓存 ${Object.keys(periodCache).length}）`)
   console.log(`    封面图 实测 ${imgFetched} 条 → 可直链 ${imgOk}，仍缺 ${coverage.image.missing} 条`)
+  if (recall.groundTruth) {
+    console.log(`    召回率 盘点文 ground truth ${recall.groundTruth} 条 → 全库命中 ${recall.hitAll}；**剔除盘点文后其它信源只命中 ${recall.hitWithoutDigest}**（${Math.round((recall.recallWithoutDigest || 0) * 100)}%）`)
+    if (recall.coveredOnlyByDigest.length) console.log(`    仅靠盘点文补上的盲区：${recall.coveredOnlyByDigest.map((m) => `${m.brand}×${m.ip}`).join('、')}`)
+  }
   console.log(`    带活动期 ${coverage.withActivityPeriod} 条 | 缺品牌 ${coverage.missing.brand} 条 | 缺开始日 ${coverage.missing.start_date} 条`)
   console.log(`    分类分布 ${JSON.stringify(coverage.categories)}`)
   const failed = sourceStats.filter((s) => s.error)
@@ -843,7 +938,7 @@ async function main() {
   })
 }
 
-export { isCollab, isRumor, isNoise, isNewsStory, fetchHtml }
+export { isCollab, isRumor, isNoise, isNewsStory, detectRegion, fetchHtml }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   main().catch((e) => {

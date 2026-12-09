@@ -57,6 +57,13 @@ function extractIp(s) {
   const stop = t.search(STOP_RE)
   const head = stop >= 0 ? t.slice(0, stop) : t
   const cn = head.match(/^[\u4e00-\u9fa5]{1,16}/)
+  // 中文串只是描述语、后面紧跟拉丁专名时取专名（"韩国设计师品牌Woo Youngmi" → "Woo Youngmi"，
+  // 而不是"韩国设计师品牌"）。判据复用既有的 DESCRIPTIVE_RE 结构规则，不是往黑名单加词。
+  if (cn && DESCRIPTIVE_RE.test(cn[0])) {
+    const rest = t.slice(cn[0].length).trim()
+    const lat = rest.match(/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9·&'’.\-®™]*(?:\s+[A-Za-zÀ-ÿ0-9·&'’.\-®™]+)*/)
+    if (lat) return lat[0].trim().replace(/\s+\d+$/, '').trim()
+  }
   return cn ? cn[0].trim() : head.trim()
 }
 
@@ -82,6 +89,15 @@ function cleanBrand(b) {
   if (sp.length > 1 && sp.slice(0, -1).every((s) => /^[一-龥]{4,}$/.test(s)) && /^[一-龥]{2,8}$/.test(sp[sp.length - 1])) {
     t = sp[sp.length - 1]
   }
+  // 去掉末尾括号限定语（"霸王茶姬（新加坡）" → "霸王茶姬"）：括号里是地区/渠道限定，不是品牌名
+  // 的一部分；留着会让同一品牌在不同地区的联名对不上指纹（地区由 region 字段表达）。
+  t = t.replace(/[（(][^）)]{0,12}[）)]\s*$/, '').trim()
+  // 拉丁与中文之间的空格不是词边界（"CoCo 都可" → "CoCo都可"、"Tims 天好" → "Tims天好"）。
+  // 中文不用空格分词，这类空格只是排版残留，留着会让跨源指纹对不上。纯拉丁品牌（M Stand）不受影响。
+  t = t
+    .replace(/([A-Za-z0-9])\s+(?=[\u4e00-\u9fa5])/g, '$1')
+    .replace(/([\u4e00-\u9fa5])\s+(?=[A-Za-z0-9])/g, '$1')
+    .trim()
   // 去掉副标题 / 周年 / 年份尾巴
   t = t.replace(BRAND_TAIL_RE, '').trim()
   // 去掉末尾分隔词/官宣动词残留（按"词"匹配，避免字符类误删"联名/成名"里的单字）

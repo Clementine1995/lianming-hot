@@ -3,8 +3,10 @@
 // 用法：npm test
 import { readFileSync } from 'node:fs'
 import { reliablePair, splitBrandIp } from '../src/split.js'
-import { isCollab, isRumor, isNoise, isNewsStory, resolveSclaPair } from '../src/collect.js'
+import { isCollab, isRumor, isNoise, isNewsStory, resolveSclaPair, detectRegion } from '../src/collect.js'
 import { verifyCollab } from '../src/verify.js'
+import { parseDigestIndex, parseDigestSection } from '../src/digest.js'
+import { extractPeriodFromBody } from '../src/period.js'
 
 const { items } = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'))
 
@@ -58,11 +60,80 @@ for (const e of items) {
   })
 }
 
-console.log(`用例 ${items.length} 条：通过 ${pass}，问题 ${bad.length}\n`)
+// ---- digest（盘点文）解析回归 ----
+// 盘点文的采集单元是「一篇文章 = N 条联名」，解析错一处就会整批漏采或把财报/新品当联名。
+// fixture 是真实抓下来的 .article-body（保留 <strong> 把名字切碎的原始结构）与账号页 JSON。
+const dbad = []
+const dcheck = (name, cond, detail) => { if (!cond) dbad.push({ name, detail }) }
+{
+  const idxHtml = readFileSync(new URL('./fixtures-digest-index.html', import.meta.url), 'utf8')
+  const artHtml = readFileSync(new URL('./fixtures-digest.html', import.meta.url), 'utf8')
+
+  const arts = parseDigestIndex(idxHtml, { titleRe: /一周茶咖大事件/ })
+  dcheck('账号页自动发现期次', arts.length === 3, `期望 3 期，实际 ${arts.length}`)
+  dcheck('期次按日期降序', arts[0] && arts[0].date === '2026-12-07', `首期 ${arts[0] && arts[0].date}`)
+  dcheck('期次 URL 走 m 站', arts.every((a) => a.url.startsWith('https://m.163.com/dy/article/')), arts.map((a) => a.url).join(', '))
+
+  const secs = parseDigestSection(artHtml)
+  dcheck('联名小节条数', secs.length === 11, `期望 11 条，实际 ${secs.length}`)
+  dcheck('序号连续到 11', secs.length === 11 && secs[10].n === 11, `末条 n=${secs[10] && secs[10].n}`)
+  // 只取联名小节：财报/融资/招聘（一周大事件）与纯新品（一周典型新品）都不能混进来
+  const pairs = secs.map((s) => s.pair).join(' ')
+  dcheck('不含大事件噪声', !/NOWWA|融资|招聘|辟谣|DeepSeek/.test(pairs), pairs.slice(0, 120))
+  dcheck('不含纯新品条目', !/^\s*(古茗|奈雪的茶|书亦烧仙草)\s*｜/.test(pairs) && !pairs.includes('肯悦咖啡'), pairs.slice(0, 120))
+  dcheck('不越界到栏目尾注', !pairs.includes('白皮书'), pairs.slice(-80))
+  // <strong> 把名字切碎：必须取整个 <p> 的 text
+  dcheck('碎 strong 拼接完整', secs[8] && secs[8].pair === 'CoCo都可 × 《战双帕弥什》', `第9条 "${secs[8] && secs[8].pair}"`)
+  // 描述里也含 ×，只能按第一个 ｜ 切
+  dcheck('按首个竖线切分', secs[7] && secs[7].pair === '沪上阿姨 × 初音未来' && secs[7].desc.startsWith('12月4日'), `第8条 "${secs[7] && secs[7].pair}"`)
+  dcheck('库迪×蓝精灵在内', secs.some((s) => s.pair === '库迪咖啡 × 蓝精灵'), '缺第4条')
+  // 实体质量闸：描述前缀 + 拉丁专名 / 品牌括号限定语
+  const p11 = reliablePair(secs[10] ? secs[10].pair : '')
+  dcheck('拉丁专名兜底', p11.ok && p11.ip_name === 'Woo Youngmi', `第11条 ok=${p11.ok} ip="${p11.ip_name}"`)
+  const p6 = reliablePair(secs[5] ? secs[5].pair : '')
+  dcheck('品牌括号限定语剥离', p6.brand === '霸王茶姬', `第6条 brand="${p6.brand}"`)
+  // 活动期来自描述（snippet 路径），不是标题
+  const pb1 = extractPeriodFromBody(secs[0].desc, '2026-12-07', { title: secs[0].pair })
+  dcheck('描述抽开始日', pb1.start_date === '2026-12-14', `第1条 start=${pb1.start_date}`)
+  const pb4 = extractPeriodFromBody(secs[3].desc, '2026-12-07', { title: secs[3].pair })
+  dcheck('未官宣不编造日期', !pb4.start_date && !pb4.end_date, `第4条 start=${pb4.start_date} end=${pb4.end_date}`)
+
+  // 形态 B（11-30 期）：序号跨小节全局连续（联名小节是 8、9），描述独立成段（「事件：…」）
+  const bHtml = readFileSync(new URL('./fixtures-digest-b.html', import.meta.url), 'utf8')
+  const bs = parseDigestSection(bHtml)
+  dcheck('形态B 条数', bs.length === 2, `期望 2 条，实际 ${bs.length}`)
+  dcheck('形态B 序号不从1起', bs[0] && bs[0].n === 8 && bs[1] && bs[1].n === 9, bs.map((s) => s.n).join(','))
+  dcheck('形态B 描述取下一段', bs[0] && bs[0].desc.startsWith('11月26日全国上线'), `desc="${bs[0] && bs[0].desc.slice(0, 30)}"`)
+  dcheck('形态B 不越界', !bs.some((s) => /Tims|加盟/.test(s.pair)), bs.map((s) => s.pair).join(' / '))
+  const pbB = extractPeriodFromBody(bs[0].desc, '2026-11-30', { title: bs[0].pair })
+  dcheck('形态B 抽开始日', pbB.start_date === '2026-11-26', `start=${pbB.start_date}`)
+
+  // 形态 C（11-23 期）：行业分析体，小节里混着趋势标题/自有新品，只有个别是真联名
+  const cHtml = readFileSync(new URL('./fixtures-digest-c.html', import.meta.url), 'utf8')
+  const cs = parseDigestSection(cHtml)
+  dcheck('形态C 取到真联名', cs.some((s) => s.pair === '肯悦×听潮阁'), cs.map((s) => s.pair).join(' / '))
+  dcheck('形态C 排除自有新品', !cs.some((s) => /Manner星空银吸管杯|霸王茶姬九周年/.test(s.pair)), cs.map((s) => s.pair).join(' / '))
+  dcheck('形态C 趋势标题被实体闸拦', !reliablePair('联名的“包材化”').ok, '趋势标题不该判为可信实体')
+  const cReal = cs.find((s) => s.pair === '肯悦×听潮阁')
+  dcheck('形态C 正文并入描述', cReal && cReal.desc.includes('11月16日'), `desc="${cReal && cReal.desc.slice(0, 60)}"`)
+  dcheck('形态C 不越界', !cs.some((s) => /库迪：总部大楼|幸运咖/.test(s.pair)), cs.map((s) => s.pair).join(' / '))
+
+  // 地区：产地修饰语里的地名不代表活动市场（「全球总部旗舰店」「韩国设计师品牌」都在国内卖）
+  const regionOf = (n) => { const s = secs[n - 1]; return detectRegion(`${s.pair} ${s.desc}`) }
+  dcheck('地区·全球总部不算海外', regionOf(1) === 'cn', `蜜雪冰城×盗墓笔记 → ${regionOf(1)}`)
+  dcheck('地区·设计师国籍不算海外', regionOf(11) === 'cn', `Manner×Woo Youngmi → ${regionOf(11)}`)
+  dcheck('地区·新加坡门店算海外', regionOf(6) === 'overseas', `霸王茶姬（新加坡） → ${regionOf(6)}`)
+  dcheck('地区·多国市场算海外', regionOf(7) === 'overseas', `茶百道×罗渽民 → ${regionOf(7)}`)
+  dcheck('地区·中国内地开卖算国内', regionOf(2) === 'cn', `星巴克×宝可梦 → ${regionOf(2)}`)
+}
+
+console.log(`用例 ${items.length} 条：通过 ${pass}，问题 ${bad.length}`)
+console.log(`digest 解析断言：${dbad.length ? '问题 ' + dbad.length : '全部通过'}\n`)
 for (const b of bad) {
   console.log(`✗ ${b.type}｜${b.e.title}`)
   console.log(`    ${b.e.source} | ${b.e.url}`)
   console.log(`    判定：${b.r.stage}${b.r.reasons ? ' — ' + b.r.reasons.join('；') : ''}\n`)
 }
-if (!bad.length) console.log('全部符合预期。')
-process.exit(bad.length ? 1 : 0)
+for (const d of dbad) console.log(`✗ digest｜${d.name}：${d.detail}\n`)
+if (!bad.length && !dbad.length) console.log('全部符合预期。')
+process.exit(bad.length || dbad.length ? 1 : 0)

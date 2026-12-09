@@ -81,7 +81,6 @@ function validIp(ip) {
 }
 
 // 排序分层（0 最前 → 3 最后）：女性向热门 > 其它年轻人热门 > 中性 > 冷门 / 中年男性向。
-// 只做「顺位微调」，排序主键仍是 quality → heat → 所选排序（young/ending/newest/...）。
 // 判断顺序：女性向 > 热门 > 冷门，避免「泡泡玛特×某政务号」「合肥轨道×一人之下」这类被误压。
 const GIRL_IP_RE = /(chiikawa|吉伊卡哇|三丽鸥|hello ?kitty|库洛米|美乐蒂|布丁狗|大耳狗|肉桂狗|泡泡玛特|labubu|skullpanda|dimoo|molly|hirono|小甜豆|the monsters|线条小狗|loopy|黄油小熊|卡皮巴拉|水豚|mofusand|猫福珊迪|森贝儿|角落生物|轻松熊|rilakkuma|星黛露|玲娜贝儿|达菲|雪莉玫|杰拉多尼|可琦安|魔卡少女樱|百变小樱|犬夜叉|名侦探柯南|柯南|初音未来|恋与深空|光与夜之恋|未定事件簿|时空中的绘旅人|食物语|食之契约|世界之外|闪耀暖暖|无限暖暖|奇迹暖暖|以闪亮之名|代号鸢|如鸢|偶像梦幻祭|扭曲仙境|催眠麦克风|刀剑乱舞|碧蓝航线|赛马娘|世界计划|偶像大师|公主连结|天官赐福|魔道祖师|狐妖小红娘|时光代理人|罗小黑|非人哉|一人之下|斩神|斗罗大陆|斗破苍穹|全职高手|宝可梦|皮卡丘|迪士尼|吉卜力|龙猫|千与千寻|哈尔|芭比|哆啦a梦|蜡笔小新|樱桃小丸子|海绵宝宝|史努比|carebears|line ?friends|小黄人|疯狂动物城|星之卡比|姆明)/i
 // 女性向品类词（按标题/品牌命中）。刻意不收「手办/盲盒/扭蛋/毛绒」——那类词在授权周边上新里满地都是，会把整批周边顶到最前。
@@ -94,6 +93,28 @@ function ipHeat(it) {
   if (HOT_IP_RE.test(s)) return 1
   if (LOW_IP_RE.test(s)) return 3
   return 2
+}
+
+// 「为你推荐」= 新鲜度 + 年轻人偏好 加权打分（不是硬分层）。
+// 以前是「热度分档 → 档内才比日期」，结果三个月前的女性向条目能压过昨天刚官宣的中性条目；
+// 现在两者加权：新的尽量靠前，年轻人喜欢的也靠前，但热度再高也顶不动一条真正的新消息。
+// 调权重只改这三张表，别改回硬分层。
+const HEAT_PTS = [30, 20, 0, -15]           // 对应 ipHeat 的 0/1/2/3
+const URGENCY_PTS = 8                       // 即将开售 / 最后 3 天：信息价值高，但不盖过新鲜度
+function recencyPts(it) {
+  if (!it.pubDate) return 0
+  const days = dayDiff(todayStr(), it.pubDate)
+  if (days <= 3) return 100
+  if (days <= 7) return 85
+  if (days <= 14) return 70
+  if (days <= 30) return 55
+  if (days <= 60) return 35
+  if (days <= 90) return 15
+  return 0
+}
+function youngScore(it) {
+  const urgency = it.status === 'upcoming' || it.status === 'ending' ? URGENCY_PTS : 0
+  return recencyPts(it) + HEAT_PTS[ipHeat(it)] + urgency
 }
 
 /* ===================== 权限：站长口令 ===================== */
@@ -352,12 +373,6 @@ function filtered() {
   const freq = ipFrequency()
   const t = todayStr()
   const cmp = {
-    // 女生向优先（默认）：分层后，同层里先看「马上开售 / 马上结束」的，再按官宣时间
-    young: (a, b) => {
-      const au = a.status === 'upcoming' || a.status === 'ending' ? 0 : 1
-      const bu = b.status === 'upcoming' || b.status === 'ending' ? 0 : 1
-      return au - bu || (b.pubDate || '').localeCompare(a.pubDate || '')
-    },
     ending: (a, b) => {
       const ae = a.end ? dayDiff(a.end, t) : 99999
       const be = b.end ? dayDiff(b.end, t) : 99999
@@ -375,10 +390,14 @@ function filtered() {
     az: (a, b) => (a.brand || a.title).localeCompare(b.brand || b.title, 'zh-Hans-CN'),
   }
   const base = cmp[state.sort] || cmp.newest
-  // 排序优先级：未结束 > 已结束（确认或推定）> 缺 IP 联名 > 授权动态（只有 IP、无品牌方），再按「女性向 / 年轻人热门 / 冷门」分层，最后套所选排序
+  // 排序优先级：未结束 > 已结束（确认或推定）> 缺 IP 联名 > 授权动态（只有 IP、无品牌方）
   const expired = (it) => (it.status === 'ended' || it.status === 'gone' ? 1 : 0)
   const quality = (it) => (it.ctype === 'licensing' ? 2 : (validIp(it.ip) ? 0 : 1))
-  return list.sort((a, b) => expired(a) - expired(b) || quality(a) - quality(b) || ipHeat(a) - ipHeat(b) || base(a, b))
+  // 「为你推荐」走加权分（新鲜度 + 年轻人偏好）；其它排序是用户明确选的，按其语义纯排，不再被热度分档打乱
+  const tail = state.sort === 'young'
+    ? (a, b) => youngScore(b) - youngScore(a) || (b.pubDate || '').localeCompare(a.pubDate || '')
+    : base
+  return list.sort((a, b) => expired(a) - expired(b) || quality(a) - quality(b) || tail(a, b))
 }
 
 /* ===================== 封面 ===================== */
@@ -872,56 +891,137 @@ function saveEdit() {
 }
 
 /* ===================== 渲染：日历 ===================== */
+/* 手帐月历：每天一个「主角」（名牌写「品牌 × IP」），空日用涂鸦填，不留白格子。
+   刻意不放封面图/品牌 logo：格子只有 45~160px 宽，再塞一张图会把日期和名字都挤掉。
+   节点只放固定公历日期——农历每年不同，硬编码必错，宁可少放。 */
+const CAL_NODES = {
+  '01-01': '元旦', '02-14': '情人节', '03-08': '妇女节', '05-01': '劳动节', '06-01': '儿童节',
+  '10-01': '国庆', '11-11': '双11', '12-12': '双12', '12-24': '平安夜', '12-25': '圣诞', '12-31': '跨年',
+}
+const CAL_MONTH_EN = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+const CAL_HAND = '联名上新日历'
+const CAL_HAND_C = ['var(--berry)', 'var(--grape)', 'var(--matcha)', 'var(--amber)', 'var(--berry-hot)', 'var(--sky)']
+// 涂鸦：空日按日期哈希取一个，同一天永远同一枚（不会每次渲染换图）
+const CAL_DOODLES = [
+  { u: 'heart-fill', c: 'var(--berry-hot)' },
+  { u: 'sparkle', c: 'var(--grape)' },
+  { u: 'star', c: 'var(--amber)' },
+  { u: 'flower', c: 'var(--matcha)' },
+  { c: 'var(--grape)', s: '<path d="M3 15q4.5-8 9 0t9 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' },
+  { c: 'var(--berry)', s: '<path d="M12 12 4 6.5v11zM12 12l8-5.5v11z" fill="currentColor"/><circle cx="12" cy="12" r="2.7" fill="currentColor"/>' },
+]
+// 一天内的排序：当天开售的排最前 → 还在架/要开售的 → 已结束；同档按官宣日新的在前
+const CAL_STATUS_RANK = { ending: 0, live: 1, upcoming: 2, unknown: 3, gone: 4, ended: 5 }
+
+// 把每条联名的活动期摊成「日期 → 条目数组」。没有结束日的按单日算（不推定结束日，见 ASSUME_ENDED_DAYS）
+function calDayMap() {
+  const map = new Map()
+  for (const it of state.items) {
+    const s = it.start || it.pubDate
+    if (!s || !parseD(s)) continue
+    const e = it.end && it.end >= s ? it.end : s
+    const span = Math.min(Math.max(dayDiff(e, s) || 0, 0), 400) // 脏数据兜底：最多铺 400 天
+    for (let i = 0; i <= span; i++) {
+      const ds = addDays(s, i)
+      const arr = map.get(ds)
+      if (arr) arr.push(it); else map.set(ds, [it])
+    }
+  }
+  return map
+}
+function calSortDay(list, ds) {
+  return [...list].sort((a, b) => {
+    const sa = a.start === ds ? 0 : 1, sb = b.start === ds ? 0 : 1
+    if (sa !== sb) return sa - sb
+    const ra = CAL_STATUS_RANK[a.status] ?? 9, rb = CAL_STATUS_RANK[b.status] ?? 9
+    if (ra !== rb) return ra - rb
+    return (b.pubDate || '').localeCompare(a.pubDate || '')
+  })
+}
+function calPlateName(it) {
+  const b = (it.brand || '').trim(), ip = validIp(it.ip) ? it.ip.trim() : ''
+  if (b && ip) return `${b} × ${ip}`
+  if (ip) return ip
+  if (b) return b
+  return (it.title || '').trim()
+}
+// 窄格（≤720px）只放得下一个名字：优先给 IP（粉丝认的是 IP），其次品牌，最后标题
+function calShortName(it) {
+  const b = (it.brand || '').trim(), ip = validIp(it.ip) ? it.ip.trim() : ''
+  return ip || b || (it.title || '').trim()
+}
+function calPlate(it) {
+  return `<span class="plate"><span class="pl-full">${esc(calPlateName(it))}</span><span class="pl-short">${esc(calShortName(it))}</span></span>`
+}
+function calDoodle(ds) {
+  const d = CAL_DOODLES[hash(ds) % CAL_DOODLES.length]
+  return `<span class="doodle" style="color:${d.c}" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false">${d.s || `<use href="#i-${d.u}"/>`}</svg></span>`
+}
+
 function renderCalendar() {
   if (!state.calMonth) { const n = new Date(); state.calMonth = new Date(n.getFullYear(), n.getMonth(), 1) }
   if (!state.calDay) state.calDay = todayStr()
   const m = state.calMonth
-  $('#calTitle').textContent = `${m.getFullYear()} 年 ${m.getMonth() + 1} 月`
-  $('#calDow').innerHTML = ['一', '二', '三', '四', '五', '六', '日'].map((d) => `<div class="caldow">${d}</div>`).join('')
-  $('#calLegend').innerHTML = CATS.slice(0, 6).map((c) => `<span><i style="background:${c.c}"></i>${c.label}</span>`).join('')
+  const y = m.getFullYear(), mo = m.getMonth()
+  const map = calDayMap()
+  const t = todayStr()
 
-  const first = new Date(m.getFullYear(), m.getMonth(), 1)
+  $('#calTitle').textContent = `${y} 年 ${mo + 1} 月`
+  $('#calNum').textContent = String(mo + 1)
+  $('#calSide').textContent = `LIANMING · ${y}.${pad2(mo + 1)}`
+  $('#calHand').innerHTML = [...CAL_HAND].map((c, i) => `<span style="color:${CAL_HAND_C[i % CAL_HAND_C.length]}">${esc(c)}</span>`).join('')
+  $('#calDow').innerHTML = ['一', '二', '三', '四', '五', '六', '日'].map((d, i) => `<div class="caldow"${i === 5 ? ' data-w="sa"' : i === 6 ? ' data-w="su"' : ''}>${d}</div>`).join('')
+  $('#calLegend').innerHTML = '<span><i class="lg-plate"></i>名牌 = 这天上新/开售</span><span><i class="lg-sell"></i>开售日</span><span><i class="lg-node"></i>节日节点</span><span><i class="lg-doodle"></i>这天没有上新</span>'
+
+  const first = new Date(y, mo, 1)
   const lead = (first.getDay() + 6) % 7
   const gridStart = new Date(first); gridStart.setDate(1 - lead)
-  const t = todayStr()
+  const dim = new Date(y, mo + 1, 0).getDate()
+  let daysWith = 0, sellDays = 0, monthActive = new Set()
   const cells = []
   for (let i = 0; i < 42; i++) {
     const d = new Date(gridStart); d.setDate(gridStart.getDate() + i)
     const ds = dstr(d)
-    const evs = state.items.filter((it) => {
-      const s = it.start || it.pubDate
-      if (!s) return false
-      const e = it.end || s
-      return s <= ds && ds <= e
-    })
-    const starts = state.items.filter((it) => it.start === ds).length
-    const out = d.getMonth() !== m.getMonth()
-    const show = evs.slice(0, 3)
-    cells.push(`<button class="calcell" data-day="${ds}" data-out="${out ? 1 : 0}" data-today="${ds === t ? 1 : 0}" aria-pressed="${ds === state.calDay}" aria-label="${ds}，${evs.length} 条联名">
-      ${starts ? '<span class="startmark"></span>' : ''}
-      <span class="d">${d.getDate()}</span>
-      ${show.map((it) => `<span class="ev" style="--ec:${CATMAP[it.cat].c}"><i></i><span>${esc(it.brand || it.ip || it.title)}</span></span>`).join('')}
-      ${evs.length > 3 ? `<span class="more">+${evs.length - 3}</span>` : ''}
+    const wi = (d.getDay() + 6) % 7
+    const inMonth = d.getMonth() === mo
+    const list = calSortDay(map.get(ds) || [], ds)
+    // 「上新」= 这一天开始（开售日 / 只有官宣日的按官宣日算）；跨多天的长期联名只算在开始那天，
+    // 否则一条跨月联名会把整月每格都占成同一个名字（实测 piapro characters 12-10→01-10 就是这样）
+    const fresh = list.filter((it) => (it.start || it.pubDate) === ds)
+    const ongoing = list.length - fresh.length
+    const sells = list.filter((it) => it.start === ds).length
+    if (inMonth) {
+      if (fresh.length) daysWith++
+      if (sells) sellDays++
+      for (const it of list) { if (it.status === 'live' || it.status === 'ending' || it.status === 'upcoming') monthActive.add(it.id) }
+    }
+    const node = CAL_NODES[ds.slice(5)]
+    // 格子里只放一条主角名牌，其余用 +N 计数（点开当天面板看全部）
+    const body = fresh.length
+      ? `${calPlate(fresh[0])}${fresh.length > 1 ? `<span class="more">+${fresh.length - 1}</span>` : ''}`
+      : `${calDoodle(ds)}${ongoing ? `<span class="ongoing">在架 ${ongoing}</span>` : ''}`
+    cells.push(`<button class="calcell" data-day="${ds}" data-out="${inMonth ? 0 : 1}" data-today="${ds === t ? 1 : 0}"${wi === 5 ? ' data-w="sa"' : wi === 6 ? ' data-w="su"' : ''} aria-pressed="${ds === state.calDay}" aria-label="${ds}${node ? ' ' + node : ''}，${fresh.length ? '上新 ' + fresh.length + ' 条' : '没有上新'}${ongoing ? '，另有 ' + ongoing + ' 条在架' : ''}">
+      <span class="chead"><span class="d">${d.getDate()}</span>${node ? `<span class="node">${esc(node)}</span>` : ''}${sells ? `<span class="sell">开售${sells > 1 ? ' ' + sells : ''}</span>` : ''}</span>
+      ${body}
     </button>`)
   }
   $('#calGrid').innerHTML = cells.join('')
-  renderDayPanel()
+  $('#calSub').textContent = `本月 ${dim} 天里有 ${daysWith} 天有上新 · ${monthActive.size} 条在架或待开售${sellDays ? ` · ${sellDays} 天有开售` : ''}`
+  renderDayPanel(map)
 }
-function renderDayPanel() {
+
+function renderDayPanel(map) {
   const ds = state.calDay
-  const list = state.items.filter((it) => {
-    const s = it.start || it.pubDate
-    if (!s) return false
-    return s <= ds && ds <= (it.end || s)
-  }).sort((a, b) => (a.start || '').localeCompare(b.start || ''))
-  const starting = state.items.filter((it) => it.start === ds)
-  $('#dayPanel').innerHTML = `<h3>${fmtCN(ds)}</h3>
-    <p class="sub">当天在架 ${list.length} 条${starting.length ? ` · 其中 ${starting.length} 条当天开售` : ''}</p>
+  const list = calSortDay((map || calDayMap()).get(ds) || [], ds)
+  const starting = list.filter((it) => it.start === ds)
+  const node = CAL_NODES[ds.slice(5)]
+  $('#dayPanel').innerHTML = `<h3>${fmtCN(ds)}${node ? ` · ${esc(node)}` : ''}</h3>
+    <p class="sub">${list.length ? `当天在架 ${list.length} 条${starting.length ? ` · 其中 ${starting.length} 条当天开售` : ''}` : '这一天没有在架联名'}</p>
     ${list.length ? `<div class="daylist">${list.map((it) => `<button class="rel" data-open="${esc(it.id)}" style="--c1:${it.c1};--c2:${it.c2};--cat:${CATMAP[it.cat].c}">
       <span class="rm">${esc((it.brand || it.ip || '联').charAt(0))}</span>
-      <span class="rt">${esc(it.title)}</span>
+      <span class="rt">${esc(calPlateName(it))}<small>${esc(it.title)}</small></span>
       <span class="rd">${it.start === ds ? '开售' : fmtMD(it.start || it.pubDate) + ' 起'}</span></button>`).join('')}</div>`
-    : '<p style="color:var(--sub);font-size:13px">这一天没有在架联名。带日期顶边红线的格子是开售日。</p>'}`
+    : '<p style="color:var(--sub);font-size:13px">换个贴纸日看看，或者翻到有「开售」标记的格子——那是联名开售的日子。</p>'}`
 }
 
 /* ===================== 渲染：IP 图谱 ===================== */

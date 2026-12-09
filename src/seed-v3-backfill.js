@@ -4,6 +4,8 @@
 //       所以必须在 v2 灌库之后跑（url 已全部在库），或先按指纹核对剔除冲突行。
 // 用法：node src/seed-v3-backfill.js  → 生成 data/backfill-v3-batches/*.sql
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
+// fingerprint 口径与 collect.js / seed-v2 同步（约定 14：三处副本必须一致，B1 起先过别名归一）
+import { canonicalBrand, canonicalIp } from './dicts.js'
 import { fileURLToPath } from 'node:url'
 
 const data = JSON.parse(readFileSync(new URL('../data/lianming.json', import.meta.url), 'utf8'))
@@ -17,7 +19,7 @@ function normTitle(s) {
 function fingerprint(it) {
   // 与 collect.js 同口径：纯周边上新保留 t:；联名标题品牌/IP 排序拼接，无活动期退发文年月，发文日也缺则退 t:
   if (it.brand && it.ip_name && /×|(?<![A-Za-z])[xX](?![A-Za-z])|[&＆](?![A-Za-z])|携手|联动|联名/.test(it.title)) {
-    const pair = [normTitle(it.brand), normTitle(it.ip_name)].sort().join('|')
+    const pair = [normTitle(canonicalBrand(it.brand)), normTitle(canonicalIp(it.ip_name))].sort().join('|')
     if (it.start_date) return `bis:${pair}|${it.start_date}`
     if (it.date) return `bi:${pair}|${it.date.slice(0, 7)}`
   }

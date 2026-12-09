@@ -1,0 +1,481 @@
+{
+  "note": "活动期人工标注（ground truth），由 test/label-periods.mjs 生成。start/end 只认原文写出来的活动期；原文没写就留 null，绝不推定。basis=explicit 原文明写日期 / rel 只有「今日·今晚」等相对表述（需发文日） / onsale 只有「已发售·已上新」措辞（按项目口径用发文日作下界）/ none 该空。alt 是可接受的替代答案（评分时算对但单独统计）。traps 是正文里容易被误当成活动期的日期。",
+  "labels": [
+    {
+      "url": "https://www.gamersky.com/news/202612/2261499.shtml",
+      "title": "《守望先锋》官宣联动《猪猪侠》！童年回忆GG爆",
+      "source": "游民星空·联动",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-12-06",
+      "basis": "none",
+      "start": null,
+      "end": null,
+      "traps": [
+        "12月6日（全球总决赛现场＝官宣日）"
+      ],
+      "note": "正文只写「联动即将开启·敬请期待」，12月6日是总决赛现场公布联动的日子，不是活动期 → 该空。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2261010.shtml",
+      "title": "《原神》联动小米！全新定制版产品将至",
+      "source": "游民星空·联动",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-12-04",
+      "basis": "none",
+      "start": null,
+      "end": null,
+      "traps": [
+        "今年9月（小米手环11 上市）",
+        "2026年11月6日（手环出货数据）",
+        "2017Q4–2026Q2（出货排名）"
+      ],
+      "note": "官方「尚未揭晓具体信息」，正文里的日期全是手环本身的数据 → 该空。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2258211.shtml",
+      "title": "麦当劳联动《EVA》今日开售！还有变形玩具",
+      "source": "游民星空·联动",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-12-02",
+      "basis": "explicit",
+      "start": "2026-12-02",
+      "end": null,
+      "startRaw": "自12月2日 10:45起，玩家前往门店…加价66元即可换购",
+      "traps": [
+        "标题「今日开售」＝发文日"
+      ],
+      "note": "年份按发文日补；「连续两周推出套餐」没明写结束日 → end 留空（不推定）。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2255344.shtml",
+      "title": "必胜客联动国产二游大作《鸣潮》！限量周边活动公布",
+      "source": "游民星空·联动",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-11-28",
+      "basis": "explicit",
+      "start": "2026-12-01",
+      "end": "2027-01-11",
+      "startRaw": "将于2026年12月1日至2027年1月11日开展《鸣潮》联动活动",
+      "endRaw": "至2027年1月11日",
+      "traps": [
+        "2027年5月31日（兑换码有效期，不是活动期）",
+        "12月24日/25日（优惠券不可用日）"
+      ],
+      "note": "日本必胜客活动（海外）；起止都带年份，是 fixtures 里唯一一条两端都明写的。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2250874.shtml",
+      "title": "《影之刃零》联动海底捞宣传片公布！限定美食 周边亮相",
+      "source": "游民星空·联动",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-11-22",
+      "basis": "explicit",
+      "start": "2026-11-16",
+      "end": null,
+      "startRaw": "联名套餐已于11月16日正式上线",
+      "traps": [
+        "11月22日（宣传片发布日＝发文日）"
+      ],
+      "note": "正文是宣传片公布，但把联名套餐上线日写清楚了。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2244663.shtml",
+      "title": "拯救者《影之刃零》联名机开售！魂大人机身帅爆",
+      "source": "游民星空·联名",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-11-11",
+      "basis": "explicit",
+      "start": "2026-11-11",
+      "end": null,
+      "startRaw": "将于11.11联想官网正式开售",
+      "note": "日期写成 11.11 这种点号格式；年份按发文日补。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2242366.shtml",
+      "title": "超帅大弯钩！耐克联名《GTA6》新鞋造型公布",
+      "source": "游民星空·联名",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-11-07",
+      "basis": "explicit",
+      "start": "2026-11-19",
+      "end": null,
+      "startRaw": "三款零售配色…预计于11月19日发售，与《GTA6》上线同日",
+      "traps": [
+        "亲友限定配色（不公开零售，不算活动期）"
+      ],
+      "note": "含「预计」；只有零售配色算活动期。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2239638.shtml",
+      "title": "雀巢黑咖x《影之刃零》联名礼盒开卖！超帅转动徽章",
+      "source": "游民星空·联名",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-11-03",
+      "basis": "rel",
+      "start": "2026-11-03",
+      "end": null,
+      "startRaw": "联名礼盒于今日10:00正式开售",
+      "note": "只有「今日」，必须结合发文日 2026-11-03 才能解析；不给发文日就只能是相对表述。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2240618.shtml",
+      "title": "海底捞官宣联动《影之刃零》！联名套餐预售开启",
+      "source": "游民星空·联名",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-11-04",
+      "basis": "explicit",
+      "start": "2026-11-12",
+      "end": null,
+      "startRaw": "11月12日，联名套餐预售开启！",
+      "alt": {
+        "start": "2026-11-16"
+      },
+      "traps": [
+        "11月16日（正式上线日，可作为 start 的替代答案）"
+      ],
+      "note": "预售 11-12、正式 11-16：标最早可买日，11-16 记为可接受替代。"
+    },
+    {
+      "url": "https://shouyou.gamersky.com/news/202610/2235480.shtml",
+      "title": "异环×炫迈联名活动10月30日开启！异能爆棚，根本停不下来！",
+      "source": "游民星空·联名",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-10-27",
+      "basis": "explicit",
+      "start": "2026-10-30",
+      "end": null,
+      "startRaw": "10月30日起，联名产品和主题周边将在线上多平台同步售卖 / 起售时间：10月30日10:00",
+      "alt": {
+        "end": "2026-11-30"
+      },
+      "traps": [
+        "10月30日5:00-11月30日24:00（游戏内限时道具，子活动）",
+        "11月6日-11月8日（线下快闪，子活动）"
+      ],
+      "note": "整体活动期没写结束日 → end 留空；子活动最晚 11-30 记为可接受替代。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202609/2206826.shtml",
+      "title": "《PUBG》跨界新茶饮 携手7分甜推出联名活动",
+      "source": "游民星空·跨界",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-09-10",
+      "basis": "explicit",
+      "start": "2026-09-10",
+      "end": null,
+      "startRaw": "双方联名活动于2026年9月10日正式启动",
+      "note": "「这个九月」只是模糊说法，不作为结束日。"
+    },
+    {
+      "url": "https://shouyou.gamersky.com/news/202609/2213754.shtml",
+      "title": "心动小镇x汉堡王全国联动美味上线！邀你一起来小镇寻“堡”",
+      "source": "游民星空·联动",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-09-21",
+      "basis": "explicit",
+      "start": "2026-09-19",
+      "end": "2026-10-15",
+      "startRaw": "自9月19日起…联动美味正式上线",
+      "endRaw": "联动套餐仍将持续销售至10月15日",
+      "alt": {
+        "end": "2026-10-11"
+      },
+      "traps": [
+        "9月19日至20日（十城主题店特别活动，子活动）",
+        "10月7日（主题店装饰撤下）",
+        "10月11日（游戏内快闪小摊停业）"
+      ],
+      "note": "分项结束日不同，取最晚的联动可买日 10-15；10-11 记为可接受替代。"
+    },
+    {
+      "url": "http://www.jjckb.cn/20261207/277b63a46b494b4c9d856c018055a50f/c.html",
+      "title": "爷爷不泡茶×《以闪亮之名》梦幻联名上新",
+      "source": "360资讯·定向扫描·联名",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-12-07",
+      "basis": "onsale",
+      "start": "2026-12-07",
+      "end": null,
+      "startRaw": "本次联名限定饮品及周边已陆续在爷爷不泡茶全国门店上新",
+      "note": "只有「近日宣布」「已陆续上新」，无日期 → 按项目口径用发文日作下界（date_source 正文在售措辞）。"
+    },
+    {
+      "url": "https://tech.china.com/articles/20261206/202612061990999.html",
+      "title": "全球预约破3000万,乐元素《白银之城》官宣联动《开心消消乐》",
+      "source": "360资讯·定向扫描·联动 官宣",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-12-06",
+      "basis": "none",
+      "start": null,
+      "end": null,
+      "traps": [
+        "2026年12月14日（《白银之城》全球公测日）",
+        "12月5日晚（前瞻节目播出）"
+      ],
+      "note": "联动企划只列了主题曲/手办/茶饮联名等，没有日期 → 该空。这条是最典型的「游戏发售日 ≠ 联名活动期」陷阱。"
+    },
+    {
+      "url": "https://news.pconline.com.cn/2186/21868103.html",
+      "title": "鹰角网络与ATK联名推出2027新春限定礼盒 售价359元含定制鼠标及...",
+      "source": "360资讯·定向扫描·春节 联名",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-12-03",
+      "basis": "rel",
+      "start": "2026-12-03",
+      "end": null,
+      "startRaw": "将于今晚20:00开启预售",
+      "traps": [
+        "春节前4月（预计发货时间，不是活动结束日）"
+      ],
+      "note": "「今晚」＝发文日 2026-12-03；发货时间不作为 end。"
+    },
+    {
+      "url": "https://www.163.com/dy/article/LDK23DVA0549BAP0.html",
+      "title": "前总监:博塔弗戈员工曾被强迫签支持约翰-特克托的联名信",
+      "source": "360资讯·定向扫描·联名",
+      "kind": "noise",
+      "tier": "discovery",
+      "pubDate": "2026-12-08",
+      "basis": "none",
+      "start": null,
+      "end": null,
+      "traps": [
+        "2025年7月 / 2026年1月 / 2026年4月（全是纠纷背景）"
+      ],
+      "note": "噪声条目（联名信/人事纠纷），不该有活动期。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2255083.shtml",
+      "title": "FF7重制版总监称正谈更多联动！合作街霸后上瘾了",
+      "source": "游民星空·联动",
+      "kind": "noise",
+      "tier": "discovery",
+      "pubDate": "2026-11-27",
+      "basis": "none",
+      "start": null,
+      "end": null,
+      "traps": [
+        "2027年4月8日（FF7 终章发售日）"
+      ],
+      "note": "未官宣：总监称正与潜在合作方沟通，「具体合作对象和推出时间尚未公开」→ 该空。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2251978.shtml",
+      "title": "围剿苹果!5.5万家联名要求强制开放iPhone浏览器引擎",
+      "source": "游民星空·联名",
+      "kind": "noise",
+      "tier": "discovery",
+      "pubDate": "2026-11-24",
+      "basis": "none",
+      "start": null,
+      "end": null,
+      "traps": [
+        "11月20日（Mozilla 单独声明日）",
+        "11月24日（发文日）"
+      ],
+      "note": "噪声条目（联名请愿），不该有活动期。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2246613.shtml",
+      "title": "超11万人联名要求黄仁勋回归！科技大佬全来站台了",
+      "source": "游民星空·联名",
+      "kind": "noise",
+      "tier": "discovery",
+      "pubDate": "2026-11-15",
+      "basis": "none",
+      "start": null,
+      "end": null,
+      "traps": [
+        "11月12日晚（黄仁勋辞职）"
+      ],
+      "note": "噪声条目（联名请愿），不该有活动期。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2242400.shtml",
+      "title": "PS5全新手柄神似富江联名款！玩家看着很阴间",
+      "source": "游民星空·联名",
+      "kind": "noise",
+      "tier": "discovery",
+      "pubDate": "2026-11-07",
+      "basis": "onsale",
+      "start": "2026-11-07",
+      "end": null,
+      "startRaw": "近日，PlayStation×LISA联名DualSense无线限量手柄正式发售",
+      "note": "只有「近日正式发售」，无具体日期 → 发文日作下界。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2247416.shtml",
+      "title": "B站百大老戴晒《影之刃零》联名巨制：颜值超拉风！",
+      "source": "游民星空·联名",
+      "kind": "noise",
+      "tier": "discovery",
+      "pubDate": "2026-11-16",
+      "basis": "none",
+      "start": null,
+      "end": null,
+      "traps": [
+        "「今日」＝发文日（玩家开箱日）"
+      ],
+      "note": "玩家开箱贴（UGC），没有官方活动期 → 该空。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2243315.shtml",
+      "title": "《GTA6》联名周边贵出天际！一件夹克卖出2.4万元",
+      "source": "游民星空·联名",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-11-09",
+      "basis": "explicit",
+      "start": "2026-11-09",
+      "end": null,
+      "startRaw": "Selfridges于11月9日在伦敦牛津街旗舰店推出GTA6主题体验活动",
+      "note": "体验活动启动日＝发文日，无结束日。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2238670.shtml",
+      "title": "最低仅30块！《影之刃零》新联名做工精美 很好看",
+      "source": "游民星空·联名",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-11-01",
+      "basis": "onsale",
+      "start": "2026-11-01",
+      "end": null,
+      "startRaw": "目前，国内已有多款联动商品开售",
+      "note": "「近日公布」＋「已开售」，无具体日期 → 发文日作下界。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2248246.shtml",
+      "title": "长腿翘臀美女拉满！《GTA6》联动全新真人影片",
+      "source": "游民星空·联动",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-11-17",
+      "basis": "explicit",
+      "start": "2026-11-18",
+      "end": null,
+      "startRaw": "发售时间定在 11 月 18 日，线上商城和品牌门店同步开卖",
+      "traps": [
+        "11月19日（《GTA6》正式发售日）"
+      ],
+      "note": "联名比游戏早一天；别把游戏发售日当联名开售日。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2250799.shtml",
+      "title": "梁其伟最新发文！错失影之刃零\"影境\"联名 只有玩具",
+      "source": "游民星空·联名",
+      "kind": "noise",
+      "tier": "discovery",
+      "pubDate": "2026-11-21",
+      "basis": "explicit",
+      "start": "2026-11-12",
+      "end": null,
+      "startRaw": "联名套餐于11月12日开启预售，11月16日正式上线",
+      "alt": {
+        "start": "2026-11-16"
+      },
+      "traps": [
+        "11月21日（梁其伟发帖日＝发文日）"
+      ],
+      "note": "与「海底捞官宣联动《影之刃零》」是同一事件的跨源报道，两条标注应一致。"
+    },
+    {
+      "url": "https://www.163.com/dy/article/LDIGL6EI05561FXL.html",
+      "title": "汉弗莱斯放下飞镖拍时尚大片:联名系列赶在世锦赛前开卖",
+      "source": "360资讯·定向扫描·联名",
+      "kind": "noise",
+      "tier": "discovery",
+      "pubDate": "2026-12-07",
+      "basis": "explicit",
+      "start": "2026-12-07",
+      "end": null,
+      "startRaw": "系列将于12月7日（周一）正式发售",
+      "traps": [
+        "12月11日（世界飞镖锦标赛开赛）",
+        "12月11日至1月3日（赛事期，不是联名销售期）"
+      ],
+      "note": "典型陷阱：赛事期不是联名活动期。"
+    },
+    {
+      "url": "https://shouyou.gamersky.com/news/202403/1714203.shtml",
+      "title": "新年游戏新风尚 Evnia×卡拉彼丘联名活动火热来袭",
+      "source": "游民星空·联名",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2024-03-01",
+      "basis": "none",
+      "start": null,
+      "end": null,
+      "note": "正文里没有任何日期（时间信息在海报图里，文字未写）→ 该空。"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2242549.shtml",
+      "title": "《GTA6》联名PS5手柄“一柄难求” 黑白两款超炫",
+      "source": "游民星空·联名",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-11-07",
+      "basis": "explicit",
+      "start": "2026-11-19",
+      "end": null,
+      "startRaw": "预计于2026年11月19日随游戏同步发售",
+      "traps": [
+        "「近日重新开放预订」（预订开放，不是发售日）"
+      ],
+      "note": "含「预计」；预订开放日 ≠ 发售日。"
+    },
+    {
+      "url": "https://shouyou.gamersky.com/news/202311/1666818.shtml",
+      "title": "明宇集团王者荣耀联名打造线下赛事引爆电竞热潮",
+      "source": "游民星空·联名",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2023-11-06",
+      "basis": "explicit",
+      "start": "2023-11-04",
+      "end": null,
+      "startRaw": "官方授权线下“王者荣耀”赛事活动于2023年11月4日晚在成都…举行",
+      "traps": [
+        "2023年10月26日（杭州亚运会，背景）"
+      ],
+      "note": "单场线下赛事，只有举行日。"
+    },
+    {
+      "url": "https://shouyou.gamersky.com/news/202612/2260234.shtml",
+      "title": "《太空杀》×《十日终焉》联动现已上线",
+      "source": "游民星空·联动",
+      "kind": "collab",
+      "tier": "discovery",
+      "pubDate": "2026-12-04",
+      "basis": "explicit",
+      "start": "2026-12-04",
+      "end": "2027-02-04",
+      "startRaw": "12月4日至2月4日（多项联动活动共用这一区间）",
+      "endRaw": "12月4日至2月4日",
+      "alt": {
+        "end": "2027-02-20"
+      },
+      "traps": [
+        "12月4日-12月31日（光栅画/冲榜/登顶，子活动）",
+        "12月4日-2月20日（周年联动礼包，子活动）",
+        "12月4日-12月6日（超级联赛币，子活动）"
+      ],
+      "note": "主体活动 12/4–2/4（跨年，end 年份 +1）；礼包到 2/20 记为可接受替代。"
+    }
+  ]
+}

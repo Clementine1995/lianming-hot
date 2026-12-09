@@ -1,6 +1,10 @@
 // 一次性写库脚本：读 data/lianming.json（collect.js 输出，带新列），生成 INSERT SQL。
 // 与 collect.js 的 fingerprint()/completeness() 口径保持一致。
 import { readFileSync, writeFileSync } from 'node:fs'
+// fingerprint 口径必须与 collect.js 一致（约定 14：三处副本同步）。
+// B1 起 collect.js 的 pair 先过别名归一，这里以前漏了，会让「EVA×麦当劳」与
+// 「新世纪福音战士×麦当劳」算出不同指纹、跨源合并不了。
+import { canonicalBrand, canonicalIp } from './dicts.js'
 
 const data = JSON.parse(readFileSync(new URL('../data/lianming.json', import.meta.url), 'utf8'))
 const items = data.items || []
@@ -13,7 +17,7 @@ function normTitle(s) {
 function fingerprint(it) {
   // 与 collect.js 同口径：纯周边上新保留 t:；联名标题品牌/IP 排序拼接，无活动期退发文年月，发文日也缺则退 t:
   if (it.brand && it.ip_name && /×|(?<![A-Za-z])[xX](?![A-Za-z])|[&＆](?![A-Za-z])|携手|联动|联名/.test(it.title)) {
-    const pair = [normTitle(it.brand), normTitle(it.ip_name)].sort().join('|')
+    const pair = [normTitle(canonicalBrand(it.brand)), normTitle(canonicalIp(it.ip_name))].sort().join('|')
     if (it.start_date) return `bis:${pair}|${it.start_date}`
     if (it.date) return `bi:${pair}|${it.date.slice(0, 7)}`
   }
@@ -33,8 +37,11 @@ function completeness(it) {
 const esc = (v) => (v == null || v === '') ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`
 const arr = (a) => (Array.isArray(a) && a.length) ? `'${JSON.stringify(a).replace(/'/g, "''")}'` : 'NULL'
 
+// collab_type / image_url 必写（AGENTS 第七章 ⑫⑬）：以前漏了这两列，
+// 灌库后前端「授权动态」标签全丢、新增条目全无封面。
 const cols = ['title', 'brand', 'ip_name', 'product', 'url', 'source', 'pub_date', 'region', 'category',
-  'start_date', 'end_date', 'date_source', 'phase', 'brand_track', 'fingerprint', 'also_urls', 'also_sources', 'completeness']
+  'start_date', 'end_date', 'date_source', 'phase', 'brand_track', 'collab_type', 'image_url',
+  'fingerprint', 'also_urls', 'also_sources', 'completeness']
 
 const rows = items.map((it) => {
   const v = {
@@ -52,6 +59,8 @@ const rows = items.map((it) => {
     date_source: it.date_source || null,
     phase: it.phase || null,
     brand_track: it.brand_track || null,
+    collab_type: it.collab_type || (it.brand ? 'collab' : 'licensing'),
+    image_url: it.image_url || null,
     fingerprint: fingerprint(it),
     also_urls: it.also_urls || null,
     also_sources: it.also_sources || null,

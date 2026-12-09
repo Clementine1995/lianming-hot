@@ -724,6 +724,7 @@ main { position: relative; z-index: 2; padding-top: var(--nav-h); }
 @media (hover: hover) and (pointer: fine) { .rel:hover { border-color: var(--cat); transform: translateX(3px); } }
 .rel .rm { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: #fff; font-family: var(--font-display); font-weight: 800; font-size: 14px; background: linear-gradient(140deg, var(--c1), var(--c2)); flex-shrink: 0; }
 .rel .rt { flex: 1; min-width: 0; font-size: 12.6px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel .rt small { display: block; margin-top: 1px; font-size: 10.6px; font-weight: 500; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rel .rd { font-family: var(--font-mono); font-size: 10.5px; color: var(--faint); flex-shrink: 0; }
 
 .dfoot { flex-shrink: 0; padding: 13px 22px; border-top: 1px solid var(--line); background: var(--surface); display: flex; gap: 8px; align-items: center; }
@@ -766,32 +767,97 @@ main { position: relative; z-index: 2; padding-top: var(--nav-h); }
 .modal .mfoot { padding: 14px 22px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; background: var(--surface); border-radius: 0 0 var(--r-lg) var(--r-lg); position: sticky; bottom: 0; }
 .modal .mfoot .spacer { flex: 1; }
 
-/* ---------- 日历 ---------- */
-.calhead { display: flex; align-items: center; gap: 12px; padding: 22px 0 16px; flex-wrap: wrap; }
-.calhead h2 { font-family: var(--font-display); font-size: 27px; font-weight: 800; letter-spacing: -0.7px; }
-.calhead .nav2 { display: flex; gap: 5px; }
-.calhead .spacer { flex: 1; }
-.callegend { display: flex; gap: 11px; flex-wrap: wrap; font-size: 11.5px; color: var(--sub); }
+/* ---------- 日历：手帐月历（名牌 + 涂鸦填空） ---------- */
+/* 每天一个主角（名牌写「品牌 × IP」），空日用涂鸦填，不留白格子。
+   刻意不放封面图/品牌 logo：格子只有 45~160px 宽，再塞一张图会把日期和名字都挤掉，
+   移动端尤其明显；自有 IP 吉祥物也还没定，先留空。 */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.caldesk { position: relative; padding: 26px 0 6px; }
+.calclip {
+  position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: 96px; height: 24px; border-radius: 7px 7px 11px 11px; background: var(--edge);
+}
+.calclip::before { content: ""; position: absolute; left: 50%; top: -18px; width: 3px; height: 20px; background: var(--edge); transform: translateX(-50%); }
+.calclip::after { content: ""; position: absolute; left: 50%; top: 7px; width: 30px; height: 6px; border-radius: 99px; background: var(--paper); opacity: 0.45; transform: translateX(-50%); }
+.calside {
+  position: absolute; left: -30px; top: 74px; writing-mode: vertical-rl; text-orientation: mixed;
+  font-family: var(--font-mono); font-size: 12px; letter-spacing: 5px; color: var(--faint);
+  text-transform: uppercase; pointer-events: none; user-select: none;
+}
+.calsheet {
+  position: relative; overflow: hidden; padding: 26px 22px 24px; border-radius: var(--r-lg);
+  background-color: var(--surface);
+  background-image: radial-gradient(circle, var(--line) 1.2px, transparent 1.3px);
+  background-size: 22px 22px;
+  border: 2px solid var(--edge); box-shadow: var(--shadow-pop-lg);
+}
+.calhead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.calnum {
+  font-family: var(--font-display); font-size: 46px; font-weight: 800; line-height: 1; color: var(--ink);
+  padding: 6px 13px 9px; border: 2.5px solid var(--edge); border-radius: 10px;
+  background: var(--surface); box-shadow: 3px 3px 0 var(--pop);
+}
+.caltitle { min-width: 0; flex: 1 1 210px; }
+.calhand { display: flex; gap: 3px; font-family: var(--font-display); font-size: 23px; font-weight: 800; line-height: 1.15; }
+.calhand span { display: inline-block; }
+.calhand span:nth-child(odd) { transform: rotate(-3deg) translateY(1px); }
+.calhand span:nth-child(even) { transform: rotate(2.5deg) translateY(-1px); }
+.calsub { margin-top: 5px; font-size: 12.5px; color: var(--sub); }
+.calhead .nav2 { display: flex; gap: 6px; margin-left: auto; }
+.callegend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--sub); margin-bottom: 10px; }
 .callegend span { display: inline-flex; align-items: center; gap: 5px; }
-.callegend i { width: 8px; height: 8px; border-radius: 3px; }
+.callegend i { width: 11px; height: 11px; border: 1.5px solid var(--edge); border-radius: 3px; }
+.callegend .lg-plate { background: var(--surface-2); }
+.callegend .lg-sell { border-radius: 99px; background: var(--berry); }
+.callegend .lg-node { border-radius: 99px; background: var(--chili); }
+.callegend .lg-doodle { border-style: dashed; border-color: var(--faint); }
 .calgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.caldow { text-align: center; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 1px; color: var(--faint); padding-bottom: 5px; }
+.caldows { margin-bottom: 6px; }
+.caldow {
+  text-align: center; font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; letter-spacing: 1px;
+  padding: 5px 0; border-radius: 8px; color: var(--ink);
+  background: var(--surface-2); border: 1.5px solid var(--line-strong);
+}
+.caldow[data-w="sa"] { background: #1b6fa8; border-color: var(--edge); color: #fff; }
+.caldow[data-w="su"] { background: #c92a2a; border-color: var(--edge); color: #fff; }
 .calcell {
-  min-height: 96px; border-radius: var(--r-md); border: 1.5px solid var(--line-strong); background: var(--surface);
-  padding: 7px 8px; text-align: left; display: flex; flex-direction: column; gap: 4px;
-  transition: border-color 0.16s, transform 0.16s var(--ease), box-shadow 0.16s; position: relative; overflow: hidden;
+  position: relative; overflow: hidden; min-height: 92px; padding: 6px 6px 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: left;
+  border-radius: var(--r-md); border: 1.5px solid var(--line-strong); background: var(--surface);
+  transition: border-color 0.16s, transform 0.16s var(--ease), box-shadow 0.16s;
 }
 @media (hover: hover) and (pointer: fine) { .calcell:hover { border-color: var(--edge); transform: translate(-2px, -2px); box-shadow: var(--shadow-pop); } }
-.calcell[data-out="1"] { opacity: 0.4; }
+.calcell:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--pop); transition-duration: 0.09s; }
+.calcell[data-out="1"] { opacity: 0.42; }
 .calcell[data-today="1"] { border-color: var(--berry); box-shadow: 0 0 0 2px var(--berry-wash); }
 .calcell[aria-pressed="true"] { background: var(--berry-wash); border-color: var(--berry); }
-.calcell .d { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--sub); }
-.calcell[data-today="1"] .d { color: var(--berry); }
-.calcell .ev { display: flex; align-items: center; gap: 4px; font-size: 10.4px; font-weight: 700; line-height: 1.3; overflow: hidden; }
-.calcell .ev i { width: 5px; height: 5px; border-radius: 2px; background: var(--ec); flex-shrink: 0; }
-.calcell .ev span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.calcell .more { font-size: 10px; color: var(--faint); font-family: var(--font-mono); }
-.calcell .startmark { position: absolute; top: 0; left: 0; right: 0; height: 2.5px; background: var(--berry); }
+.chead { align-self: stretch; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; min-height: 20px; }
+.calcell .d {
+  font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--sub);
+  min-width: 20px; height: 20px; padding: 0 3px; display: inline-grid; place-items: center; border-radius: 99px;
+}
+.calcell[data-w="su"] .d { color: #c92a2a; }
+.calcell[data-w="sa"] .d { color: #1b6fa8; }
+/* 今天：把数字圈起来（参考图里 8 月 4 日的圈号） */
+.calcell[data-today="1"] .d { background: var(--berry); color: #fff; }
+.node, .sell {
+  font-size: 9.5px; font-weight: 800; line-height: 1; padding: 3px 5px; border-radius: 99px;
+  color: #fff; white-space: nowrap;
+}
+.node { background: #c92a2a; }
+.sell { background: var(--berry); }
+/* 第一颗胶囊吃掉剩余宽度、把节点/开售推到格子右上角（参考图里春分の日 / 山の日 的位置） */
+.chead .d + .node, .chead .d + .sell { margin-left: auto; }
+.plate {
+  max-width: 100%; margin-top: 2px; font-size: 11px; font-weight: 800; line-height: 1.3; padding: 3px 7px; border-radius: 7px;
+  background: var(--surface-2); border: 1.5px solid var(--line-strong); color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pl-short { display: none; }
+.calcell .more { font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--faint); }
+.calcell .ongoing { font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--faint); }
+.doodle { margin: auto; width: 30px; height: 30px; opacity: 0.5; }
+.doodle svg { display: block; width: 100%; height: 100%; }
 .daypanel { margin-top: 20px; padding: 18px 20px; border-radius: var(--r-lg); background: var(--surface); border: 2px solid var(--edge); box-shadow: var(--shadow-pop); }
 .daypanel h3 { font-family: var(--font-display); font-size: 18px; font-weight: 800; margin-bottom: 4px; }
 .daypanel .sub { font-size: 12.4px; color: var(--sub); margin-bottom: 14px; }
@@ -984,6 +1050,9 @@ footer .note { font-family: var(--font-mono); font-size: 10.8px; color: var(--fa
   .cols3 { grid-template-columns: minmax(0, 1fr); }
   .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 30px; }
   .ticketstack { height: 300px; max-width: 520px; }
+  .calside { display: none; }
+  .calsheet { padding: 22px 18px 20px; }
+  .calcell { min-height: 86px; }
 }
 @media (max-width: 900px) {
   .cols2 { grid-template-columns: minmax(0, 1fr); }
@@ -992,10 +1061,12 @@ footer .note { font-family: var(--font-mono); font-size: 10.8px; color: var(--fa
   .nav .wrap { flex-wrap: wrap; gap: 9px; }
   :root { --nav-h: 104px; }
   .brandmark .wm span { display: none; }
-  .calcell { min-height: 76px; }
-  .calcell .ev span { display: none; }
-  .calcell .ev { justify-content: center; }
-  .calcell .ev i { width: 7px; height: 7px; border-radius: 50%; }
+  .calsheet { padding: 18px 12px 18px; }
+  .calgrid { gap: 5px; }
+  .calcell { min-height: 78px; padding: 5px 4px 7px; }
+  .plate { font-size: 10px; padding: 2px 5px; }
+  .calnum { font-size: 38px; }
+  .calhand { font-size: 20px; }
 }
 @media (max-width: 720px) {
   .wrap { width: calc(100% - 28px); }
@@ -1036,8 +1107,30 @@ footer .note { font-family: var(--font-mono); font-size: 10.8px; color: var(--fa
   .results { padding: 16px 0 50px; }
   /* ≤720px 网格恒为单列，「紧凑」密度没有任何效果，隐藏掉给卡片让位 */
   #btnDensity { display: none; }
-  .calcell { min-height: 58px; padding: 5px; }
-  .calgrid { gap: 4px; }
+  .caldesk { padding: 14px 0 4px; }
+  .calsheet { padding: 14px 8px 14px; }
+  .calhead { gap: 8px; margin-bottom: 8px; }
+  .calnum { font-size: 32px; padding: 3px 9px; }
+  .calhand { font-size: 17px; }
+  .calsub { font-size: 11px; }
+  .callegend { gap: 8px; font-size: 10.5px; margin-bottom: 7px; }
+  .calgrid { gap: 3px; }
+  .caldow { font-size: 10.5px; padding: 5px 0; border-radius: 6px; }
+  .calcell { min-height: 68px; padding: 4px 3px 6px; gap: 3px; }
+  .calcell .d { font-size: 13px; min-width: 20px; height: 20px; }
+  .node, .sell { font-size: 8.5px; padding: 1px 4px; }
+  /* 窄格里名牌只放得下一个名字：给 IP（粉丝认的是 IP），最多两行；
+     word-break:normal + overflow-wrap:break-word —— 英文名只在真的放不下时才断，不会切成 charac/ters */
+  .pl-full { display: none; }
+  .pl-short { display: inline; }
+  .plate {
+    font-size: 9px; line-height: 1.2; padding: 2px 2px; border-width: 1px; text-align: center;
+    white-space: normal; word-break: normal; overflow-wrap: break-word; text-overflow: clip;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  }
+  .calcell .more, .calcell .ongoing { font-size: 8.5px; }
+  .doodle { width: 20px; height: 20px; }
+  .daypanel { padding: 14px 14px; }
   .modal { padding: 0; align-items: flex-end; }
   .modal .sheet { max-height: 92vh; border-radius: var(--r-lg) var(--r-lg) 0 0; width: 100%; }
   .modal .mfoot { border-radius: 0; }
