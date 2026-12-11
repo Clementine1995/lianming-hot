@@ -149,59 +149,62 @@ WHERE url IN (
 
 ---
 
-## ⑥ 盘点文（digest）新信源入库：10 条 INSERT + 3 条合并（2026-12-09）
+## ⑥ 盘点文（digest）入库：**只剩 3 条合并 + 1 条指纹修正**（2026-12-09 更新）
 
-背景：用户报「库迪×蓝精灵没有」，查出根因是**采集单元错了**——茶咖联名的真实载体是「一篇盘点文 = N 条联名」，而盘点文标题不含「联名」二字，所以 SocialBeta 不收、按标题搜不到、一手渠道在微博微信（反爬）。本地已新增 `digest` 信源类型（`src/digest.js` + `sources.json` 的 `canbaodian-weekly`）与召回率闭环（`src/recall.js`、`npm run recall`、`coverage.recall`）。本地 233 → 248 条。
+> **本节已按云库实际状态重写。** 原先写的「10 条 INSERT + 3 条合并」大部分已经落地：2026-12-09 20:11 有一次批量写入，把 13 条盘点文条目里的 **7 条写成了独立行**（id 465–471，含**库迪×蓝精灵**）、**3 条并进了已有行的 `also_urls`**（id=128 星巴克×宝可梦、id=11 茉莉奶白×RIIZE 等）。核对方式：`url` 列查不到时**还要查 `also_urls` 数组**，只查 `url` 会把已合并的误判成待插入。
+>
+> 当前核对结果（云库 362 行）：本地 13 条 digest → 独立行 7、已并入 also_urls 3、**真缺 3**。
 
-**召回率实测**：餐宝典三期「联名」小节共 14 条 ground truth，全库命中 14；**剔除盘点文后其它信源只命中 6 条（43%）**。对云库单独量是 6/11（55%）——云端自动化的 `搜索兜底·一周茶咖大事件` 已经捞到一部分，但仍漏库迪×蓝精灵、霸王茶姬×逆水寒、CoCo×战双帕弥什等。
+### 6-1 还差的 3 条：合并，不要 INSERT
 
-### 6-1 先查（确认这 10 条 url 不在库、3 条合并目标还在）
+这 3 条云库已有同一事件，**再 INSERT 会多出重复卡片**。把盘点文 url/source 追加到已有行的 `also_urls`/`also_sources`（现值均为 NULL，所以直接 SET 即可；若已非 NULL 要改成追加而不是覆盖）。
 
-```sql
-SELECT id, title, url, start_date, fingerprint FROM collabs
-WHERE url LIKE '%m.163.com/dy/article/LDI49KGO0519EGA0%'
-   OR url LIKE '%m.163.com/dy/article/LD0PEB8O0519EGA0%'
-   OR url LIKE '%m.163.com/dy/article/LCEQ3A920519EGA0%'
-   OR id IN (402, 400, 381);
-```
-
-### 6-2 INSERT 10 条（`data/digest-batches/insert.oneline.sql`）
-
-**为什么不是 13 条**：蜜雪冰城×盗墓笔记、爷爷不泡茶×以闪亮之名、瑞幸咖啡×原神 云库已有（id 402/400/381）。它们的**存储指纹口径与当前不一致**（402 的 pair 没排序、381 还是 `t:` 标题 fallback、400 是后来回填 start_date 但指纹没重算），所以 `uq_collabs_fingerprint` **挡不住**，直接插会多出 3 条重复。这 3 条走 6-3 合并。
+| 盘点文条目 | 并入目标 | 说明 |
+|---|---|---|
+| `#d1` 蜜雪冰城 ×《盗墓笔记》 | id=402 | 云库 start=2026-12-14，与本地一致 |
+| `#d5` 爷爷不泡茶 ×《以闪亮之名》 | id=400 | 云库 start=2026-12-04，与本地一致 |
+| `#d10` 瑞幸咖啡 × 原神 | id=381 | 云库 start=2026-12-14，与本地一致 |
 
 ```sql
-INSERT INTO collabs (title, brand, ip_name, product, url, source, pub_date, region, category, start_date, end_date, date_source, phase, brand_track, collab_type, image_url, fingerprint, also_urls, also_sources, completeness) VALUES ('星巴克 × 宝可梦', '星巴克', '宝可梦', NULL, 'https://m.163.com/dy/article/LDI49KGO0519EGA0.html#d2', '餐宝典·一周茶咖·2026-12-07', '2026-12-07', 'cn', 'toy', '2026-12-01', NULL, '正文日期+开售动词', NULL, 'food', 'collab', NULL, 'bis:宝可梦|星巴克|2026-12-01', NULL, NULL, '7'), ('霸王茶姬 ×《逆水寒》', '霸王茶姬', '逆水寒', NULL, 'https://m.163.com/dy/article/LDI49KGO0519EGA0.html#d3', '餐宝典·一周茶咖·2026-12-07', '2026-12-07', 'cn', 'game', '2026-12-04', NULL, '正文日期+开售动词', NULL, 'food', 'collab', NULL, 'bis:逆水寒|霸王茶姬|2026-12-04', NULL, NULL, '7'), ('库迪咖啡 × 蓝精灵', '库迪咖啡', '蓝精灵', NULL, 'https://m.163.com/dy/article/LDI49KGO0519EGA0.html#d4', '餐宝典·一周茶咖·2026-12-07', '2026-12-07', 'cn', 'food', NULL, NULL, NULL, NULL, 'food', 'collab', NULL, 'bi:库迪咖啡|蓝精灵|2026-12', NULL, NULL, '5'), ('霸王茶姬（新加坡）× TXT成员SOOBIN', '霸王茶姬', 'TXT', NULL, 'https://m.163.com/dy/article/LDI49KGO0519EGA0.html#d6', '餐宝典·一周茶咖·2026-12-07', '2026-12-07', 'overseas', 'food', '2026-12-04', NULL, '正文日期+开售动词', NULL, 'food', 'collab', NULL, 'bis:txt|霸王茶姬|2026-12-04', NULL, NULL, '7'), ('茶百道 × 罗渽民（NCT）', '茶百道', '罗渽民', NULL, 'https://m.163.com/dy/article/LDI49KGO0519EGA0.html#d7', '餐宝典·一周茶咖·2026-12-07', '2026-12-07', 'overseas', 'food', NULL, NULL, NULL, NULL, 'food', 'collab', NULL, 'bi:罗渽民|茶百道|2026-12', NULL, NULL, '5'), ('CoCo都可 × 《战双帕弥什》', 'CoCo 都可', '战双帕弥什', NULL, 'https://m.163.com/dy/article/LDI49KGO0519EGA0.html#d9', '餐宝典·一周茶咖·2026-12-07', '2026-12-07', 'cn', 'food', NULL, NULL, NULL, NULL, 'food', 'collab', NULL, 'bi:coco都可|战双帕弥什|2026-12', NULL, NULL, '5'), ('Manner × 韩国设计师品牌Woo Youngmi', 'MANNER', 'Woo Youngmi', NULL, 'https://m.163.com/dy/article/LDI49KGO0519EGA0.html#d11', '餐宝典·一周茶咖·2026-12-07', '2026-12-07', 'cn', 'food', '2026-12-02', NULL, '正文日期+开售动词', NULL, 'food', 'collab', NULL, 'bis:manner|wooyoungmi|2026-12-02', NULL, NULL, '7'), ('茉莉奶白×RIIZE', '茉莉奶白', 'RIIZE', NULL, 'https://m.163.com/dy/article/LD0PEB8O0519EGA0.html#d8', '餐宝典·一周茶咖·2026-11-30', '2026-11-30', 'cn', 'culture', '2026-11-26', NULL, '正文日期+开售动词', NULL, 'food', 'collab', NULL, 'bis:riize|茉莉奶白|2026-11-26', NULL, NULL, '7'), ('星巴克×宝可梦', '星巴克', '宝可梦', NULL, 'https://m.163.com/dy/article/LD0PEB8O0519EGA0.html#d9', '餐宝典·一周茶咖·2026-11-30', '2026-11-30', 'cn', 'toy', '2026-11-28', NULL, '正文日期+开售动词（多候选取最早开始/最晚结束）', NULL, 'food', 'collab', NULL, 'bis:宝可梦|星巴克|2026-11-28', NULL, NULL, '7'), ('肯悦×听潮阁', '肯悦', '听潮阁', NULL, 'https://m.163.com/dy/article/LCEQ3A920519EGA0.html#d8', '餐宝典·一周茶咖·2026-11-23', '2026-11-23', 'cn', 'other', NULL, NULL, NULL, NULL, NULL, 'collab', NULL, 'bi:听潮阁|肯悦|2026-11', NULL, NULL, '5') ON CONFLICT (url) DO NOTHING;
-```
+-- 先查现值（确认 also_urls 为 NULL）
+SELECT id, title, also_urls, also_sources FROM collabs WHERE id IN (402, 400, 381);
 
-### 6-3 合并 3 条（`data/digest-batches/merge.sql`，只追加溯源，幂等）
-
-这 3 条云库已有同一事件，**不要重复 INSERT**。把盘点文 url/source 挂到 `also_urls`/`also_sources` 保留溯源。**不动 fingerprint**——改它可能撞上别的行的唯一索引，留给单独的查重清理（约定 14 / B3）。
-
-```sql
 UPDATE collabs SET also_urls = '["https://m.163.com/dy/article/LDI49KGO0519EGA0.html#d1"]', also_sources = '["餐宝典·一周茶咖·2026-12-07"]' WHERE id = 402;
 UPDATE collabs SET also_urls = '["https://m.163.com/dy/article/LDI49KGO0519EGA0.html#d5"]', also_sources = '["餐宝典·一周茶咖·2026-12-07"]' WHERE id = 400;
 UPDATE collabs SET also_urls = '["https://m.163.com/dy/article/LDI49KGO0519EGA0.html#d10"]', also_sources = '["餐宝典·一周茶咖·2026-12-07"]' WHERE id = 381;
 ```
 
-⚠️ 执行前先跑 6-1 确认这 3 个 id 的 `also_urls` 现值。**若已有值，要把新 url 追加进去而不是覆盖**（上面的 SQL 是按「现值为空」生成的；本地生成时云库这 3 行 `also_urls` 为空）。
+**不要顺手改这 3 行的 fingerprint**：云库存储的指纹口径本来就不一致（id=402 的 pair 没排序、id=381 还是 `t:` 标题 fallback、id=400 是后来回填 start_date 但指纹没重算），改它可能撞上别的行的 `uq_collabs_fingerprint`。统一口径留给单独的查重清理。
 
-### 6-4 重贴定时任务提示词（digest 信源 + 地区口径）
+### 6-2 修 id=468 的指纹与 IP 名不一致（真 bug）
 
-两份 prompt 文件已同步，**云端定时任务要手动重贴才生效**：`cloud-automation-prompt.md`（完整版）/ `cloud-automation-prompt-short.md`（精简版）。本次新增口径：
+`ip_name` 是 **罗渽民**（U+6E3D），但 `fingerprint` 里是 **罗滽民**（U+6EFD）——两个字不同。指纹去重对这条失效：本地采集算出 `bi:罗渽民|茶百道|2026-12`，与云库的 `bi:罗滽民|茶百道|2026-12` 不相等，以后会插出重复行。
 
-- 第 5 路「盘点文 digest」采集：账号页自动发现期次、只取「联名」小节、三种期次形态、序号连续性定边界、整段纯文本、按首个 `｜` 切、pair 必须含连接符、url 用 `文章URL#d序号`、活动期从描述抽、region 看标题+描述
-- **地区判定先抹产地修饰语**：「韩国设计师品牌」「全球总部旗舰店」里的地名是来源/门店级别，不是活动市场 → cn。不抹会误判 overseas
-- trusted 源清单加上「餐宝典盘点文的联名小节」
+```sql
+UPDATE collabs SET fingerprint = 'bi:罗渽民|茶百道|2026-12' WHERE id = 468;
+```
+
+⚠️ 执行前先查有没有别的行已经占了这个指纹：`SELECT id, title FROM collabs WHERE fingerprint = 'bi:罗渽民|茶百道|2026-12';`——若有，先合并那两行再改。
+
+### 6-3 7 条盘点文行都缺封面图
+
+id 465–471 的 `image_url` 全为空。盘点文正文里没有逐条配图（整期只有 2 张通用图），所以本地采集也没给它们图。要补只能靠**按品牌+IP 去搜官方物料图**，或先留空走前端渐变降级。**别拿那 2 张通用图当封面**——同一期 7 条共用一张图比没图更糟。
+
+### 6-4 定时任务提示词
+
+两份 prompt 文件已同步（`cloud-automation-prompt.md` / `cloud-automation-prompt-short.md`）。从 20:11 那批写入的 `source` 命名（`餐宝典·一周茶咖·2026-12-07`）和 `url` 口径（`文章URL#d序号`）看，**云端已经按新口径跑过了**。若确认已重贴，本条可跳过；否则手动重贴。
 
 ### 6-5 做完怎么验
 
 ```sql
--- 应为 10 条
-SELECT count(*) FROM collabs WHERE source LIKE '餐宝典·一周茶咖%';
--- 应有 1 条，region=cn、start_date 为 NULL（原文写「具体产品暂未公布」，不编造日期）
-SELECT title, brand, ip_name, region, start_date, date_source FROM collabs WHERE url LIKE '%LDI49KGO0519EGA0.html#d4';
--- 应为 3 行，also_urls 含盘点文链接
+-- 应为 13（7 独立行 + 3 已并入 also_urls + 3 本次合并后也进 also_urls）
+SELECT count(*) FROM collabs WHERE source LIKE '餐宝典·一周茶咖%' OR also_sources LIKE '%餐宝典·一周茶咖%';
+-- 库迪×蓝精灵：region=cn、start_date=2026-12-07、date_source=官方物料「12月7日上线」
+SELECT id, title, region, start_date, date_source, fingerprint FROM collabs WHERE id = 466;
+-- 3 条合并目标应带上盘点文链接
 SELECT id, title, also_urls FROM collabs WHERE id IN (402, 400, 381);
+-- 指纹应与 ip_name 同字
+SELECT id, ip_name, fingerprint FROM collabs WHERE id = 468;
 ```
 
-刷新网页搜「蓝精灵」→ 应出现「库迪咖啡 × 蓝精灵」卡片（无活动期，显示「日期见原文」）。搜「逆水寒」「战双帕弥什」「听潮阁」同样应能命中。
+刷新网页搜「蓝精灵」→ 应出现「库迪咖啡 × 蓝精灵」卡片。
