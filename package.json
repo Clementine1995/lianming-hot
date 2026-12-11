@@ -11,6 +11,9 @@
     "recall": "node src/recall.js",
     "test": "node test/run.mjs"
   },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "cheerio": "^1.2.0"
   }

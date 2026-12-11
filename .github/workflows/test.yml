@@ -1,0 +1,26 @@
+name: test
+
+# npm test 是纯离线的：标题过滤/实体闸/正文确证 fixtures、digest 三形态 fixtures、
+# 活动期 30 条人工标注的正文都在 test/ 里，import 链上没有任何顶层 fetch。
+# 所以 CI 不需要网络，也不需要任何密钥。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # 用 .nvmrc 里的版本：本机默认 Node v16 下 npm test 直接崩
+      # （undici `ReadableStream is not defined`），engines 只给警告、拦不住。
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npm test

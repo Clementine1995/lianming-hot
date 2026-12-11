@@ -6,7 +6,7 @@ import { reliablePair, splitBrandIp } from '../src/split.js'
 import { isCollab, isRumor, isNoise, isNewsStory, resolveSclaPair, detectRegion } from '../src/collect.js'
 import { verifyCollab } from '../src/verify.js'
 import { parseDigestIndex, parseDigestSection } from '../src/digest.js'
-import { extractPeriodFromBody } from '../src/period.js'
+import { extractPeriod, extractPeriodFromBody, inferPhase } from '../src/period.js'
 
 const { items } = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'))
 
@@ -127,13 +127,99 @@ const dcheck = (name, cond, detail) => { if (!cond) dbad.push({ name, detail }) 
   dcheck('地区·中国内地开卖算国内', regionOf(2) === 'cn', `星巴克×宝可梦 → ${regionOf(2)}`)
 }
 
+// ---- 活动期抽取回归（period-labels.json 30 条人工标注）----
+// period.js 的分句扫描有 200+ 行、以前零回归覆盖：词表一调就可能悄悄把 20/21 打回 8/21。
+// 这里跑的是**入库层**口径（与 collect.js 同一条链），不是只看抽取层——
+// 标题抽取 → 标题称已在售则用发文日推断 → 正文明写日期可覆盖该推断 → 补结束日。
+// 正文取自 fixtures.json（按 url 关联），**纯离线**，不打网络。
+const pbad = []
+let periodTally = null
+const { labels: periodLabels } = JSON.parse(readFileSync(new URL('./period-labels.json', import.meta.url), 'utf8'))
+const fxByUrl = new Map(items.map((e) => [e.url, e]))
+
+// 已知边界：当前规则确实做不到、且已确认「该空/该有」的两条。
+// 修好其中任何一条就把它从这里删掉；**变多说明有人改坏了**（下面的长度断言会拦）。
+const KNOWN_BOUNDARY = [
+  // 标题「火热来袭」被判成 live → 走「发文日推断」，给了 2024-03-01，标注该空。
+  // 根因：正文里没有任何日期（时间信息在海报图里，文字未写）。
+  { url: 'https://shouyou.gamersky.com/news/202403/1714203.shtml', field: 'start', verdict: 'over' },
+  // 单场线下赛事，只有举行日 —— period.js 的分句否决（赛事/赛程/锦标赛…）整句不算活动期。
+  // AGENTS 约定 19 已记为已知边界：赛事类活动期不抽。
+  { url: 'https://shouyou.gamersky.com/news/202311/1666818.shtml', field: 'start', verdict: 'miss' },
+]
+{
+  const empty = (v) => v === null || v === undefined || v === ''
+  // ok=正确（含该空就空）｜alt=标注里记为可接受的替代答案｜wrong=给了但不对｜miss=该有却空｜over=该空却给了
+  const verdict = (got, want, alt) => {
+    if (empty(want)) return empty(got) ? 'ok' : alt && got === alt ? 'alt' : 'over'
+    if (empty(got)) return 'miss'
+    if (got === want) return 'ok'
+    return alt && got === alt ? 'alt' : 'wrong'
+  }
+  const isKnown = (url, field, v) => KNOWN_BOUNDARY.some((k) => k.url === url && k.field === field && k.verdict === v)
+  const tally = { wrong: 0, miss: 0, over: 0, known: 0, cases: 0 }
+  const missingBody = []
+
+  for (const lb of periodLabels) {
+    const item = fxByUrl.get(lb.url)
+    if (!item || !item.body) { missingBody.push(lb.url); continue }
+    tally.cases++
+    const pubDate = lb.pubDate
+    const t = extractPeriod(item.title, pubDate)
+    let start = t.start_date
+    let end = t.end_date
+    let inferred = false
+    if (!start && inferPhase(item.title) === 'live' && pubDate) {
+      start = pubDate
+      inferred = true
+    }
+    const b = extractPeriodFromBody(item.body || '', pubDate, { title: item.title })
+    const bodyInferred = /在售措辞/.test(b.date_source || '')
+    if (b.start_date && (!start || (inferred && !bodyInferred))) start = b.start_date
+    if (!end && b.end_date) end = b.end_date
+
+    for (const [field, got, want, alt] of [
+      ['start', start, lb.start, lb.alt && lb.alt.start],
+      ['end', end, lb.end, lb.alt && lb.alt.end],
+    ]) {
+      const v = verdict(got, want, alt)
+      // 错值（给了但不对）是最严重的——等于写进了错日期，永远算失败，不进已知边界。
+      if (v === 'wrong') {
+        tally.wrong++
+        pbad.push({ kind: '错值', title: lb.title, field, got, want, url: lb.url })
+        continue
+      }
+      if (v !== 'miss' && v !== 'over') continue
+      if (isKnown(lb.url, field, v)) { tally.known++; continue }
+      tally[v]++
+      pbad.push({ kind: v === 'miss' ? '漏抽' : '误抽', title: lb.title, field, got, want, url: lb.url, note: lb.note })
+    }
+  }
+
+  if (missingBody.length) pbad.push({ kind: '缺正文', title: `${missingBody.length} 条标注在 fixtures.json 里找不到正文`, field: '-', got: '-', want: '-', url: missingBody[0] })
+  if (tally.cases !== periodLabels.length) pbad.push({ kind: '覆盖不足', title: `只跑 ${tally.cases}/${periodLabels.length} 条标注`, field: '-', got: tally.cases, want: periodLabels.length, url: '-' })
+  // 已知边界只能变少不能变多：新增一条不合预期就是回归
+  if (tally.known !== KNOWN_BOUNDARY.length) pbad.push({ kind: '已知边界失效', title: `KNOWN_BOUNDARY 列了 ${KNOWN_BOUNDARY.length} 条，实际命中 ${tally.known} 条（规则变了就同步这份清单）`, field: '-', got: tally.known, want: KNOWN_BOUNDARY.length, url: '-' })
+  periodTally = tally
+}
+
 console.log(`用例 ${items.length} 条：通过 ${pass}，问题 ${bad.length}`)
-console.log(`digest 解析断言：${dbad.length ? '问题 ' + dbad.length : '全部通过'}\n`)
+console.log(`digest 解析断言：${dbad.length ? '问题 ' + dbad.length : '全部通过'}`)
+if (periodTally) {
+  const t = periodTally
+  console.log(`活动期回归 ${t.cases} 条标注：错值 ${t.wrong}｜漏抽 ${t.miss}｜误抽 ${t.over}｜已知边界 ${t.known}`)
+}
+console.log('')
 for (const b of bad) {
   console.log(`✗ ${b.type}｜${b.e.title}`)
   console.log(`    ${b.e.source} | ${b.e.url}`)
   console.log(`    判定：${b.r.stage}${b.r.reasons ? ' — ' + b.r.reasons.join('；') : ''}\n`)
 }
 for (const d of dbad) console.log(`✗ digest｜${d.name}：${d.detail}\n`)
-if (!bad.length && !dbad.length) console.log('全部符合预期。')
-process.exit(bad.length || dbad.length ? 1 : 0)
+for (const p of pbad) {
+  console.log(`✗ 活动期·${p.kind}｜${p.title}`)
+  console.log(`    ${p.field}：实际 ${p.got ?? '空'}，标注 ${p.want ?? '空'}`)
+  console.log(`    ${p.url}${p.note ? '\n    ' + p.note : ''}\n`)
+}
+if (!bad.length && !dbad.length && !pbad.length) console.log('全部符合预期。')
+process.exit(bad.length || dbad.length || pbad.length ? 1 : 0)
