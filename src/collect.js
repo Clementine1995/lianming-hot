@@ -9,6 +9,9 @@ import { verifyCollab } from './verify.js'
 import { pickImage, normalizeImgUrl, PREFER_IMG_RE } from './imgcheck.js'
 import { parseDigestIndex, parseDigestSection } from './digest.js'
 import { recallAgainst } from './recall.js'
+import { parseNowre } from './nowre.js'
+import { parseQQWeekly } from './qq-weekly.js'
+import { extractGuide } from './guide.js'
 
 // 信源配置：加信源只改 sources.json，不改代码
 const CONFIG = JSON.parse(readFileSync(new URL('../sources.json', import.meta.url), 'utf8'))
@@ -129,7 +132,7 @@ const FAKE_COLLAB_RE =
 
 function isCollab(title) {
   const t = (title || '').replace(FAKE_COLLAB_RE, '')
-  return /×|联名|联动|携手|梦幻联动|IP|周边/.test(t)
+  return /×|联名|联动|携手|梦幻联动|(?<![A-Za-z])IP(?![A-Za-z])|周边/.test(t)
 }
 
 // 约定 2「只收官方真实」此前只在自动化 prompt 里执行，本地脚本从未实现 → 这里补上。
@@ -200,12 +203,24 @@ function normTitle(s) {
     .replace(/[\s《》「」『』【】\[\]（）()·・.,，。!！?？:：;；|｜\-—~～"'’”“]/g, '')
 }
 
+function pairKey(it) {
+  return [normTitle(canonicalBrand(it.brand)), normTitle(canonicalIp(it.ip_name))].sort().join('|')
+}
+
+// 同对实体不等于同一商品。补充源只自动合并同日同题，近日期异题交给待审。
+export function nearbyPair(it, rows) {
+  if (!it.brand || !it.ip_name || !it.date) return
+  const key = pairKey(it)
+  return rows.find(x => x.date && Math.abs(Date.parse(x.date) - Date.parse(it.date)) <= 14 * 86400000
+    && x.brand && x.ip_name && pairKey(x) === key)
+}
+
 function fingerprint(it) {
   // 纯周边上新（标题无联名分隔符）每条是独立商品，不按 pair 合并，保留 t:
   if (it.brand && it.ip_name && /×|(?<![A-Za-z])[xX](?![A-Za-z])|[&＆](?![A-Za-z])|携手|联动|联名/.test(it.title)) {
     // 品牌/IP 排序后拼接：媒体标题常把双方写反（"原神联动小米" vs "小米×原神"）
     // 先过一遍别名归一（柯南 → 名侦探柯南、EVA → 新世纪福音战士），否则同一事件的两种写法指纹不同、合并不了
-    const pair = [normTitle(canonicalBrand(it.brand)), normTitle(canonicalIp(it.ip_name))].sort().join('|')
+    const pair = pairKey(it)
     if (it.start_date) return `bis:${pair}|${it.start_date}`
     // 无活动期时退「品牌+IP+发文年月」：同月官宣的同一事件跨源合并，不同月波次不混
     if (it.date) return `bi:${pair}|${it.date.slice(0, 7)}`
@@ -366,12 +381,12 @@ export function resolveSclaPair(title, ipName = '') {
   return { brand: canonicalBrand(brand), ip_name: canonicalIp(ip_name) }
 }
 
-function parseScla(html, source, ipName = '', region = 'cn') {
+export function parseScla(html, source, ipName = '', region = 'cn', news = false) {
   const $ = load(html)
   const items = []
-  $('a[href*="pageView/catid/18/id/"]').each((_, el) => {
+  $(news ? 'a[href*="pageView/catid/16/id/"]' : 'a[href*="pageView/catid/18/id/"]').each((_, el) => {
     const $a = $(el)
-    const rawTitle = $a.find('.l_hdlbz').first().text().trim()
+    const rawTitle = $a.find(news ? '.l_wena' : '.l_hdlbz').first().text().trim()
     if (!rawTitle) return
     // 清洗前缀（兼容「海外消息 |」「【海外消息】」「国内新品」等格式）
     const title = rawTitle
@@ -379,7 +394,10 @@ function parseScla(html, source, ipName = '', region = 'cn') {
       .trim()
     const { brand, ip_name } = resolveSclaPair(title, ipName)
     const url = 'https://www.scla.com.cn' + ($a.attr('href') || '')
-    const dateRaw = $a.find('.l_sjzh').first().text().trim()
+    const dateRaw = $a.find(news ? '.l_wenb' : '.l_sjzh').first().text().trim()
+    // 品牌动态还混有展会、公司新闻。只收本频道明示双方的合作。
+    if (news && (!parseDate(dateRaw) || !brand || !mentionsIp(ip_name, ipName)
+      || !/×|\s[xX]\s|联名|联动|携手/.test(title))) return
     // 列表项缩略图：img[src*="uploadfile"] 是每条的主图（pindi.png 等是固定装饰图，跳过）
     const imgSrc = $a.find('img[src*="uploadfile"]').first().attr('src') || ''
     const image_url = imgSrc ? 'https://www.scla.com.cn' + imgSrc : ''
@@ -392,7 +410,7 @@ function parseScla(html, source, ipName = '', region = 'cn') {
         tags: [],
         source,
         category: categorize(source, title, brand, ip_name),
-        region,
+        region: news ? detectRegion(rawTitle) : region,
         brand,
         ip_name,
         image_url,
@@ -403,6 +421,33 @@ function parseScla(html, source, ipName = '', region = 'cn') {
 }
 
 async function collectSource(source, now) {
+  if (source.type === 'qq-weekly') {
+    const items = []
+    for (const url of new Set(source.issues)) {
+      const batch = parseQQWeekly(await getHtml(url), url, source.name)
+      if (!batch.length) throw new Error('周刊署名或小节结构不匹配：' + url)
+      items.push(...batch)
+    }
+    return items
+  }
+  if (source.type === 'nowre') {
+    return parseNowre(await fetchHtml(source.url), source.name)
+  }
+  if (source.type === 'scla-news' || source.type === 'socialbeta-scenes') {
+    const news = source.type === 'scla-news'
+    const entries = news ? sources.find(s => s.type === 'scla').ips : source.tags
+    const items = []
+    for (const entry of entries) {
+      const url = news ? source.urlTemplate.replace('{ip}', entry.id)
+        : source.urlTemplate.replace('{tag}', encodeURIComponent(entry))
+      const html = await fetchHtml(url)
+      items.push(...(news
+        ? parseScla(html, source.name + '·' + entry.name, entry.name, 'cn', true)
+        : parseSocialBeta(html, source.name + '·' + entry)))
+      await sleep(fetchCfg.delayMs)
+    }
+    return items
+  }
   // digest：盘点文，**一篇文章 = N 条联名**（与其它源的「一篇文章 = 一条」根本不同）。
   // 账号页内嵌 JSON 自动发现期次 → 只解析「联名」小节 → 每条走既有 enrich 管线。
   // 治的是信源覆盖缺口：茶咖联名的真实载体是周刊盘点，标题不含「联名」，按标题搜永远搜不到。
@@ -547,7 +592,11 @@ async function main() {
 
   // 补活动期 + 阶段 + 品牌赛道（在过滤前做，isFresh 需要活动期）
   for (const it of all) {
-    if (!it.source.includes('新创华')) {
+    if (['nowre', 'qq-weekly'].includes(typeOf[it.sourceId])) {
+      it.brand = canonicalBrand(it.brand)
+      it.ip_name = canonicalIp(it.ip_name)
+      it.pairOk = !!it.brand && !!it.ip_name && it.brand !== it.ip_name
+    } else if (!it.source.includes('新创华')) {
       // discovery 源额外过一道实体可信度闸：拆出来的是描述词（「做工精美」「周边贵出天际」）就回退到
       // 标题里的《》名；仍不可信则 pairOk=false，后面进待审队列——脏 IP 名会直接污染 IP 图谱。
       // digest 同样要过这道闸：盘点文的「品牌×IP」是编辑手写的，会带描述前缀
@@ -588,7 +637,9 @@ async function main() {
   // 否则过期旧闻会把确证额度吃光（本轮实测 150 条额度有 123 条是被过期条目占掉的）。
   const titleOk = (it) =>
     !isRumor(it.title) && !isNoise(it.title) && !isNewsStory(it.title) && (isCollab(it.title) || it.source.includes('新创华'))
-  const VERIFY_SEL = { gamersky: '.Mid2L_con' }
+  const extraMedia = { nowre: '.info-common-cont', 'socialbeta-scenes': '.content' }
+  const recent = it => it.date && it.date <= fmtLocal(now) && now - Date.parse(it.date) <= 30 * 86400000
+  const VERIFY_SEL = { gamersky: '.Mid2L_con', ...extraMedia }
   const VERIFY_MAX = 300
   let verifyFetched = 0
   const ensureVerified = async (it) => {
@@ -606,9 +657,11 @@ async function main() {
       const $ = load(await getHtml(it.url))
       const sel = VERIFY_SEL[typeOf[it.sourceId]]
       let body = sel ? $(sel).first().text() : ''
+      if (typeOf[it.sourceId] === 'nowre' && /中国大陆|中国内地|国行/.test(body)) it.region = 'cn'
       // 游民星空「重定向页」正文只有 1.5KB 空壳，真内容在 data-link 指向的 club 活动页
-      const link = body.trim() ? '' : $('[data-link]').first().attr('data-link')
-      if (!body.trim()) {
+      const strict = extraMedia[typeOf[it.sourceId]]
+      const link = body.trim() || strict ? '' : $('[data-link]').first().attr('data-link')
+      if (!body.trim() && !strict) {
         // 门户文章没有固定正文容器；整页文本会带导航噪声，但确证只看「IP 是否出现 + 有无商业/官方语境」，够用
         $('script,style,noscript').remove()
         body = $('body').text()
@@ -620,6 +673,10 @@ async function main() {
         if (alt.trim().length > body.trim().length) body = alt
       }
       it.verify = verifyCollab({ title: it.title, brand: it.brand, ip_name: it.ip_name, body })
+      if (strict && it.verify.pass && (!it.brand || !it.ip_name || it.verify.score < 5 || isRumor(body))) {
+        it.verify.pass = false
+        it.verify.reasons.push('新增媒体需正文同时出现双方、商业动作和正式发布措辞')
+      }
     } catch (e) {
       it.verify = { pass: false, score: 0, reasons: [`原文抓取失败：${e.message}`] }
     }
@@ -629,7 +686,7 @@ async function main() {
 
   // 正文补抽：标题没写开售日的条目再抓一次原文，从正文容器抽活动期。
   // url 级缓存 + 每轮上限：首轮补最近的缺日期条目，之后只抓新增/未缓存的，不全量重抓。
-  const BODY_SEL = { socialbeta: '.content', gamersky: '.Mid2L_con', scla: '.l_bianjqbox', yystv: '.news-wrapper' }
+  const BODY_SEL = { socialbeta: '.content', gamersky: '.Mid2L_con', scla: '.l_bianjqbox', yystv: '.news-wrapper', ...extraMedia }
   const BODY_MAX = 200
   const cachePath = new URL('../data/period-cache.json', import.meta.url)
   let periodCache = {}
@@ -658,6 +715,7 @@ async function main() {
   }
   // 补抽队列：完全没有开始日的排前面，其次是「只有推断值」的（正文可能有明写日期），再按发文日新的优先
   const pending = all
+    .filter(it => !extraMedia[typeOf[it.sourceId]] || recent(it))
     .filter((it) => (!it.start_date || it.startInferred) && BODY_SEL[typeOf[it.sourceId]])
     .filter(titleOk)
     .sort((a, b) => (a.start_date ? 1 : 0) - (b.start_date ? 1 : 0) || (b.date || '').localeCompare(a.date || ''))
@@ -693,11 +751,15 @@ async function main() {
 
   const counts = { raw: all.length, rumor: 0, noise: 0, news: 0, notCollab: 0, badPair: 0, unverified: 0, stale: 0, dupUrl: 0, dupFingerprint: 0 }
   const byUrl = new Set()
+  const supplements = { same: 0, ambiguous: 0, leads: [] }
   const byFp = new Map()
   const result = []
   const queued = []
 
   for (const it of all) {
+    const type = typeOf[it.sourceId]
+    const extra = type === 'scla-news' || extraMedia[type] || type === 'qq-weekly'
+    if (extra && (!recent(it) || (it.end_date && it.end_date < today))) { counts.stale++; continue }
     if (isRumor(it.title)) { counts.rumor++; continue }
     if (isNoise(it.title)) { counts.noise++; continue }
     if (isNewsStory(it.title)) { counts.news++; continue }
@@ -708,6 +770,15 @@ async function main() {
     if (!isFresh(it, now)) { counts.stale++; continue }
     if (byUrl.has(it.url)) { counts.dupUrl++; continue }
     byUrl.add(it.url)
+    if (tierOf[it.sourceId] === 'review') {
+      const match = nearbyPair(it, result)
+      supplements.leads.push({ title: it.title, url: it.url, possibleMatch: match?.url || null })
+      if (!match) {
+        it.verify = { score: 0, reasons: ['周刊线索，等待独立官方证据'] }
+        queued.push(it)
+      }
+      continue
+    }
     // discovery 源没通过正文确证的：不入库，进待审队列（data/review-queue.json → 本地预览的采集台可一键采纳）
     if (tierOf[it.sourceId] === 'discovery' && !(await ensureVerified(it))) {
       counts.unverified++
@@ -716,6 +787,21 @@ async function main() {
     }
 
     const fp = fingerprint(it)
+    if (extra) {
+      const match = byFp.get(fp) || nearbyPair(it, result)
+      if (match) {
+        if (match.date === it.date && normTitle(match.title) === normTitle(it.title)) {
+          match.also_urls = [...new Set([...(match.also_urls || []), it.url])]
+          match.also_sources = [...new Set([...(match.also_sources || []), it.source])]
+          supplements.same++
+        } else {
+          it.verify = { score: 0, reasons: ['同一合作方，需确认商品及波次：' + match.url] }
+          supplements.ambiguous++
+          queued.push(it)
+        }
+        continue
+      }
+    }
     const prev = byFp.get(fp)
     if (prev) {
       counts.dupFingerprint++
@@ -741,6 +827,8 @@ async function main() {
   // url 级缓存 + 每轮上限；**候选图一律过 imgcheck.js 的实测**（无 referer 直链 + image/* + 体积够大），
   // 取不到就留空，前端封面降级到生成式渐变。白名单只做候选优先级，不再一票否决。
   const IMG_SEL = {
+    nowre: '.gallary-slick img[src*="/wp-content/uploads/"]',
+    'socialbeta-scenes': '.content img[src*="oss-cn-hangzhou.aliyuncs.com/upload/"]',
     socialbeta: 'img[src*="oss-cn-hangzhou.aliyuncs.com/upload/"]',
     // 游民星空正文容器 .Mid2L_con 内才是文章主图；裸选择器会先命中频道默认 banner（shouyou 页全是同一张）
     // 图片 CDN 有三条：旧 img1…/upimg/、新 img1b…/new/content/、图文 img1…/imageYYYY/，故直接按域名匹配（容器内全是正文图）
@@ -813,6 +901,44 @@ async function main() {
     await sleep(fetchCfg.delayMs)
   }
 
+  // 去重后再抽攻略，不干预指纹或主记录选择。盘点文只使用对应小节，不能把整篇正文混给每个品牌。
+  const guidePath = new URL('../data/guide-cache.json', import.meta.url)
+  let oldBodies = {}
+  try { oldBodies = JSON.parse(readFileSync(guidePath, 'utf8')) } catch { /* 首轮 */ }
+  const bodies = {}
+  const guide = { covered: 0, fields: {}, fetched: 0, failed: 0 }
+  for (const it of result) {
+    const selector = BODY_SEL[typeOf[it.sourceId]]
+    let body = ''
+    if (selector) {
+      const cached = oldBodies[it.url]
+      if (!htmlCache.has(it.url) && cached && now - Date.parse(cached.at) < 7 * 86400000) {
+        bodies[it.url] = cached
+        body = cached.text
+      } else {
+        if (!htmlCache.has(it.url)) {
+          guide.fetched++
+          await sleep(fetchCfg.delayMs)
+        }
+        try {
+          const $ = load(await getHtml(it.url))
+          const article = $(selector).first()
+          article.find('script,style,noscript,iframe,.page_css,.related').remove()
+          article.find('br,p,li,h2,h3').after('\n')
+          body = article.text().trim()
+          if (article.length) bodies[it.url] = { at: today, text: body }
+        } catch { guide.failed++ }
+      }
+    }
+    const facts = extractGuide(it, body, typeOf[it.sourceId])
+    if (!facts.length) continue
+    it.guide = facts
+    guide.covered++
+    for (const field of new Set(facts.flatMap(f => f.fields))) {
+      guide.fields[field] = (guide.fields[field] || 0) + 1
+    }
+  }
+
   // 待审队列：discovery 源里没过正文确证的条目。宁可进队列等人工采纳，也不让噪声污染主站。
   // 与上一轮合并（按 url 去重、只保留 45 天内、且本轮没重新判定的），避免旧线索被本轮覆盖掉。
   const queuePath = new URL('../data/review-queue.json', import.meta.url)
@@ -866,6 +992,8 @@ async function main() {
   }
 
   const coverage = {
+    guide,
+    supplements,
     collectedAt: now.toISOString(),
     windowDays: publishedAfterDays,
     totals: { ...counts, kept: result.length },
@@ -913,6 +1041,7 @@ async function main() {
   writeFileSync(queuePath, JSON.stringify({ collectedAt: now.toISOString(), count: queue.length, items: queue }, null, 2), 'utf8')
   writeFileSync(cachePath, JSON.stringify(periodCache, null, 2), 'utf8')
   writeFileSync(imgCachePath, JSON.stringify(imgCache, null, 2), 'utf8')
+  writeFileSync(guidePath, JSON.stringify(bodies), 'utf8')
 
   console.log(`\n=== 采集完成：${counts.raw} 原始 → ${result.length} 入库 ===`)
   console.log(`    传闻剔除 ${counts.rumor} | 评论噪声 ${counts.noise} | 新闻叙事 ${counts.news} | 非联名 ${counts.notCollab} | 未过确证 ${counts.unverified} | 过期 ${counts.stale} | url重复 ${counts.dupUrl} | 跨源合并 ${counts.dupFingerprint}`)

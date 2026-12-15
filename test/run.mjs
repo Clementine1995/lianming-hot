@@ -2,6 +2,10 @@
 // 立刻能看到误杀（真联名被拦）和漏放（噪声通过）——不用等线上肉眼发现再回来补词。
 // 用法：npm test
 import { readFileSync } from 'node:fs'
+import './nowre.mjs'
+import './qq-weekly.mjs'
+import './supplements.mjs'
+import './guide.mjs'
 import { reliablePair, splitBrandIp } from '../src/split.js'
 import { isCollab, isRumor, isNoise, isNewsStory, resolveSclaPair, detectRegion } from '../src/collect.js'
 import { verifyCollab } from '../src/verify.js'

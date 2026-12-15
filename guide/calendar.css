@@ -1,0 +1,107 @@
+.journal {
+  --rule: #e8e3da;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  gap: clamp(20px, 3vw, 44px);
+  align-items: start;
+  margin: 30px auto;
+  color: var(--ink);
+}
+.journal .j-paper {
+  background: radial-gradient(#ebe4db 0.75px, transparent 1px) 0 0 / 12px 12px, #fffefa;
+  padding: 20px 24px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-shadow: 0 4px #f4efe7, 0 5px var(--rule);
+}
+.journal .j-head, .journal .j-head h2, .journal .j-key {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.journal .j-head h2 { font-size: 19px; margin: 0 auto 0 0; gap: 5px; }
+.journal .j-head h2 b {
+  font: italic 900 53px/1 Georgia, serif;
+  letter-spacing: -3px;
+  color: var(--red);
+  margin-right: 5px;
+}
+.journal .j-head h2 small { font: 600 14px monospace; margin-left: 6px; }
+.journal .j-head button { font: 24px/36px Arial, sans-serif; min-width: 36px; border-radius: 18px; }
+.journal .j-head button[data-jump="0"] { font-size: 13px; padding: 0 12px; border: 1px solid var(--rule); }
+.journal .j-head button:hover, .journal .j-grid button:hover { background: #fdf2ef; }
+.journal .j-grid, .journal .j-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.journal .j-week { font-size: 13px; font-weight: 600; padding: 20px 0 10px; text-align: center; }
+.journal .j-week span:nth-last-child(-n+2) { color: var(--red); }
+.journal .j-grid {
+  border-block: 1px solid var(--rule);
+  background: linear-gradient(to right, transparent calc(100% - 1px), var(--rule) 0) 0 0 / calc(100% / 7) 100%;
+}
+.journal .j-grid button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 6px;
+  height: 89px;
+  padding: 6px 2px;
+  border-top: 1px solid var(--rule);
+  margin-top: -1px;
+}
+.journal .j-grid b { position: relative; font: 700 17px/25px Georgia, serif; }
+.journal .j-grid button[aria-current] b { color: var(--red); }
+.journal .j-grid button[aria-current] b::after { content: '●'; position: absolute; right: -8px; font-size: 8px; }
+.journal .j-grid button[aria-pressed=true] { background: #ffefeab8; }
+.journal .j-grid button[aria-pressed=true] b::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 31px;
+  height: 23px;
+  border: 2px solid var(--red);
+  border-radius: 52% 42% 50% 46%;
+  transform: translateX(-50%) rotate(-13deg);
+}
+.journal [data-kind], .journal .j-key span { background: #ffebad; }
+.journal [data-kind="结束"], .journal .j-key span:nth-child(2) { background: #ffd8dc; }
+.journal [data-kind="报道"], .journal .j-key span:last-child { background: #dfeaf9; }
+.journal .j-grid span {
+  max-width: 100%;
+  padding: 0 3px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.journal .j-grid small { font: 11px/1 monospace; color: #755d57; margin-top: -3px; }
+.journal .j-key { justify-content: center; margin-top: 16px; }
+.journal .j-key span, .journal .j-list [data-kind] { font-size: 12px; padding: 3px 7px; border-radius: 3px; }
+.journal .j-list h3 { margin: 0; padding-bottom: 14px; font: italic 700 36px Georgia, serif; border-bottom: 2px solid; }
+.journal .j-list h3 span { font: 600 14px sans-serif; }
+.journal .j-list button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 18px 0;
+  text-align: left;
+  border-bottom: 1px dashed #cec5bb;
+}
+.journal .j-list strong { font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.journal .j-list button:hover strong, .journal .j-list i { color: var(--red); }
+.journal .j-list p { color: #766b67; font-size: 14px; }
+@media (max-width: 860px) {
+  .journal { grid-template-columns: minmax(0, 1fr); margin-top: 16px; }
+  .journal .j-paper { padding: 14px 7px; }
+  .journal .j-head { gap: 2px; padding-inline: 6px; }
+  .journal .j-head h2 b { font-size: 42px; }
+  .journal .j-head h2 small { font-size: 12px; }
+  .journal .j-week { padding-top: 12px; }
+  .journal .j-grid button { height: 80px; gap: 3px; }
+  .journal .j-grid span { font-size: 11px; padding: 0; }
+}
