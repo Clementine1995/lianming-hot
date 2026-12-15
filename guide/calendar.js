@@ -1,32 +1,31 @@
 const pad = n => String(n).padStart(2, '0')
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 let selected
+let includeReports = false
 
 export function calendar(items, saved, open) {
   const root = document.createElement('section')
   root.className = 'journal'
   const today = iso(new Date())
   const days = new Map()
-  function add(day, item, label) {
-    if (!day) return
-    if (!days.has(day)) days.set(day, [])
-    days.get(day).push({ item, label })
+  function add(item, { date, label, kind, scope }) {
+    if (!date) return
+    if (!days.has(date)) days.set(date, [])
+    days.get(date).push({ item, label, kind, scope })
   }
-  for (const item of items) {
-    const source = item.date_source || ''
-    if (!item.start_date || /推断|下界|相对|结束措辞/.test(source)) {
-      add(item.date, item, '报道')
-    } else {
-      add(item.start_date, item, /开售/.test(source) ? '开售' : '开始')
+  function indexDays() {
+    days.clear()
+    for (const item of items) {
+      for (const event of item.status.events) add(item, event)
+      if (includeReports) add(item, { date: item.date, label: '报道', kind: 'report' })
     }
-    if (item.end_date !== item.start_date) add(item.end_date, item, '结束')
+    for (const events of days.values()) {
+      events.sort((a, b) => Number(a.kind === 'report') - Number(b.kind === 'report')
+        || Number(saved.has(b.item.url)) - Number(saved.has(a.item.url)))
+    }
   }
-  for (const events of days.values()) {
-    events.sort((a, b) => Number(saved.has(b.item.url)) - Number(saved.has(a.item.url))
-      || Number(a.label === '报道') - Number(b.label === '报道'))
-  }
-  const dates = [...days.keys()].sort()
-  const inMonth = month => dates.filter(day => day.startsWith(month))
+  indexDays()
+  const inMonth = month => [...days.keys()].filter(day => day.startsWith(month)).sort()
   if (!selected) {
     const current = inMonth(today.slice(0, 7))
     selected = current.find(day => day >= today) || current.at(-1) || today
@@ -41,7 +40,10 @@ export function calendar(items, saved, open) {
       </div>
       <div class="j-week">${[...'一二三四五六日'].map(d => `<span>${d}</span>`).join('')}</div>
       <div class="j-grid"></div>
-      <div class="j-key"><span>开售 / 开始</span><span>结束</span><span>报道</span></div>
+      <div class="j-key">
+        <span data-kind="start">预约 / 上新 / 开始</span><span data-kind="end">截止</span>
+        <label><input type="checkbox">包含报道</label>
+      </div>
     </div>
     <div class="j-list" aria-live="polite"></div>`
 
@@ -62,9 +64,9 @@ export function calendar(items, saved, open) {
       if (date === today) btn.setAttribute('aria-current', 'date')
       btn.innerHTML = `<b>${d}</b>`
       if (events.length) {
-        const { item, label } = events[0]
+        const { item, kind } = events[0]
         const tag = document.createElement('span')
-        tag.dataset.kind = label
+        tag.dataset.kind = kind
         tag.textContent = item.ip_name || item.brand || item.title
         btn.append(tag)
         if (events.length > 1) btn.insertAdjacentHTML('beforeend', `<small>+${events.length - 1}</small>`)
@@ -74,14 +76,26 @@ export function calendar(items, saved, open) {
     const list = root.querySelector('.j-list')
     list.innerHTML = `<h3>${pad(month)}.${pad(day)} <span>星期${'日一二三四五六'[new Date(year, month - 1, day).getDay()]}</span></h3>`
     const events = days.get(selected) || []
-    if (!events.length) list.insertAdjacentHTML('beforeend', '<p>这天还没有收录联名动态。</p>')
-    for (const { item, label } of events) {
+    if (!events.length) {
+      const when = inMonth(selected.slice(0, 7)).length ? '这天' : '本月'
+      list.insertAdjacentHTML('beforeend', `<p>${when}${includeReports ? '还没有收录联名动态。' : '暂无已核实的活动安排。勾选「包含报道」可查看发布记录。'}</p>`)
+    }
+    for (const { item, label, kind, scope } of events) {
       const row = document.createElement('button')
-      row.innerHTML = `<span data-kind="${label}">${label}</span><strong></strong><i>↗</i>`
-      row.querySelector('strong').textContent = (saved.has(item.url) ? '♥ ' : '') + item.title
+      row.innerHTML = '<span></span><strong></strong><i>↗</i>'
+      row.firstChild.dataset.kind = kind
+      row.firstChild.textContent = label
+      row.querySelector('strong').textContent = (saved.has(item.url) ? '♥ ' : '') + item.title + (scope ? ' · ' + scope : '')
       row.onclick = () => open(item)
       list.append(row)
     }
+  }
+  const reports = root.querySelector('input')
+  reports.checked = includeReports
+  reports.onchange = () => {
+    includeReports = reports.checked
+    indexDays()
+    draw()
   }
   root.onclick = e => {
     const btn = e.target.closest('button')

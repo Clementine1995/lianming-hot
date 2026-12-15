@@ -51,8 +51,17 @@ h1:after{content:'✦';font-size:24px;color:var(--red);margin-left:8px}
 article{position:relative}
 article>button:first-child{width:100%;text-align:left;display:block}
 article .photo{aspect-ratio:1.1;border-radius:15px}
+.photo:has(img) i{display:none}
+article .uncut{object-fit:contain;background:#fffaf9}
+.count,#pick{position:absolute;bottom:10px;right:10px;border-radius:20px;background:#211a1da8;color:white;font-size:12px;line-height:1.5;padding:3px 9px;pointer-events:none}
 article strong,article small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 article strong{margin:13px 0 6px;font-size:17px}
+.soon,.timeline b{color:var(--red);font-weight:bold}
+.timeline{margin:18px 0 12px;padding:14px 16px;border-radius:16px;background:#fff3f6;font-size:14px}
+.timeline small{display:block;font-weight:normal}
+.moment{display:grid;grid-template-columns:96px 1fr;margin:8px 0}
+.moment time{font-variant-numeric:tabular-nums}
+.moment summary{font-size:12px;cursor:pointer;font-weight:normal}
 small,footer{color:#756e68;font-size:13px}
 .heart,#close{position:absolute;top:11px;right:11px;background:#fffffff2;color:#352b2b;box-shadow:0 2px 8px #22151416}
 .heart[aria-pressed=true] svg{color:var(--red);fill:currentColor}
@@ -63,7 +72,18 @@ dialog{width:min(520px,95vw);border:0;padding:0;border-radius:20px;background:va
 body:has(dialog[open]){overflow:hidden}
 dialog::backdrop{background:#211a1d88}
 dialog .photo{min-height:150px}
-dialog img{position:relative!important;max-height:45dvh;object-fit:contain!important}
+.gallery{position:relative;background:#ffebf2}
+.frame{display:block;width:100%;height:min(44dvh,390px);cursor:zoom-in;touch-action:pan-y pinch-zoom}
+.frame img{display:block;width:100%;height:100%;object-fit:contain}
+.gallery [data-turn]{position:absolute;top:50%;transform:translateY(-50%);border-radius:50%;background:#fffefef0;box-shadow:0 2px 8px #211a1d20;width:38px;height:38px;display:grid;place-items:center}
+.gallery [data-turn="-1"]{left:10px}
+.gallery [data-turn="1"]{right:10px}
+#pick{pointer-events:auto;background:#fff;color:var(--red);left:10px;right:auto;padding:8px 14px}
+.viewer{width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0}
+.viewer section,.viewer .actions{display:none}
+.viewer .gallery{background:#1c171a}
+.viewer .frame{cursor:zoom-out;height:100dvh;overflow-y:auto}
+.viewer .frame img{height:auto;min-height:100%;max-width:960px;margin:auto}
 dialog section{padding:22px 26px;line-height:1.7;overflow-wrap:anywhere}
 dialog section button{max-width:100%;white-space:normal}
 .fact{margin:14px 0;padding-top:12px;border-top:1px dashed #e6cabc}

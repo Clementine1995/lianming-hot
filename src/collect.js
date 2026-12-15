@@ -6,7 +6,7 @@ import { splitBrandIp, inferBrandBeforeIp, reliablePair, PRODUCT_SUFFIX_RE } fro
 import { canonicalBrand, canonicalIp, mentionsIp } from './dicts.js'
 import { extractPeriod, extractPeriodFromBody, inferPhase } from './period.js'
 import { verifyCollab } from './verify.js'
-import { pickImage, normalizeImgUrl, PREFER_IMG_RE } from './imgcheck.js'
+import { candidates, gallery, supplement } from './gallery.js'
 import { parseDigestIndex, parseDigestSection } from './digest.js'
 import { recallAgainst } from './recall.js'
 import { parseNowre } from './nowre.js'
@@ -823,84 +823,59 @@ async function main() {
 
   result.sort((a, b) => (b.date || '').localeCompare(a.date || ''))
 
-  // 图片抓取：新创华已在列表页抓到缩略图，其余固定信源抓详情页正文第一张图。
-  // url 级缓存 + 每轮上限；**候选图一律过 imgcheck.js 的实测**（无 referer 直链 + image/* + 体积够大），
-  // 取不到就留空，前端封面降级到生成式渐变。白名单只做候选优先级，不再一票否决。
-  const IMG_SEL = {
-    nowre: '.gallary-slick img[src*="/wp-content/uploads/"]',
-    'socialbeta-scenes': '.content img[src*="oss-cn-hangzhou.aliyuncs.com/upload/"]',
-    socialbeta: 'img[src*="oss-cn-hangzhou.aliyuncs.com/upload/"]',
-    // 游民星空正文容器 .Mid2L_con 内才是文章主图；裸选择器会先命中频道默认 banner（shouyou 页全是同一张）
-    // 图片 CDN 有三条：旧 img1…/upimg/、新 img1b…/new/content/、图文 img1…/imageYYYY/，故直接按域名匹配（容器内全是正文图）
-    gamersky: '.Mid2L_con img[src*="gamersky.com"]',
-    yystv: 'img[src*="alioss.yystv.cn/news/"]',
-  }
-  const srcAttrs = (els) => els.flatMap((e) => [e.attribs['data-src'], e.attribs.src]).filter(Boolean)
-  // 游民星空正文图是 small_ 懒加载缩略图，origin_ 原图更高清；origin_ 实测取不到时退回 small_
-  const hdFirst = (urls, type) => {
-    const up = (u) => (type === 'gamersky' ? u.replace(/(\/|_)(small)_(\d+)/, '$1origin_$3') : u)
-    return [...new Set(urls.flatMap((u) => [up(u), u]))]
-  }
-  // search 源（360 资讯）的条目 url 是门户文章（qq/sina/163/nfnews/新京报…），无固定选择器：
-  // og:image 优先 → 已知媒体 CDN → 其余按文档顺序兜底，全部交给实测决定能不能用
-  const portalCandidates = ($) => {
-    const og = $('meta[property="og:image"]').attr('content') || $('meta[name="og:image"]').attr('content') || ''
-    const rest = srcAttrs($('img').toArray()).map(normalizeImgUrl).filter(Boolean)
-    return [normalizeImgUrl(og), ...rest.filter((u) => PREFER_IMG_RE.test(u)), ...rest.filter((u) => !PREFER_IMG_RE.test(u))].filter(Boolean)
-  }
-  // 游民星空「重定向页」：正文只有 1.5KB 空壳 + data-link 指向 club 活动页，图在活动页里
-  // （img1b.gamersky.com/users/clubcontent/…）。活动页图片是 src="blank.png" + 真图在 data-src；
-  // 只认 users/clubcontent，放宽到 upimg 会抓到站点通用的旧图。
-  const fetchGamerskyClubImage = async (html) => {
-    const link = (html.match(/data-link=["']([^"']+)["']/i) || [])[1]
-    if (!link) return ''
-    try {
-      const $2 = load(await fetchHtml(link))
-      const cands = srcAttrs($2('img[src*="gamersky.com"]').toArray()).filter((s) => s && /users\/clubcontent/.test(s))
-      return pickImage(hdFirst(cands, 'gamersky'))
-    } catch {
-      return ''
-    }
-  }
-  const IMG_MAX = 400
-  const IMG_RETRY_DAYS = 7
-  const imgCachePath = new URL('../data/image-cache.json', import.meta.url)
+  // 主图兼容旧版，图集只用可归属到同一活动的直链。缓存按原文定位，7 天后复测。
+  const imgCachePath = new URL('../data/gallery-cache.json', import.meta.url)
   let imgCache = {}
-  try { imgCache = JSON.parse(readFileSync(imgCachePath, 'utf8')) } catch { /* 首轮无缓存 */ }
+  try { imgCache = JSON.parse(readFileSync(imgCachePath, 'utf8')) } catch { /* 首轮 */ }
   let imgFetched = 0
   let imgOk = 0
-  for (const it of result) {
-    const type = typeOf[it.sourceId]
-    const isSearch = type === 'search'
-    // 新创华在列表页就拿到了缩略图（preset），以前直接沿用、现在也要过实测
-    const preset = it.image_url ? [it.image_url] : null
-    if (!preset && !isSearch && !IMG_SEL[type]) continue
-    // 缓存只信「实测通过」的结果；抓失败/原文无图记 { fail: 日期 }，7 天后再试。
-    // 以前空值也永久缓存，一次限流就让这条永远缺图（data/image-cache.json 里现有 6 条这种死缓存）。
-    const cached = imgCache[it.url]
-    if (typeof cached === 'string' && cached) { it.image_url = cached; continue }
-    if (cached && cached.fail && Date.now() - Date.parse(cached.fail) < IMG_RETRY_DAYS * 864e5) { it.image_url = ''; continue }
-    if (imgFetched >= IMG_MAX) break
-    imgFetched++
-    let src = ''
-    try {
-      if (preset) {
-        src = await pickImage(preset)
-      } else {
-        const html = await getHtml(it.url)
-        const $ = load(html)
-        src = await pickImage(isSearch ? portalCandidates($) : hdFirst(srcAttrs($(IMG_SEL[type]).toArray()), type))
-        if (!src && type === 'gamersky') src = await fetchGamerskyClubImage(html)
+  const pendingPhotos = result.values()
+  const worker = async () => {
+    for (const it of pendingPhotos) {
+      const type = typeOf[it.sourceId]
+      const preset = it.image_url
+      const cached = imgCache[it.url]
+      it.images = []
+      it.image_url = ''
+      if (type === 'digest') continue
+      if (cached?.images.length && cached.title === it.title && now - Date.parse(cached.at) < 7 * 86400000) {
+        it.images = cached.images
+      } else if (imgFetched < 400) {
+        imgFetched++
+        if (imgFetched % 25 === 0) console.log('    图集实测 ' + imgFetched)
+        let rows = []
+        try {
+          const html = await getHtml(it.url)
+          rows = candidates(html, type, it.url)
+          if (type === 'gamersky' && !rows.length) {
+            const link = load(html)('[data-link]').first().attr('data-link')
+            if (/^https:\/\/club\.gamersky\.com\/activity\//i.test(link || '')) {
+              rows = candidates(await getHtml(link), 'club', link)
+            }
+          }
+        } catch (e) {
+          console.warn('    图片详情抓取失败', it.url, e.message)
+        }
+        if (preset) rows.unshift([preset])
+        it.images = await gallery(rows)
+        if (it.images.length) imgOk++
+        imgCache[it.url] = { at: today, title: it.title, images: it.images }
+        await sleep(fetchCfg.delayMs)
       }
-    } catch (e) {
-      // 图抓不到不影响主流程，留空走前端降级
+      it.image_url = it.images[0] || ''
     }
-    it.image_url = src
-    if (src) imgOk++
-    imgCache[it.url] = src ? src : { fail: fmtLocal(new Date()) }
-    await sleep(fetchCfg.delayMs)
   }
-
+  await Promise.all([worker(), worker(), worker()])
+  for (const it of result.filter(x => typeOf[x.sourceId] === 'digest')) {
+    const ref = supplement(it)
+    if (!ref) continue
+    const article = result.find(x => x.url === ref)
+    it.images = article ? article.images : ref.startsWith('https://upload-bbs.miyoushe.com/') ? await gallery([[ref]]) : []
+    if (it.images.length) {
+      it.image_url = it.images[0]
+      it.image_source = ref
+    }
+  }
   // 去重后再抽攻略，不干预指纹或主记录选择。盘点文只使用对应小节，不能把整篇正文混给每个品牌。
   const guidePath = new URL('../data/guide-cache.json', import.meta.url)
   let oldBodies = {}
@@ -1025,6 +1000,9 @@ async function main() {
     image: {
       tried: imgFetched,
       verified: imgOk,
+      multi: result.filter(x => x.images.length > 1).length,
+      total: result.reduce((n, x) => n + x.images.length, 0),
+      supplemented: result.filter(x => x.image_source).length,
       missing: result.filter((x) => !x.image_url).length,
     },
     dateRange: { min: dates[0] || null, max: dates[dates.length - 1] || null },

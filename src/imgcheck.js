@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto'
 // 封面图能不能入库，靠实测不靠名单。
 // 前端是 <img referrerpolicy="no-referrer">，Node fetch 默认不带 Referer，两者对防盗链图床的判定一致，
 // 所以这里用同样方式（无 Referer + 浏览器图片 Accept）真取一次：200 + image/* + 体积够大才算可直链。
 // 2026-12-08 起因：新京报那条原文有图，但图床 media.bjnews.com.cn 不在静态白名单里，直接被判无图。
 // 白名单从此只做「候选优先级」，不再一票否决——新门户/新图床不用再人工补名单。
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36'
-const IMG_CT = /^image\/(jpeg|jpg|png|webp|gif|avif)/i
+const IMG_CT = /^image\/(jpeg|jpg|png|webp|gif|avif)(?:;|$)/i
 const MIN_BYTES = 3072
 const MAX_BYTES = 12 * 1024 * 1024
 const TIMEOUT_MS = 8000
@@ -15,7 +16,7 @@ export const PREFER_IMG_RE =
 // 已知取不到 / 统计代码：连请求都不用发
 export const SKIP_IMG_RE = /(wx\d*\.sinaimg|mmbiz\.qpic|pics\d*\.baidu|hm\.baidu|cnzz|googletagmanager|hm\.js)/i
 // 占位图 / logo / 图标：按文件名判，不发请求
-const JUNK_RE = /(^|[\/._-])(logo|icon|avatar|qrcode|sprite|loading|default|blank|spacer|placeholder|watermark|share)([\/._-]|$)/i
+const JUNK_RE = /(^|[\/._-])(ad|ads|banner|logo|icon|avatar|qrcode|sprite|loading|default|blank|spacer|placeholder|watermark|share)([\/._-]|$)/i
 
 export const normalizeImgUrl = (u) => {
   if (!u) return ''
@@ -27,6 +28,10 @@ export const isJunkImgUrl = (u) => JUNK_RE.test(u)
 
 // 实测这张图能不能被前端无 referer 加载出来
 export async function verifyImage(url) {
+  return !!(await imageDigest(url))
+}
+
+export async function imageDigest(url) {
   const u = normalizeImgUrl(url)
   if (!u || isJunkImgUrl(u) || SKIP_IMG_RE.test(u)) return false
   const ac = new AbortController()
@@ -38,16 +43,23 @@ export async function verifyImage(url) {
       redirect: 'follow',
       signal: ac.signal,
     })
-    if (!res.ok) return false
+    if (res.status !== 200) return false
     if (!IMG_CT.test(res.headers.get('content-type') || '')) return false
     const declared = Number(res.headers.get('content-length') || 0)
     if (declared && declared > MAX_BYTES) return false
-    const buf = await res.arrayBuffer()
-    return buf.byteLength >= MIN_BYTES && buf.byteLength <= MAX_BYTES
+    const hash = createHash('sha256')
+    let size = 0
+    for await (const chunk of res.body) {
+      size += chunk.length
+      if (size > MAX_BYTES) return false
+      hash.update(chunk)
+    }
+    return size >= MIN_BYTES && hash.digest('hex')
   } catch {
     return false
   } finally {
     clearTimeout(timer)
+    ac.abort()
   }
 }
 

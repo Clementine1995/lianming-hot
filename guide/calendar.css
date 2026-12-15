@@ -62,9 +62,9 @@
   border-radius: 52% 42% 50% 46%;
   transform: translateX(-50%) rotate(-13deg);
 }
-.journal [data-kind], .journal .j-key span { background: #ffebad; }
-.journal [data-kind="结束"], .journal .j-key span:nth-child(2) { background: #ffd8dc; }
-.journal [data-kind="报道"], .journal .j-key span:last-child { background: #dfeaf9; }
+.journal [data-kind] { background: #ffebad; }
+.journal [data-kind="end"] { background: #ffd8dc; }
+.journal [data-kind="report"], .journal .j-key label:has(:checked) { background: #dfeaf9; }
 .journal .j-grid span {
   max-width: 100%;
   padding: 0 3px;
@@ -78,7 +78,10 @@
   overflow-wrap: anywhere;
 }
 .journal .j-grid small { font: 11px/1 monospace; color: #755d57; margin-top: -3px; }
-.journal .j-key { justify-content: center; margin-top: 16px; }
+.journal .j-key { justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+.journal .j-key label { cursor: pointer; padding: 7px 9px; gap: 5px; background: #f1efec; font-size: 12px; }
+.journal .j-key input { margin: 0; width: 15px; height: 15px; accent-color: var(--red); }
+.journal .j-list [data-kind] { max-width: 8em; overflow-wrap: anywhere; }
 .journal .j-key span, .journal .j-list [data-kind] { font-size: 12px; padding: 3px 7px; border-radius: 3px; }
 .journal .j-list h3 { margin: 0; padding-bottom: 14px; font: italic 700 36px Georgia, serif; border-bottom: 2px solid; }
 .journal .j-list h3 span { font: 600 14px sans-serif; }

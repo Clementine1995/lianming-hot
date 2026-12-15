@@ -6,6 +6,10 @@
   "type": "module",
   "scripts": {
     "collect": "node src/collect.js",
+    "postcollect": "node src/review-status.js --offline && node src/audit.js",
+    "audit": "node src/audit.js",
+    "postreview-status": "node src/audit.js",
+    "review-status": "node src/review-status.js",
     "preview": "node src/serve.js",
     "candidates": "node src/candidates.js",
     "recall": "node src/recall.js",
