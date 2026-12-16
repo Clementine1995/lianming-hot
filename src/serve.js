@@ -18,11 +18,13 @@ const MIME = {
 }
 
 createServer(async (req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0])
+  let p
+  try { p = decodeURIComponent(req.url.split('?')[0]) }
+  catch { res.writeHead(400).end(); return }
   if (p === '/') p = '/index.html'
   else if (p.endsWith('/')) p += 'index.html'
   const file = join(root, p)
-  if (!file.startsWith(root)) {
+  if (!file.startsWith(root) || !/^\/(?:index\.html|(?:assets|guide|design-preview)\/[\w./-]+|data\/(?:lianming|status-review)\.json)$/.test(p) || p.includes('..')) {
     res.writeHead(403)
     res.end('forbidden')
     return

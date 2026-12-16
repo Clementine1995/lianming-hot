@@ -67,6 +67,9 @@ small,footer{color:#756e68;font-size:13px}
 .heart[aria-pressed=true] svg{color:var(--red);fill:currentColor}
 @media(hover:hover){article button:hover img,.feature:hover img{transform:scale(1.035)}}
 footer,.empty{text-align:center;padding:55px 8%;line-height:2}
+#notice p{padding:10px 16px;margin:12px 0;background:#ffebdb;border-radius:12px;font-size:14px}
+#share{margin:5px 0}
+dialog input[readonly]{display:block;width:100%;padding:8px;border:1px solid var(--red);border-radius:8px}
 .empty button,#more{display:block;margin:24px auto;padding:10px 24px;border:1px solid;border-radius:32px}
 dialog{width:min(520px,95vw);border:0;padding:0;border-radius:20px;background:var(--paper);color:inherit;max-height:90dvh;overscroll-behavior:contain}
 body:has(dialog[open]){overflow:hidden}

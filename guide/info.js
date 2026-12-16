@@ -11,7 +11,7 @@ const scenes = [
 ]
 
 export function info(item) {
-  const facts = item.guide || []
+  const facts = Array.isArray(item.guide) ? item.guide.filter(f=>typeof f?.text==='string'&&Array.isArray(f.fields)) : []
   const short = facts.find(f => (!f.url || f.url === item.url) && f.text.length <= 24 && f.text !== item.title)
   const highlight = short?.text || item.product || ''
   const text = [item.title, item.product, ...facts.map(f=>f.text)].join(' ')
@@ -19,4 +19,34 @@ export function info(item) {
   if (!categories.length && item.category === 'game' && /联动|剧情|玩法/.test(item.title)) categories.push('游戏联动')
   if (!categories.length) categories.push('其他')
   return { categories, highlight, facts }
+}
+
+// 分享只使用云端主键。原始地址中的管理、预览和其他私有参数不外传。
+export function detailLink(href, cloudId) {
+  if (!Number.isSafeInteger(cloudId) || cloudId < 1) return ''
+  const page = new URL(href)
+  const link = new URL(page.pathname, page.origin)
+  const code = page.searchParams.get('sharecode')
+  if (code) link.searchParams.set('sharecode', code)
+  link.searchParams.set('id', cloudId)
+  return link.href
+}
+
+// 旧收藏按云 ID 保存。仅标记已映射的 ID，避免用户移出心愿单后被重复导入。
+export function importFavorites(state, legacy, items) {
+  if (!Array.isArray(legacy?.favs)) return false
+  const urls = new Map(items.filter(x=>x.cloudId).map(x=>[String(x.cloudId),x.url]))
+  const ids = legacy.favs.map(String)
+  const order = Array.isArray(legacy.favOrder) ? legacy.favOrder.map(String).filter(id=>ids.includes(id)) : []
+  const imported = new Set(state.importedFavs || [])
+  const initial = imported.size
+  for (const id of [...order,...ids]) {
+    const url = urls.get(id)
+    if (!url || imported.has(id)) continue
+    imported.add(id)
+    if (!state.want.includes(url) && !state.got.includes(url)) state.want.push(url)
+  }
+  if (imported.size === initial) return false
+  state.importedFavs = [...imported]
+  return true
 }

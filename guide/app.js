@@ -1,4 +1,4 @@
-import {info} from './info.js'
+import {info,detailLink,importFavorites} from './info.js'
 import {calendar} from './calendar.js'
 import {mergeHistory,needsRecheck,statusFor} from './status.js'
 
@@ -13,22 +13,59 @@ const paths = {
   left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',close:'M5 5l14 14M19 5 5 19'
 }
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`
-const data = await fetch('../data/lianming.json').then(r=>r.json())
-const history = await fetch('../data/status-review.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
+const params = new URLSearchParams(location.search)
+const localHost = ['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+const preview = localHost&&params.get('cloud')!=='1'&&!params.has('id')
+async function readPreview(){
+  const get = path=>fetch(path,{cache:'no-store',signal:AbortSignal.timeout(15000)}).then(r=>r.ok?r.json():null)
+  const data = await get('../data/lianming.json')
+  const snapshot = await get('../data/status-review.json').catch(()=>null)
+  return {...data,items:mergeHistory(data.items,snapshot?.items||[]),cloudReadAt:snapshot?.cloudReadAt}
+}
+const data = preview?await readPreview():await (await import('./cloud.js')).readCloud()
 const day = ()=>new Intl.DateTimeFormat('sv-SE').format(new Date())
 let today=day()
-const items = mergeHistory(data.items,history?.items||[]).map((x,id)=>{
+const items = data.items.map((x,id)=>{
   const pending=needsRecheck(x)
   return {...x,id,...info(pending?{...x,guide:[]}:x),pending,status:statusFor(x,today)}
 })
-const state = JSON.parse(localStorage.getItem('guide.v1') || '{"want":[],"got":[],"follow":[]}')
+function notice(text){
+  const p=document.createElement('p')
+  p.textContent=text
+  $('#notice').append(p)
+}
+if(!preview&&!data.detailsAvailable)notice('暂时只显示基础资料，部分攻略和核实日期不可用。')
+const state={want:[],got:[],follow:[],importedFavs:[]}
+let writable=true
+function memoryOnly(){
+  if(writable)notice('本次更改仅在当前页面有效，刷新后无法保留。')
+  writable=false
+}
+function save(){
+  if(!writable)return
+  try{localStorage.setItem('guide.v1',JSON.stringify(state))}
+  catch{memoryOnly()}
+}
+try{
+  const stored=JSON.parse(localStorage.getItem('guide.v1')||'{}')
+  for(const key of Object.keys(state)){
+    if(stored[key]!==undefined&&!Array.isArray(stored[key]))throw new Error('收藏格式异常')
+  }
+  Object.assign(state,stored)
+}catch{memoryOnly()}
+if(!preview){
+  try{
+    const legacy=JSON.parse(localStorage.getItem('lianming.radar.v1'))
+    if(importFavorites(state,legacy,items))save()
+  }catch{if(writable)notice('旧版收藏暂未导入，原记录仍保留。')}
+}
 let page='发现', cat='全部', shelf='want', slide=0, latest=false, limit=24
 const has = (key,x) => state[key].includes(key==='follow'?x.ip_name:x.url)
 const file = x=> x.url.split('/').pop()
 const picks = ['29117','29096','29131','29152','29081','29143','16.html','1796385872129289.html','29151','29100','28961','18.html','29055','28996','29178','29190','29194']
 const curated = picks.map(f=>items.find(x=>file(x)===f && (f!=='18.html'||x.url.includes('/4927/')) && (f!=='16.html'||x.url.includes('/4893/')))).filter(Boolean)
 const name = x=>x.brand && x.ip_name ? x.brand+' × '+x.ip_name : x.title
-const admin = new URLSearchParams(location.search).get('admin')==='1'
+const admin = preview&&params.get('admin')==='1'
 const localCover = x=>curated.includes(x)?'covers/'+file(x)+'.jpg':''
 const failed = new Set()
 const photos = x=>{
@@ -60,7 +97,8 @@ document.addEventListener('error',e=>{
   main.querySelectorAll(`[data-photo="${x.id}"]`).forEach(el=>el.outerHTML=pic(x,!!el.closest('.art')))
   if(dialog.open&&active===x)showPhoto()
 },true)
-$('footer').textContent = '联名速递　 /　 本地采集 '+data.collectedAt.slice(0,10)+(history?.cloudReadAt?' · 云库快照 '+history.cloudReadAt.slice(0,10):' · 未加载云库快照')+'　 /　 收藏与关注仅保存在此浏览器'
+const source = preview?'本地采集 '+data.collectedAt.slice(0,10)+(data.cloudReadAt?' · 云库快照 '+data.cloudReadAt.slice(0,10):' · 未加载云库快照'):'云端读取 '+new Date(data.readAt).toLocaleString('zh-CN')
+$('footer').textContent = '联名速递　 /　 '+source+'　 /　 收藏与关注仅保存在此浏览器'
 $('nav').innerHTML = ['发现','关注','上新日历','心愿单'].map(p=>`<button data-page="${p}">${icon(p)}${p}</button>`).join('')
 const covers = [
   ['29194','和小狗<wbr>一起过冬','冬日穿搭，和毛孩子也能配一套。'],
@@ -203,6 +241,7 @@ function openDetail(x){
     <div class="gallery" data-photo="${x.id}"></div><section><small>${esc(x.categories.join(' / '))}　·　${x.region==='overseas'?'海外':x.region==='cn'?'国内':'地区待核'}</small>
     <h2>${esc(name(x))}</h2>
     ${x.ip_name?toggle('follow','＋ 关注 '+esc(x.ip_name),'✓ 已关注 '+esc(x.ip_name)):''}
+    ${!preview&&x.cloudId?'<button id="share">复制链接</button>':''}
     ${timeline(x)}
     ${guideDetails(x)}
     <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.date)} 报道 · ${esc(x.source)} ↗</a>
@@ -211,19 +250,42 @@ function openDetail(x){
   showPhoto()
   if(!dialog.open){dialog.showModal();dialog.scrollTop=0}
 }
+async function copyLink(button){
+  const link=detailLink(location.href,active.cloudId)
+  if(!link)return
+  try{
+    await navigator.clipboard.writeText(link)
+    button.textContent='链接已复制'
+  }catch{
+    const field=document.createElement('input')
+    field.readOnly=true
+    field.value=link
+    field.setAttribute('aria-label','长按或按 Ctrl+C 复制链接')
+    button.replaceWith(field)
+    field.select()
+  }
+}
+dialog.onclose=()=>{
+  const url=new URL(location.href)
+  if(!url.searchParams.has('id'))return
+  url.searchParams.delete('id')
+  if(localHost)url.searchParams.set('cloud','1')
+  history.replaceState(null,'',url)
+}
 dialog.onclick=e=>{if(e.target===dialog)$('#close').click()}
 search.oninput=()=>{page='发现';cat='全部';limit=24;render();scrollTo(0,0)}
 document.addEventListener('click',e=>{
   const b=e.target.closest('button')
   if(!b)return
   const d=b.dataset
+  if(b.id==='share')return copyLink(b)
   if(b.id==='close')return dialog.classList.contains('viewer')?zoom():dialog.close()
   if(b.classList.contains('frame'))return zoom()
   if(d.turn)return showPhoto(Number(d.turn))
   if(b.id==='pick'&&admin){
     state.covers ||= {}
     state.covers[active.url]=current
-    localStorage.setItem('guide.v1',JSON.stringify(state))
+    save()
     showPhoto()
     render()
     return
@@ -234,7 +296,7 @@ document.addEventListener('click',e=>{
     state[k]=has(k,x)?state[k].filter(v=>v!==val):[val,...state[k]]
     if(k==='got'&&has(k,x)) state.want=state.want.filter(v=>v!==x.url)
     if(k==='want'&&has(k,x)) state.got=state.got.filter(v=>v!==x.url)
-    localStorage.setItem('guide.v1',JSON.stringify(state))
+    save()
     if(dialog.open)openDetail(x)
   }else if(d.page){
     page=d.page;search.value='';cat='全部';shelf='want';limit=24;scrollTo(0,0)
@@ -263,6 +325,11 @@ function refreshDay(){
 setInterval(refreshDay,60000)
 document.addEventListener('visibilitychange',refreshDay)
 render()
+if(params.has('id')){
+  const match=items.find(x=>String(x.cloudId)===params.get('id'))
+  if(match)openDetail(match)
+  else notice('未找到分享的联名，请核对链接或搜索名称。')
+}
 
 
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { statusFor, mergeHistory } from '../guide/status.js'
 import { verified as sources } from '../guide/verified.js'
+import { detailLink, importFavorites } from '../guide/info.js'
 
 const today = '2026-12-15'
 const old = {url:'old',date:'2026-10-30',start_date:'2026-10-30',phase:'upcoming'}
@@ -48,4 +49,23 @@ assert.equal(saved.brand,'品牌')
 assert.equal(saved.image_url,'https://example.com/a.jpg')
 assert.equal(saved.guide[0].text,'原文')
 assert.equal(mergeHistory([{url:'a',ip_name:'作品'}],[{url:'a',cloud:{brand:'作品'}}])[0].brand,'')
-console.log('活动状态回归通过')
+// 云端空证据或缺失证据时，禁用预览中的标题推断、首批节点和人工核验样本。
+for(const x of [ride,official,{url:Object.keys(sources)[0]}]){
+  assert.equal(statusFor({...x,cloudId:7},today).events.length,0)
+  assert.equal(statusFor({...x,cloudId:7,verification:{checkedAt:'2020-01-01',events:[]}},today).events.length,0)
+}
+assert.equal(statusFor({...ride,cloudId:7,verification},today).events[0].label,'第二波上新')
+const href='https://example.org/guide/?admin=1&preview=1&sharecode=public&cloud=1&id=8#private'
+assert.equal(detailLink(href,42),'https://example.org/guide/?sharecode=public&id=42')
+assert.equal(detailLink(href,0),'')
+const legacy={favs:[2,'8','9','11'],favOrder:['8','2']}
+const items=[{cloudId:2,url:'a'},{cloudId:8,url:'b'},{cloudId:9,url:'c'}]
+const state={want:['d'],got:['c']}
+assert.ok(importFavorites(state,legacy,items))
+assert.deepEqual(state.want,['d','b','a'])
+state.want.pop()
+assert.equal(importFavorites(state,legacy,items),false)
+assert.ok(importFavorites(state,legacy,[...items,{cloudId:11,url:'k'}]))
+assert.deepEqual(state.want,['d','b','k'])
+assert.deepEqual(legacy.favs,[2,'8','9','11'])
+console.log('活动状态、云端隔离、分享链接与旧收藏回归通过')

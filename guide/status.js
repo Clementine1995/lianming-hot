@@ -89,6 +89,7 @@ function validEvent(e){
 }
 
 function evidence(x){
+  if(x.cloudId!=null)return x.verification
   const saved=verified[x.url]
   return saved&&(!x.verification||Date.parse(saved.checkedAt)>Date.parse(x.verification.checkedAt))?saved:x.verification
 }
@@ -102,7 +103,7 @@ export function needsRecheck(x){
 function checkedEvents(x){
   if(needsRecheck(x))return []
   const v=evidence(x)
-  if(!v)return reviewed[x.url]||officialTitle(x)
+  if(!v)return x.cloudId!=null?[]:reviewed[x.url]||officialTitle(x)
   if(!Number.isFinite(Date.parse(v.checkedAt))||!Array.isArray(v.events))return []
   return v.events.filter(validEvent).map(e=>[e.date,e.label,e.scope,e.kind,e.quote])
 }

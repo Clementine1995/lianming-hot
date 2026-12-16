@@ -1,5 +1,7 @@
 # 联名速递（lianming-hot）
 
+**2.0 上线准备**　使用 Node.js 24。日常界面改动运行 `npm test` 和 `npm run release:build`。涉及迁移时运行 `npm run release:prepare`，只读云端，在内存 PostgreSQL 演练，生成独立发布目录。详见 [WorkBuddy 上线与回退手册](guide/RELEASE.md)。正式发布只选指定静态目录，禁止上传整个仓库。
+
 轻量的「品牌 × IP 联名 / 周边」信息采集站。每天自动收集最新的联名信息（茶饮咖啡、游戏、动漫、潮玩卡通等年轻人喜欢的 IP），过滤掉「传闻 / 未定」和过期旧文，写入云数据库，通过一个静态网页展示，按 IP 类型分类 + 国内 / 海外分区。
 
 ## 核心特点

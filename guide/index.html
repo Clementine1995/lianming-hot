@@ -29,10 +29,16 @@
 <nav></nav>
 <label><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" placeholder="搜品牌、IP、周边…" aria-label="搜索联名"></label>
 </div></header>
-<main class="wrap"></main>
+<div class="wrap" id="notice" role="status"></div>
+<main class="wrap"><div class="empty" role="status">正在加载联名信息…<noscript>请启用 JavaScript 后刷新页面。</noscript></div></main>
 <footer></footer>
 <dialog></dialog>
-<script type="module" src="app.js"></script>
+<script type="module">
+  import('./app.js').catch(()=>{
+    document.querySelector('main').innerHTML='<div class="empty" role="alert">联名信息加载失败，请检查网络或访问链接。<button id="retry">重新加载</button></div>'
+    document.querySelector('#retry').onclick=()=>location.reload()
+  })
+</script>
 </html>
 
 

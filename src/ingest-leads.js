@@ -1,15 +1,8 @@
-// 把网页「导出回灌云端」的 JSON 转成 SQL 批次，供 exec_sql 逐条执行写回 collabs 表。
-// 用法：node src/ingest-leads.js [导出的json路径]   （默认 data/local-changes.json）
-// 产出 data/ingest-batches/*.sql：update-*.sql（站长补全）/ delete-*.sql（删除）/ insert-*.sql（采纳的爆料与线索）。
-// 一次只写一条语句（exec_sql 不保证能跑多语句），所以每批一个文件、文件内一条语句。
-import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
-import { resolve } from 'node:path'
+// 只生成审核材料，无云端连接。每次导出独立目录，执行后须核对 RETURNING 的主键。
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const file = resolve(process.argv[2] || fileURLToPath(new URL('../data/local-changes.json', import.meta.url)))
-const data = JSON.parse(readFileSync(file, 'utf8'))
-
-// 前端 item 字段 → 表列名（c1/c2/glyph 是纯前端渲染字段，不入库）
 const COL = {
   title: 'title', brand: 'brand', ip: 'ip_name', product: 'product', url: 'url',
   start: 'start_date', end: 'end_date', cat: 'category', track: 'brand_track',
@@ -17,61 +10,46 @@ const COL = {
   image: 'image_url', dateSource: 'date_source',
 }
 
-const esc = (v) => {
-  if (v == null || v === '') return 'NULL'
-  if (Array.isArray(v)) return "'" + JSON.stringify(v).replace(/'/g, "''") + "'"
-  return "'" + String(v).replace(/'/g, "''") + "'"
+const quote = v => "E'" + v.replaceAll('\\', '\\\\').replaceAll("'", "''") + "'"
+const sqlValue = v => v == null || v === '' ? 'NULL' : quote(Array.isArray(v) ? JSON.stringify(v) : v)
+
+export function planIngest(data) {
+  const statements = [], skipped = []
+  const deleted = new Set((data.deleted || []).map(String))
+  const ids = new Set([...Object.keys(data.overrides || {}), ...deleted])
+  for (const id of ids) {
+    const old = data.before?.[id]
+    if (data.cloudExport !== true || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(old?.id) ||
+        String(old.id) !== id || !/^https?:\/\//i.test(old.url) || !old.title) {
+      skipped.push({ id, reason: '缺初始云行、预览数据或主键不匹配' })
+      continue
+    }
+    // 全行相等保护并发修改。时间格式或列结构变化也会安全地跳过，不能改成只按 ID 重试。
+    const guard = `WHERE c.id = ${id} AND c.url = ${quote(old.url)} AND to_jsonb(c) = to_jsonb(jsonb_populate_record(NULL::public.collabs,${quote(JSON.stringify(old))}::jsonb)) RETURNING c.id, c.url;`
+    if (deleted.has(id)) {
+      statements.push({ id, kind: 'delete', sql: 'DELETE FROM public.collabs AS c ' + guard })
+      continue
+    }
+    const diff = Object.entries(data.changes?.[id] || {}).filter(([k]) => Object.hasOwn(COL, k))
+    if (diff.some(([k, v]) => k === 'url' || !Object.hasOwn(old, COL[k]) ||
+        JSON.stringify(v) !== JSON.stringify(data.overrides[id][k]))) {
+      skipped.push({ id, reason: '原文 URL 变更或字段证据不完整' })
+      continue
+    }
+    const sets = diff.map(([k, v]) => `${COL[k]} = ${sqlValue(v)}`)
+    if (sets.length) statements.push({ id, kind: 'update', sql: `UPDATE public.collabs AS c SET ${sets.join(', ')} ${guard}` })
+  }
+  return { statements, skipped, candidates: data.extra || [] }
 }
 
-const dir = fileURLToPath(new URL('../data/ingest-batches', import.meta.url))
-rmSync(dir, { recursive: true, force: true })
-mkdirSync(dir, { recursive: true })
-let seq = 0
-const emit = (kind, sql) => {
-  const n = String(++seq).padStart(3, '0')
-  writeFileSync(`${dir}/${kind}-${n}.sql`, sql, 'utf8')
-  writeFileSync(`${dir}/${kind}-${n}.oneline.sql`, sql.replace(/\n/g, ' '), 'utf8')
-  return `${kind}-${n}`
+if (fileURLToPath(import.meta.url) === process.argv[1]) {
+  const file = process.argv[2] || new URL('../data/local-changes.json', import.meta.url)
+  const { statements, skipped, candidates } = planIngest(JSON.parse(readFileSync(file, 'utf8')))
+  const root = fileURLToPath(new URL('../data/ingest-batches/', import.meta.url))
+  mkdirSync(root, { recursive: true })
+  const dir = mkdtempSync(join(root, 'batch-'))
+  for (const { id, kind, sql } of statements) writeFileSync(join(dir, `${kind}-${id}.sql`), sql)
+  writeFileSync(join(dir, 'review.json'), JSON.stringify({ skipped, candidates }, null, 2))
+  console.log(`待审核 SQL ${statements.length} 条，跳过 ${skipped.length} 条，新增候选 ${candidates.length} 条，见 ${dir}`)
+  console.log('先核对原始导出及依赖。无返回行时复核并发变化，外键阻止删除时停止。实体变更须复核指纹。')
 }
-
-const warn = []
-const made = { update: [], delete: [], insert: [] }
-
-// 1) 补全：按 id 更新，只有导出里出现的字段才写进 SET
-for (const [id, patch] of Object.entries(data.overrides || {})) {
-  if (!/^\d+$/.test(String(id))) { warn.push(`跳过补全 id=${id}（不是云库行 id，本地新增的条目走 insert）`); continue }
-  const sets = Object.entries(patch)
-    .filter(([k]) => COL[k])
-    .map(([k, v]) => `${COL[k]} = ${esc(v)}`)
-  if (!sets.length) continue
-  made.update.push(emit('update', `UPDATE collabs SET ${sets.join(', ')} WHERE id = ${Number(id)};`))
-}
-
-// 2) 删除
-const delIds = (data.deleted || []).map(Number).filter((n) => Number.isInteger(n) && n > 0)
-for (let i = 0; i < delIds.length; i += 40) {
-  made.delete.push(emit('delete', `DELETE FROM collabs WHERE id IN (${delIds.slice(i, i + 40).join(', ')});`))
-}
-
-// 3) 采纳的爆料 / 线索：extra 里已是表结构（带 _local 标记与合成 id），去掉这两项后 INSERT
-const INSERT_COLS = ['title', 'brand', 'ip_name', 'product', 'url', 'source', 'pub_date', 'category', 'region',
-  'start_date', 'end_date', 'date_source', 'brand_track', 'region_scope', 'cities', 'image_url']
-for (const raw of data.extra || []) {
-  if (!raw.url) { warn.push(`跳过新增「${raw.title || '(无标题)'}」：缺 url`); continue }
-  const row = { ...raw }
-  delete row.id; delete row._local
-  row.collab_type = row.brand ? 'collab' : 'licensing'
-  const cols = [...INSERT_COLS.filter((c) => row[c] != null && row[c] !== ''), 'collab_type']
-  const vals = cols.map((c) => esc(row[c]))
-  // fingerprint 留空：本地新增没有跨源合并依据，写死反而可能撞 uq_collabs_fingerprint
-  made.insert.push(emit('insert', `INSERT INTO collabs (${cols.join(', ')}) VALUES (${vals.join(', ')}) ON CONFLICT (url) DO NOTHING;`))
-}
-
-console.log(`读取 ${file}`)
-console.log(`补全 ${made.update.length} 条 / 删除 ${made.delete.length} 批 / 新增 ${made.insert.length} 条 -> ${dir}`)
-console.log('注意：补全改了 brand/ip_name/title 时，云库里的 fingerprint 不会跟着重算，需要时另跑一次查重清理。')
-if (data.acceptedSubs && data.acceptedSubs.length) {
-  console.log(`（acceptedSubs ${data.acceptedSubs.length} 条已随 extra 一起生成 insert，不重复写）`)
-}
-warn.forEach((w) => console.log('  ! ' + w))
-if (!seq) console.log('没有可回灌的变更。')

@@ -1045,7 +1045,7 @@ async function main() {
   })
 }
 
-export { isCollab, isRumor, isNoise, isNewsStory, detectRegion, fetchHtml }
+export { isCollab, isRumor, isNoise, isNewsStory, detectRegion, fetchHtml, fingerprint, pairKey }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   main().catch((e) => {

@@ -150,6 +150,7 @@ function persist() {
       views: state.views, keywords: state.keywords, leadDays: state.leadDays,
       swEnding: state.swEnding, swFavOnly: state.swFavOnly,
       overrides: state.overrides || {}, deleted: state.deleted || [], extra: state.extra || [],
+      changeBase: state.changeBase || {},
       cat: state.cat, track: state.track, status: state.status, region: state.region,
       window: state.window, sort: state.sort, prefsVer: PREFS_VER,
     }))
@@ -166,6 +167,7 @@ function restore() {
       views: s.views || [], keywords: s.keywords || [], leadDays: s.leadDays ?? 3,
       swEnding: s.swEnding !== false, swFavOnly: !!s.swFavOnly,
       overrides: s.overrides || {}, deleted: s.deleted || [], extra: s.extra || [],
+      changeBase: s.changeBase || {},
       cat: s.cat || 'all', track: s.track || 'all', status: s.status || 'all',
       region: s.region || 'cn', window: s.window || 'active', sort: s.sort === 'ending' ? 'young' : (s.sort || 'young'),
     })
@@ -225,6 +227,7 @@ async function loadData() {
       rows = r.rows
       state.truncated = r.truncated
     }
+    exportRows = new Map(state.preview ? [] : rows.map(r => [String(r.id), r]))
     state.items = rows.map(normalize).filter(Boolean)
     applyLocalMutations()
     state.loading = false
@@ -883,6 +886,7 @@ function saveEdit() {
   }
   const meta = CATMAP[patch.cat]
   patch.c1 = meta.c1; patch.c2 = meta.c2; patch.glyph = pickGlyph(patch.cat, title)
+  rememberExportBase(it.id)
   state.overrides = state.overrides || {}
   state.overrides[it.id] = { ...(state.overrides[it.id] || {}), ...patch }
   Object.assign(it, patch)
@@ -1256,6 +1260,7 @@ function toggleRemind(id) {
   persist(); renderAll()
 }
 function deleteItems(ids) {
+  for (const id of ids) rememberExportBase(id)
   const snapshot = { deleted: [...(state.deleted || [])], extra: [...(state.extra || [])], favs: [...state.favs], favOrder: [...state.favOrder] }
   const removed = state.items.filter((x) => ids.includes(x.id))
   state.deleted = [...new Set([...(state.deleted || []), ...ids])]
@@ -1406,10 +1411,18 @@ function acceptSub(id) {
     applyLocalMutations(); persist(); buildSourceHealth(); renderAll()
   })
 }
+// 仅在首次变更时记录原始云行。刷新后不可用更新的云值给旧草稿补证。
+let exportRows = new Map()
+function rememberExportBase(id) {
+  state.changeBase ||= {}
+  if (state.preview || !exportRows.has(id)) { delete state.changeBase[id]; return }
+  if (state.overrides?.[id] || state.deleted?.includes(id)) return
+  state.changeBase[id] = exportRows.get(id)
+}
 function exportHTML(payload) {
   const text = payload || ''
   return `<div class="sheet">
-    <div class="mhead"><div><h3>导出回灌云端</h3><p>本地的补全、采纳与删除都在浏览器里。下载这份 JSON，再跑 <code style="font-family:var(--font-mono);font-size:12px">node src/ingest-leads.js &lt;json路径&gt;</code> 生成 SQL 写回 collabs 表。</p></div>
+    <div class="mhead"><div><h3>导出回灌云端</h3><p>下载 JSON，再跑 <code style="font-family:var(--font-mono);font-size:12px">node src/ingest-leads.js &lt;json路径&gt;</code> 生成待审核 SQL。预览和缺少原始云行的变更不能回灌，新增只列候选。</p></div>
       <button class="iconbtn" data-close-modal aria-label="关闭">${icon('x')}</button></div>
     <div class="mbody">
       <div class="field"><label>变更内容</label><textarea readonly style="min-height:220px;font-family:var(--font-mono);font-size:11.6px">${esc(text)}</textarea></div>
@@ -1420,8 +1433,19 @@ function exportHTML(payload) {
   </div>`
 }
 function exportPayload() {
+  const before = {}, changes = {}
+  for (const id of new Set([...Object.keys(state.overrides || {}), ...(state.deleted || [])])) {
+    const row = state.changeBase?.[id]
+    if (!row || state.preview || !exportRows.has(id)) continue
+    before[id] = row
+    const original = normalize(row)
+    const diff = Object.entries(state.overrides?.[id] || {}).filter(([k,v]) => JSON.stringify(original[k]) !== JSON.stringify(v))
+    changes[id] = Object.fromEntries(diff)
+    if (!diff.some(([k]) => k === 'start' || k === 'end')) delete changes[id].dateSource
+  }
   return JSON.stringify({
     exportedAt: new Date().toISOString(),
+    cloudExport: !state.preview && exportRows.size > 0, before, changes,
     overrides: state.overrides || {},
     deleted: state.deleted || [],
     extra: state.extra || [],

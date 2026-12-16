@@ -1,0 +1,66 @@
+// WorkBuddy 公开只读接口。管理写入只走受信工具。
+const endpoint='https://lianming.app.workbuddy.host/.cloud/database/rest/'
+const headers={'x-wb-webapp-access-key':'wbpk_xJcfplAzA3ksc3kOcjhCiz_skTBoN3RjKP4OxECxFEmspRn7G2wpQSF',Prefer:'count=exact'}
+
+export async function readTable(table,select,request=fetch){
+  const key=table==='collabs'?'id':'collab_id'
+  async function page(options){
+    const query=new URLSearchParams({select,...options})
+    const res=await request(endpoint+table+'?'+query,{headers,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)})
+    if(!res.ok)throw new Error(table+' HTTP '+res.status)
+    const rows=await res.json()
+    const match=res.headers.get('content-range')?.match(/\/(\d+)$/)
+    // WorkBuddy 跨域未开放 Content-Range，浏览器靠游标追到已知最大 ID。
+    if(!Array.isArray(rows)||(!match&&typeof window==='undefined'))throw new Error(table+' 响应缺少行数')
+    return {rows,count:match?Number(match[1]):null}
+  }
+  const top=await page({select:key,order:key+'.desc',limit:1})
+  if(!top.rows.length&&!top.count)return []
+  const max=top.rows[0]?.[key]
+  if(!Number.isSafeInteger(max)||max<=0)throw new Error(table+' 主键异常')
+  const out=[]
+  let cursor=0
+  while(cursor<max){
+    const {rows,count}=await page({order:key+'.asc',limit:200,and:'('+key+'.gt.'+cursor+','+key+'.lte.'+max+')'})
+    if(!rows.length||(top.count!==null&&count!==top.count-out.length))throw new Error(table+' 分页期间数据变化，请重试')
+    for(const row of rows){
+      const id=row[key]
+      if(!Number.isSafeInteger(id)||id<=cursor||id>max)throw new Error(table+' 分页顺序异常')
+      cursor=id
+      out.push(row)
+    }
+  }
+  if(cursor!==max||(top.count!==null&&out.length!==top.count))throw new Error(table+' 数据不完整')
+  return out
+}
+
+export async function cloudSnapshot(full=false,request=fetch){
+  const fields=full?'*':'id,url,title,brand,ip_name,product,source,pub_date,category,region,image_url,collab_type'
+  const [items,details]=await Promise.all([
+    readTable('collabs',fields,request),
+    readTable('collab_details',full?'*':'collab_id,guide,images,image_source,events,checked_at,state',request)
+      .catch(error=>{console.warn('扩展表不可用',error.message);return null})
+  ])
+  if(!items.length||new Set(items.map(x=>x.url)).size!==items.length)throw new Error('主表为空或链接重复')
+  return {readAt:new Date().toISOString(),items,details:details||[],detailsAvailable:details!==null}
+}
+
+const web=url=>typeof url==='string'&&/^https?:\/\//i.test(url)&&URL.canParse(url)
+export function publicData({items,details,detailsAvailable,readAt}){
+  const published=new Map(details.filter(x=>x.state==='published').map(x=>[x.collab_id,x]))
+  return {readAt,detailsAvailable,items:items.map(x=>{
+    if(!web(x.url)||!x.title)throw new Error('无效来源 '+x.id)
+    const d=published.get(x.id)
+    const guide=Array.isArray(d?.guide)?d.guide.filter(f=>f&&typeof f.text==='string'&&Array.isArray(f.fields)&&web(f.url)):[]
+    const images=Array.isArray(d?.images)?d.images.filter(web).slice(0,6):[]
+    const cover=web(x.image_url)?x.image_url:''
+    return {...x,cloudId:x.id,date:x.pub_date,guide,image_url:cover,
+      images:[...new Set([cover,...images].filter(Boolean))].slice(0,6),
+      image_source:web(d?.image_source)?d.image_source:null,
+      verification:{checkedAt:d?.checked_at,events:Array.isArray(d?.events)?d.events:[]}}
+  })}
+}
+
+export async function readCloud(){
+  return publicData(await cloudSnapshot())
+}

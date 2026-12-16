@@ -11,14 +11,25 @@
     "postreview-status": "node src/audit.js",
     "review-status": "node src/review-status.js",
     "preview": "node src/serve.js",
+    "cloud:snapshot": "node src/cloud-snapshot.js",
+    "migration:plan": "node src/migrate-details.js",
+    "migration:check": "node test/verify-migration.mjs --snapshot",
+    "migration:reconcile": "node src/reconcile.js",
+    "review:import": "node src/import-review.js",
+    "release:build": "node src/release.js",
+    "release:check": "node test/verify-release.mjs",
+    "release:prepare": "npm test && npm run cloud:snapshot && npm run migration:plan && npm run migration:check && npm run release:build && npm run release:check",
     "candidates": "node src/candidates.js",
     "recall": "node src/recall.js",
     "test": "node test/run.mjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=24"
   },
   "dependencies": {
     "cheerio": "^1.2.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
   }
 }
