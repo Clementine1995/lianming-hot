@@ -6,6 +6,8 @@ const $ = s => document.querySelector(s)
 const main = $('main'), dialog = $('dialog'), search = $('input')
 const esc = s => String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const paths = {
+  bag:'M5 7h14l1 14H4L5 7z M9 9V6a3 3 0 0 1 6 0v3 M9 14l2 2 4-4',
+  pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   发现:'M3 11 12 3l9 8v10h-6v-7H9v7H3z',
   关注:'m12 2 3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z',
   上新日历:'M3 5h18v16H3zM7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2',
@@ -163,18 +165,28 @@ function render(change={}){
 }
 function card(x){
   const saved=has('want',x)
+  const marker=x.status.ended?'已结束':x.status.next?.kind==='end'?(x.status.next.date===today?'今日结束':'即将结束'):x.status.next?'即将开始':x.status.old?'留意更新':'活动中'
   return `<article><button data-open="${x.id}">${pic(x)}
-    <strong>${esc(name(x))}</strong><small><span class="${x.status.next?'soon':''}">${esc(x.status.text)}</span> · ${esc(x.highlight||x.categories[0])}</small></button>
+    <span class="card-rule" aria-hidden="true"></span><span class="card-stamp">${marker}</span>
+    <strong>${esc(name(x))}</strong><small class="card-meta"><span class="${x.status.next?'soon':''}">${esc(x.status.text)}</span><i aria-hidden="true"></i><span>${esc(x.highlight||x.categories[0])}</span></small></button>
     <button class="heart" data-key="want" data-id="${x.id}" aria-pressed="${saved}" aria-label="${saved?'移出':'加入'}心愿单">${icon('心愿单')}</button></article>`
 }
 function timeline(x){
   const {timeline,events,old,next}=x.status
+  const [a,b]=timeline
+  const range=timeline.length===2&&events.length===2&&b.final&&a.kind==='start'&&a.scope===b.scope&&a.date<b.date
+  const stamp=e=>`<div><small>${esc(e.label)}</small><time datetime="${e.date}">${e.date.slice(5).replace('-','.')}</time></div>`
   return `<div class="timeline">
-    <b>联名时间</b>
-    ${timeline.map(e=>`<div class="moment ${e===next?'soon':''}">
+    ${range?`<div class="pass">
+      <div class="pass-title">${icon('上新日历')} 联名时间 <span>${a.date.slice(0,4)}${a.date.slice(0,4)!==b.date.slice(0,4)?' – '+b.date.slice(0,4):''}</span></div>
+      <div class="pass-dates">${stamp(a)}<i></i>${stamp(b)}</div>
+      <div class="pass-place">${icon('pin')}${esc(a.scope)}</div>
+      ${[...new Set(events.map(e=>e.quote).filter(Boolean))].map(q=>`<details><summary>查看原文依据</summary><small>${esc(q)}</small></details>`).join('')}
+    </div>`:`<b>联名时间</b>
+    ${timeline.map((e,i)=>`<div class="moment ${e===next?'soon':''}" style="--i:${i}">
       <time>${esc(e.date)}</time><div>${esc(e.label)}${e.kind==='pending'?' · 报道待核':''}
       <small>${esc(e.scope)}</small>
-      ${e.quote?`<details><summary>查看原文依据</summary><small>${esc(e.quote)}</small></details>`:''}</div></div>`).join('')}
+      ${e.quote?`<details><summary>查看原文依据</summary><small>${esc(e.quote)}</small></details>`:''}</div></div>`).join('')}`}
     ${x.pending?'<small>原文有更新，时间与攻略待重新核实。</small>':''}
     ${!timeline.length&&x.date?`<div class="moment"><time>${esc(x.date)}</time>来源发布</div>`:''}
     ${!events.some(e=>e.kind==='end')?'<small>暂未查到结束时间</small>':''}
@@ -183,11 +195,13 @@ function timeline(x){
   </div>`
 }
 function guideDetails(x){
-  return x.facts.map(f=>`<div class="fact"><div><b>${esc(f.fields.join(' · '))}</b><small>取自${esc(f.source)}</small></div>${esc(f.text)}</div>`).join('')
+  return x.facts.map((f,i)=>`<div class="fact" style="--i:${i}"><div><b>${esc(f.fields.join(' · '))}</b><small>取自${esc(f.source)}</small></div>${esc(f.text)}</div>`).join('')
 }
 let active, current, startTouch
 function showPhoto(step=0){
   const list=photos(active), gallery=dialog.querySelector('.gallery')
+  const thumbs=dialog.querySelector('.thumbs')
+  thumbs.replaceChildren()
   if(!list.length){
     dialog.classList.remove('viewer')
     $('#close').setAttribute('aria-label','关闭')
@@ -196,13 +210,15 @@ function showPhoto(step=0){
   }
   const index=(Math.max(0,list.indexOf(current))+step+list.length)%list.length
   current=list[index]
+  if(list.length>1)thumbs.innerHTML=list.map((url,i)=>`<button data-thumb="${i}" aria-label="查看第 ${i+1} 张" aria-pressed="${i===index}"><img src="${esc(url)}" alt="" referrerpolicy="no-referrer"></button>`).join('')
   const focus=gallery.querySelector(':focus')
   gallery.innerHTML=`<button class="frame" aria-label="${dialog.classList.contains('viewer')?'返回详情':'放大查看完整图片'}">
-    <img draggable="false" referrerpolicy="no-referrer" src="${esc(current)}" alt="${esc(name(active))} 第 ${index+1} 张">
+    <img class="wash" draggable="false" referrerpolicy="no-referrer" src="${esc(current)}" alt="">
+    <img class="poster" draggable="false" referrerpolicy="no-referrer" src="${esc(current)}" alt="${esc(name(active))} 第 ${index+1} 张">
   </button>
   ${list.length>1?`<button data-turn="-1" aria-label="上一张图片">${icon('left')}</button>
     <button data-turn="1" aria-label="下一张图片">${icon('right')}</button>
-    <span class="count" aria-live="polite">${index+1} / ${list.length}</span>`:''}
+    <span class="count" aria-live="polite">${String(index+1).padStart(2,'0')} / ${String(list.length).padStart(2,'0')}</span>`:''}
   ${admin&&list.length>1?`<button id="pick" aria-pressed="${current===first(active,list)}">${current===first(active,list)?'当前本地封面':'设为本地封面'}</button>`:''}`
   if(focus){
     const selector=focus.dataset.turn?`[data-turn="${focus.dataset.turn}"]`:focus.id?'#pick':'.frame'
@@ -214,6 +230,24 @@ function zoom(){
   $('#close').setAttribute('aria-label',big?'返回详情':'关闭')
   $('.frame').setAttribute('aria-label',big?'返回详情':'放大查看完整图片')
   dialog.scrollTop=0
+}
+function revealDetail(){
+  const section=dialog.querySelector('.detail-content')
+  if(!section)return
+  const root=section.scrollHeight>section.clientHeight+4?section:dialog
+  const blocks=[...section.children]
+  blocks.forEach((el,i)=>{
+    el.classList.add('reveal-block')
+    el.style.setProperty('--reveal-i',i)
+  })
+  if(!('IntersectionObserver' in window)){
+    blocks.forEach(el=>el.classList.add('revealed'))
+    return
+  }
+  const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{
+    if(entry.isIntersecting){entry.target.classList.add('revealed');observer.unobserve(entry.target)}
+  }),{root,threshold:.08})
+  blocks.forEach(el=>observer.observe(el))
 }
 dialog.oncancel=e=>{
   if(dialog.classList.contains('viewer')){e.preventDefault();zoom()}
@@ -236,19 +270,23 @@ dialog.ontouchend=e=>{
 }
 function openDetail(x){
   if(!dialog.open){active=x;current=first(x,photos(x))}
-  const toggle=(key,a,b)=>`<button data-key="${key}" data-id="${x.id}" aria-pressed="${has(key,x)}">${has(key,x)?b:a}</button>`
+  const toggle=(key,a,b)=>`<button data-key="${key}" data-id="${x.id}" aria-pressed="${has(key,x)}">${key==='follow'?'':icon(key==='want'?'心愿单':'bag')}${has(key,x)?b:a}</button>`
   dialog.innerHTML=`<button id="close" aria-label="关闭">${icon('close')}</button>
-    <div class="gallery" data-photo="${x.id}"></div><section><small>${esc(x.categories.join(' / '))}　·　${x.region==='overseas'?'海外':x.region==='cn'?'国内':'地区待核'}</small>
-    <h2>${esc(name(x))}</h2>
-    ${x.ip_name?toggle('follow','＋ 关注 '+esc(x.ip_name),'✓ 已关注 '+esc(x.ip_name)):''}
-    ${!preview&&x.cloudId?'<button id="share">复制链接</button>':''}
+    <div class="gallery" data-photo="${x.id}"></div><section class="detail-content">
+    <div class="detail-meta"><small>${esc(x.categories.join(' / '))}　·　${x.region==='overseas'?'海外':x.region==='cn'?'国内':'地区待核'}</small>
+    ${x.ip_name?toggle('follow','＋ 关注 '+esc(x.ip_name),'✓ 已关注 '+esc(x.ip_name)):''}</div>
+    <div class="detail-kicker"><span>${x.status.ended?'已结束':x.status.next?.kind==='end'?(x.status.next.date===today?'今日结束':'即将结束'):x.status.next?'下一波':'联名档案'}</span><small>${esc(x.categories[0]||'联名')}</small></div>
+    <h2>${x.brand&&x.ip_name?esc(x.brand)+' <span>×</span> '+esc(x.ip_name):esc(x.title)}</h2>
     ${timeline(x)}
     ${guideDetails(x)}
-    <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.date)} 报道 · ${esc(x.source)} ↗</a>
-    ${x.image_source&&photos(x).length?`<a href="${esc(x.image_source)}" target="_blank" rel="noopener noreferrer">图片出处 ↗</a>`:''}</section>
-    <div class="actions">${toggle('want','♡ 加入心愿单','♥ 已加入心愿单')}${toggle('got','标记入手','✓ 已入手')}</div>`
+    <div class="detail-source"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.source)} ↗</a>
+    <small>${x.date?esc(x.date.replaceAll('-','.'))+' 报道':''}</small>
+    ${!preview&&x.cloudId?'<button id="share">复制链接</button>':''}</div>
+    ${x.image_source&&photos(x).length?`<a href="${esc(x.image_source)}" target="_blank" rel="noopener noreferrer">图片出处 ↗</a>`:''}<div class="thumbs"></div></section>
+    <div class="actions">${toggle('want','加入心愿单','已加入心愿单')}${toggle('got','标记入手','已入手')}</div>`
   showPhoto()
   if(!dialog.open){dialog.showModal();dialog.scrollTop=0}
+  revealDetail()
 }
 async function copyLink(button){
   const link=detailLink(location.href,active.cloudId)
@@ -282,6 +320,12 @@ document.addEventListener('click',e=>{
   if(b.id==='close')return dialog.classList.contains('viewer')?zoom():dialog.close()
   if(b.classList.contains('frame'))return zoom()
   if(d.turn)return showPhoto(Number(d.turn))
+  if(d.thumb!==undefined){
+    current=photos(active)[Number(d.thumb)]
+    showPhoto()
+    dialog.querySelector(`[data-thumb="${d.thumb}"]`)?.focus({preventScroll:true})
+    return
+  }
   if(b.id==='pick'&&admin){
     state.covers ||= {}
     state.covers[active.url]=current
