@@ -21,6 +21,31 @@ export function info(item) {
   return { categories, highlight, facts }
 }
 
+export function cardCaption(x) {
+  if (x.caption) return x.caption
+  const uncertain = /[?？…]|\.\.\.|传闻|网传|或将|疑似|据传|爆料|尚未官宣/
+  if (x.pending || uncertain.test(x.title)) return ''
+  const compact = s => s.replace(/[\s《》]/g,'').toLowerCase()
+  const names = [x.brand,x.ip_name].filter(Boolean).map(compact)
+  const clean = s => s && s.length <= 20 && !uncertain.test(s) && compact(s)!==compact(x.title)
+    && !names.some(name=>compact(s).includes(name))
+  const fact = x.facts?.find(f=>f.text===x.highlight)
+  if (clean(x.highlight) && (!fact || fact.fields.some(v=>['商品','赠品','款式'].includes(v)))) return x.highlight
+  if (clean(x.product)) return x.product
+
+  // 仅在标题开头能对上联名双方时，摘取后面的商品短句。
+  const [left,right,extra] = x.title.replace(/[《》]/g,'').split(/\s*×\s*/)
+  if (right && !extra && names.length===2 && names.includes(compact(left))) {
+    const second = names[0]===compact(left) ? x.ip_name : x.brand
+    if (right.startsWith(second)) {
+      const tail = right.slice(second.length).replace(/^[\s|｜]+/,'').replace(/[!！~～]+$/,'')
+      if (clean(tail) && /系列首发|盒|背包|手办|鞋款|周边|手表|套餐|配件|挂件|茶饮|毛绒|耳机|手串|装扮|玩偶/.test(tail)) return tail
+    }
+  }
+  const scope = x.status?.next?.scope
+  return scope && scope.length<=26 && !compact(x.title).includes(compact(scope)) && scope!=='授权方标题明示' ? scope : ''
+}
+
 // 分享只使用云端主键。原始地址中的管理、预览和其他私有参数不外传。
 export function detailLink(href, cloudId) {
   if (!Number.isSafeInteger(cloudId) || cloudId < 1) return ''

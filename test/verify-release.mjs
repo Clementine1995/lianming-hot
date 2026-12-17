@@ -10,7 +10,7 @@ const dir=new URL('releases/'+revision+'/',data)
 const names=readdirSync(dir,{recursive:true,withFileTypes:true}).filter(f=>!f.isDirectory())
 assert.equal(names.length,Object.keys(files).length)
 for(const [file,sha] of Object.entries(files)){
-  assert.match(file,/^(candidate|live|fallback)\/(?:guide\/|legacy\/)?(?:index\.html|v-[a-f0-9]{16}\/(?:assets\/|covers\/)?[\w.-]+\.(?:css|js|jpg))$/)
+  assert.match(file,/^(candidate|live|fallback)\/(?:guide\/|legacy\/)?(?:index\.html|v-[a-f0-9]{16}\/(?:(?:assets\/|covers\/)?[\w.-]+\.(?:css|js|jpg)|courier(?:-full|-reach)?\.png|fonts\/xiaolai-preview\/(?:style\.css|OFL\.txt|4306-sub\d+\.woff2)))$/)
   assert(!file.includes('preview-data'))
   const body=readFileSync(new URL(file,dir))
   assert.equal(createHash('sha256').update(body).digest('hex'),sha)
@@ -24,6 +24,21 @@ for(const [file,sha] of Object.entries(files)){
 for(const path of ['candidate/index.html','candidate/guide/index.html','live/index.html','live/legacy/index.html','fallback/index.html'])assert(files[path])
 assert.equal(files['candidate/index.html'],files['fallback/index.html'])
 assert.equal(files['candidate/guide/index.html'],files['live/index.html'])
+for(const entry of ['candidate/guide/','live/','live/guide/']){
+  const prefix=entry+'v-'+revision+'/'
+  const html=readFileSync(new URL(entry+'index.html',dir),'utf8')
+  assert.equal(html.match(new RegExp('v-'+revision+'/courier\\.png','g'))?.length,3)
+  assert(files[prefix+'courier.png'])
+  const style=readFileSync(new URL(prefix+'style.css',dir),'utf8')
+  assert(files[prefix+'courier-full.png'])
+  assert(files[prefix+'courier-reach.png'])
+  assert.match(style,/url\(['"]?(?:\.\/)?courier-full\.png['"]?\)/)
+  assert.match(style,/url\(['"]?(?:\.\/)?courier-reach\.png['"]?\)/)
+  const font=prefix+'fonts/xiaolai-preview/'
+  assert(files[font+'OFL.txt'])
+  const css=readFileSync(new URL(font+'style.css',dir),'utf8')
+  for(const [,name] of css.matchAll(/url\('\.\/(.+?\.woff2)'\)/g))assert(files[font+name],name)
+}
 const snap=read('cloud-snapshot')
 const manifest=read('migration/latest')
 assert.equal(createHash('sha256').update(JSON.stringify(snap)).digest('hex'),manifest.baseline)
