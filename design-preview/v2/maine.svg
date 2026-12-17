@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>抱着白信封的烟灰色缅因小邮差</title>
+  <defs>
+    <linearGradient id="fur" x2=".25" y2="1">
+      <stop stop-color="#23242b"/><stop offset=".56" stop-color="#43464d"/><stop offset="1" stop-color="#23252e"/>
+    </linearGradient>
+    <linearGradient id="iris" x2="0" y2="1">
+      <stop stop-color="#8d994d"/><stop offset="1" stop-color="#eef194"/>
+    </linearGradient>
+    <g id="eye">
+      <path d="M-12-6Q-1-10 10-3C16 12-10 15-12-6Z" fill="url(#iris)" stroke="#181921" stroke-width="2.5"/>
+      <ellipse cx="2" cy="0" rx="5.7" ry="7.6" fill="#12131a"/>
+      <circle cx="0" cy="-3.5" r="2.5" fill="white"/>
+    </g>
+  </defs>
+  <path fill="#23252d" d="M25 65L7 99L19 95L12 110L26 106L24 116L45 111L92 112L108 115L104 103L117 108L108 90L117 93L105 65Z"/>
+  <path fill="url(#fur)" stroke="#21232b" stroke-width="2" stroke-linejoin="round" d="M18 47Q14 18 19 11Q26 8 51 36L59 32L58 35L66 32L65 36L84 38Q102 25 114 21Q113 33 105 51L111 62L106 61Q108 73 117 81L107 79L114 88Q103 89 96 86Q80 101 59 95L38 87L24 93L26 86L9 88L17 77L6 79Q14 68 15 56L9 59Z"/>
+  <path fill="#22242c" d="M18 16Q16 8 5 1Q15 4 21 12L18 3L28 16ZM107 26L119 13L115 20L127 12Q118 20 113 28Z"/>
+  <path fill="#63616a" d="M22 18Q20 33 26 46L43 38Q31 23 22 18M109 27L90 41L100 48Z"/>
+  <path fill="#31333c" d="M19 46L21 32L27 41L28 35L36 42ZM96 47L104 38L103 45L109 40L104 54Z"/>
+  <path fill="#5c6066" d="M21 59Q31 49 44 50L37 54L42 54L29 59L31 56ZM88 55L100 51L98 55L105 59ZM14 73L29 66L24 72L34 70L20 81L22 75ZM58 38L68 49L67 42L76 46L72 38Z"/>
+  <use href="#eye" transform="translate(51 63)"/>
+  <use href="#eye" transform="translate(92 64) scale(-.83 .94)"/>
+  <path fill="#666b71" d="M53 81Q53 74 66 73L72 63L80 72Q94 74 93 82Q92 89 77 87Q57 91 53 81Z"/>
+  <path fill="#92999b" d="M69 73L73 67L78 74Z"/>
+  <path fill="#181921" d="M69 75Q75 73 82 75Q81 79 76 81Q70 79 69 75"/>
+  <g fill="none" stroke-linecap="round">
+    <path stroke="#1c1d26" stroke-width="2" d="M76 80Q73 85 67 83M76 80Q79 85 84 83"/>
+    <path stroke="#8d9298" stroke-width="1.4" d="M50 77Q24 73 2 77M49 80Q22 81 4 91M97 77L125 76M96 80Q113 81 126 87"/>
+  </g>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <g transform="rotate(-5 65 106)">
+      <rect x="35" y="89" width="60" height="34" rx="5" fill="white" stroke="#242632" stroke-width="3"/>
+      <path d="M39 94L65 111L91 94M39 119L54 104M91 119L76 104" stroke="#686976" stroke-width="3" fill="none"/>
+      <path fill="#ffe581" stroke="#534737" stroke-width="2" d="M65 116C47 105 60 97 65 104C70 97 83 105 65 116Z"/>
+    </g>
+    <path d="M22 108Q19 96 33 95Q46 95 44 106Q42 114 32 114Q24 114 22 108M86 103Q83 91 97 90Q110 90 108 101Q106 109 96 109Q88 109 86 103" fill="#4c5059" stroke="#21232b" stroke-width="3"/>
+    <path d="M29 112V107M36 112V107M93 107V102M100 107V102" stroke="#21232b" stroke-width="2.5"/>
+  </g>
+</svg>
