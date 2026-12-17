@@ -152,7 +152,26 @@ document.addEventListener('error',e=>{
 },true)
 const source = preview?'本地采集 '+data.collectedAt.slice(0,10)+(data.cloudReadAt?' · 云库快照 '+data.cloudReadAt.slice(0,10):' · 未加载云库快照'):'云端读取 '+new Date(data.readAt).toLocaleString('zh-CN')
 $('footer').textContent = '联名速递　 /　 '+source+'　 /　 收藏与关注仅保存在此浏览器'
-$('nav').innerHTML = ['发现','关注','上新日历','心愿单'].map(p=>`<button data-page="${p}">${icon(p)}${p}</button>`).join('')
+const stickers = {
+  发现:`<rect x="5" y="11" width="22" height="17" rx="3" fill="#fff3d8"/>
+    <path d="M9 28v-7a3.5 3.5 0 0 1 7 0v7" fill="#f9aec2"/>
+    <rect x="20" y="18.5" width="4" height="5" rx="1" fill="#b7e6e6"/>
+    <path d="M3 12l3-6q.6-1 2-1h16q1.4 0 2 1l3 6q0 6-6.5 2-3.5 4-6.5 0-3 4-6.5 0Q3 18 3 12Z" fill="#ff90a9"/>
+    <path d="M11 6h3l-.5 7q-1.5 2-3.5 0ZM18 6h3l1 7q-2 2-3.5 0Z" fill="#fffaf3" stroke="none"/>`,
+  关注:`<path d="M14 5q2-4 4 0l3.2 6 6 .9q4 .6 1.3 3.6l-4.8 4.8 1 6q.5 4-3.2 2L16 25.5l-5.5 2.8q-3.7 2-3.2-2l1-6-4.8-4.8q-2.7-3 1.3-3.6l6-.9Z" fill="#ffda68"/>
+    <path d="M12 15.5v1m8-1v1m-6 2q2 2.4 4 0"/>
+    <path d="M25 3v5m-2.5-2.5h5" stroke="#df8555"/>`,
+  上新日历:`<rect x="4" y="6" width="24" height="22" rx="4" fill="#fffdf6"/>
+    <path d="M4 13v-3q0-4 4-4h16q4 0 4 4v3Z" fill="#cfb8ff"/>
+    <path d="M10 3v5m12-5v5M9 18h2m4 0h2m4 0h2M9 23h2m4 0h2"/>
+    <path d="M22 25c-6-4 0-6 0-3 0-3 6-1 0 3" stroke="#ed7096" fill="#ed7096" stroke-width="1"/>`,
+  心愿单:`<path d="M3 13 14 5q2-1.5 4 0l11 8v12q0 3-3 3H6q-3 0-3-3Z" fill="#ffdda0"/>
+    <path d="M16 22C-3 10 10-1 16 7 22-1 35 10 16 22Z" fill="#ff87a9"/>
+    <path d="M10 10q0-2 2-2" stroke="white"/>
+    <path d="m3 13 13 8 13-8v12q0 3-3 3H6q-3 0-3-3ZM4 27l9-7m15 7-9-7" fill="#fff3df"/>`
+}
+$('nav').innerHTML = Object.entries(stickers).map(([p,art])=>`<button data-page="${p}">${icon(p)}
+  <svg class="sticker" aria-hidden="true" viewBox="0 0 32 32">${art}</svg>${p}</button>`).join('')
 const covers = [
   ['29117','爱心小熊的甜梦'],
   ['29194','和小狗一起过冬'],
@@ -207,7 +226,7 @@ function matches(x,category){
 function render(){
   $('#wish').setAttribute('aria-pressed',page==='心愿单')
   const q=search.value.replace(/\s+/g,'').toLowerCase()
-  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.page===page))
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.page===page?'page':'false'))
   if(page==='上新日历'){
     main.replaceChildren(calendar(items,new Set(state.want),openDetail))
     return

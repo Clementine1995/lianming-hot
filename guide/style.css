@@ -100,12 +100,10 @@ article :has(+.meta){margin-bottom:12px}
 }
 @media(max-width:600px){
  body{font-size:13px}
- header{height:61px;gap:7px}
+ header{height:61px;gap:14px}
  .logo{font-size:21px}
  .logo img{width:48px;margin-right:3px}
  header label{padding:7px 9px;flex:1;min-width:0;gap:4px;font-size:12px}
- #wish{height:36px;font: bold 13px "Microsoft YaHei",sans-serif;gap:3px;padding:0 9px 0 6px}
- #wish svg{width:18px}
  .hero,.topic{height:125px;border-radius:17px;font-size:11px}
  .feature .photo{width:57%;mask-image:linear-gradient(90deg,transparent,#000 23%)}
  .copy small,.topic small{font-size:11px;padding:3px 7px}
@@ -129,18 +127,13 @@ article :has(+.meta){margin-bottom:12px}
 @container (width < 60px){.kind>span{padding-inline:3px;font-size:11px}}
 @container (width < 51px){.kind span span{display:none}}
 @container (width < 29px){.kind>span{display:none}}
-@media(max-width:380px){
- header{height:auto;flex-wrap:wrap;padding:10px 0;justify-content:space-between}
- header label{order:1;flex-basis:100%}
-}
-
 
 svg{width:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav,nav button,.turn,.turn button{display:flex;align-items:center}
 nav{gap:22px;white-space:nowrap}
 nav button{gap:4px;font-weight:bold}
-nav .on,.soon{color:var(--red)}
-nav [data-page="心愿单"]{display:none}
+nav [aria-current=page],.soon{color:var(--red)}
+nav .sticker,nav [data-page="心愿单"]{display:none}
 h1{font:bold 25px var(--hand);margin:12px 0 20px}
 .feature{width:100%;height:100%;text-align:left}
 .copy{display:block}
@@ -163,12 +156,24 @@ footer{text-align:center;color:#876876;font-size:12px;padding:40px 4% 12px;line-
 #toast{z-index:5}
 .empty #retry,#more{display:block;margin:26px auto 0;padding:10px 22px;background:#ffeff5;color:#b22e62;border-radius:32px}
 @media(max-width:900px){
- body{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+ html{--tab-height:calc(66px + env(safe-area-inset-bottom));scroll-padding-bottom:var(--tab-height)}
+ body{padding-bottom:var(--tab-height);margin-bottom:0}
  .tabs button{padding-inline:12px}
- nav{position:fixed;left:0;bottom:0;width:100%;background:#fffaf9f7;z-index:4;border-top:1px solid #f3dce5;gap:0;justify-content:space-around;padding:7px 0 calc(7px + env(safe-area-inset-bottom))}
- nav button,nav [data-page="心愿单"]{display:flex;flex-direction:column;gap:3px;width:24%;font-size:12px}
- nav .on svg{fill:#ffd1e4}
- #toast{bottom:calc(78px + env(safe-area-inset-bottom))}
+ #wish,nav button>svg:first-child{display:none}
+ nav [data-page="心愿单"]{display:flex}
+ nav{position:fixed;inset:auto 0 0;z-index:4;height:var(--tab-height);padding:6px max(6px,50vw - 290px) calc(5px + env(safe-area-inset-bottom));gap:0;border-top:1px solid #f4cbda;border-radius:22px 22px 0 0;background:#fffdf8;box-shadow:0 -4px 16px #9d446413}
+ nav button{flex:1;position:relative;isolation:isolate;flex-direction:column;justify-content:center;gap:1px;height:100%;border-radius:17px;color:#664955;font:bold 13px/17px var(--hand);-webkit-tap-highlight-color:transparent}
+ nav .sticker{display:block;width:28px;stroke:#664351;stroke-width:1.85}
+ nav [aria-current=page]{color:#b92358}
+ nav [aria-current=page]::before{content:"";position:absolute;z-index:-1;inset:0;margin:auto;width:min(76px,94%);border-radius:18px;background:#ffe0e9;outline:1px dashed #fc9cb8;outline-offset:-3px}
+ nav [aria-current=page]::after{content:"";position:absolute;left:calc(50% + 16px);top:7px;width:8px;height:10px;background:#ed799b;clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%)}
+ nav [aria-current=page] .sticker{transform:translateY(-1px) rotate(-5deg) scale(1.08)}
+ nav button:active .sticker{transform:scale(.9)}
+ #toast{bottom:calc(var(--tab-height) + 14px)}
+ @media(prefers-reduced-motion:no-preference){
+  nav [aria-current=page] .sticker{animation:tab-pop .34s ease-out}
+  @keyframes tab-pop{from{transform:scale(.86)}55%{transform:translateY(-4px) rotate(-10deg) scale(1.19)}}
+ }
 }
 @media(max-width:600px){
  .tabs button{padding-inline:1.9vw}
