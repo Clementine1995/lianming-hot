@@ -5,20 +5,31 @@ import { readFile } from 'node:fs/promises'
 import { join, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { extractGuide } from './guide.js'
+import { guideIssue } from '../guide/info.js'
 import { pickDateContext, dateWithdrawn } from '../guide/date-evidence.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const replay = process.argv.includes('--replay-guide')
-const port = Number(process.env.PORT || (replay ? 8322 : 8321))
+const pilot = process.argv.includes('--pilot')
+const port = Number(process.env.PORT || (pilot ? 8324 : replay ? 8322 : 8321))
 // 旧快照也可回放日期规则。只发摘录，正文缓存不对浏览器开放。
-async function previewData() {
+async function previewData(path) {
   const read = async path => JSON.parse(await readFile(join(root, path), 'utf8'))
-  const data = await read('data/lianming.json')
+  const data = await read(path)
   const cache = await read('data/guide-cache.json').catch(e=>{if(e.code==='ENOENT')return {};throw e})
+  if (path==='/data/status-review.json') {
+    for (const row of data.items) {
+      if (row.local?.guide?.length) row.local.guideProblem=guideIssue(row.local,cache)
+    }
+    return JSON.stringify(data)
+  }
+  data.replayGuide=replay
   const types = replay && new Map((await read('sources.json')).sources.map(s => [s.id, s.type]))
   for (const x of data.items) {
     const body=cache[x.url]
     if(replay) x.guide=extractGuide(x,body?.text,types.get(x.sourceId))
+    x.guideProblem=guideIssue(x,cache)
+    if(x.guideProblem)x.guide=[]
     if(body && !(Date.parse(x.dateContextAt)>=Date.parse(body.at))) Object.assign(x,{
       dateContext:pickDateContext(x,body),dateWithdrawn:dateWithdrawn(x,body),dateContextAt:body.at})
   }
@@ -40,6 +51,17 @@ createServer(async (req, res) => {
   catch { res.writeHead(400).end(); return }
   if (p === '/') p = '/index.html'
   else if (p.endsWith('/')) p += 'index.html'
+  if (pilot && p==='/data/pilot.json') {
+    const view=new URLSearchParams(req.url.split('?')[1]).get('view')
+    if (!['all','new','compare','ready'].includes(view)) return res.writeHead(400).end()
+    try {
+      const {preview}=await import('../pilot/preview.mjs')
+      const data=preview(view)
+      res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'})
+      res.end(JSON.stringify(data))
+    } catch { res.writeHead(503).end('review unavailable') }
+    return
+  }
   const file = join(root, p)
   if (!file.startsWith(root) || !/^\/(?:index\.html|(?:assets|guide|design-preview)\/[\w./-]+|data\/(?:lianming|status-review)\.json)$/.test(p) || p.includes('..')) {
     res.writeHead(403)
@@ -47,7 +69,7 @@ createServer(async (req, res) => {
     return
   }
   try {
-    const body = p === '/data/lianming.json' ? await previewData() : await readFile(file)
+    const body = p.startsWith('/data/') ? await previewData(p) : await readFile(file)
     res.writeHead(200, { 'Content-Type': (MIME[extname(file)] || 'application/octet-stream') + '; charset=utf-8' })
     res.end(body)
   } catch {
@@ -55,5 +77,5 @@ createServer(async (req, res) => {
     res.end('not found')
   }
 }).listen(port, '127.0.0.1', () => {
-  console.log(`preview: http://127.0.0.1:${port}/index.html?preview=1`)
+  console.log(`preview: http://127.0.0.1:${port}/${pilot?'guide/?pilot=all':'index.html?preview=1'}`)
 })

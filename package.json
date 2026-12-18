@@ -13,6 +13,11 @@
     "review-status": "node src/review-status.js",
     "follow-up": "node src/review-status.js --local-only && node src/audit.js",
     "preview": "node src/serve.js",
+    "pilot:daily": "node pilot/run.mjs --review",
+    "pilot:review": "node pilot/handoff.mjs",
+    "pilot:plan": "node pilot/handoff.mjs --plan",
+    "pilot:preview": "node src/serve.js --pilot",
+    "pilot:test": "node --test pilot/*.test.mjs",
     "cloud:snapshot": "node src/cloud-snapshot.js",
     "migration:plan": "node src/migrate-details.js",
     "migration:check": "node test/verify-migration.mjs --snapshot",
@@ -23,7 +28,7 @@
     "release:prepare": "npm test && npm run cloud:snapshot && npm run migration:plan && npm run migration:check && npm run release:build && npm run release:check",
     "candidates": "node src/candidates.js",
     "recall": "node src/recall.js",
-    "test": "node test/run.mjs"
+    "test": "node test/run.mjs && npm run pilot:test"
   },
   "engines": {
     "node": ">=24"

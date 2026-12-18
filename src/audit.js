@@ -5,8 +5,8 @@ import { roleOf } from './dicts.js'
 import { buildQueue, dateReview, mediaName, pairKey } from './review-status.js'
 import { planSearch } from './follow-up.js'
 import { mergeHistory, needsRecheck, statusFor } from '../guide/status.js'
-import { applyDateEvidence } from '../guide/date-evidence.js'
-import { info, placeholderIp, validGuideFact } from '../guide/info.js'
+import { applyDateEvidence, applyGuideEvidence } from '../guide/date-evidence.js'
+import { info, placeholderIp, guideCoverage, guideIssue } from '../guide/info.js'
 
 const norm = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s\p{P}]/gu, '')
 const web = url => typeof url === 'string' && /^https?:\/\/[^/\s]+/i.test(url) && URL.canParse(url)
@@ -16,7 +16,7 @@ const ratio = (n, total) => total ? (100 * n / total).toFixed(1) + '%' : '—'
 const saleType = e => e.kind !== 'start' ? '' : /预约|预订|预购|预售/.test(e.label) ? '预约' :
   /发售|开售|开卖|开放购买|上新|上市|套餐上线|周边上线/.test(e.label) ? '开售' : ''
 
-function inspect(items, queue, today, history, bodies) {
+function inspect(items, queue, today, history) {
   const counts = { 记录: items.length, 重复链接: items.length - new Set(items.map(x => x.url)).size,
     疑似重复组: 0, 可能不同款或波次组: 0, 方向疑似反转: 0, 有攻略: 0, 缺图: 0, 多图: 0, 图片异常: 0,
     缺结束日: 0, 日期冲突: 0, 预告过期: 0, 有可信节点: 0, 可信节点数: 0, 待人工复核: 0,
@@ -54,33 +54,25 @@ function inspect(items, queue, today, history, bodies) {
       if (x.source?.startsWith('新创华授权') && x.title?.includes(x.brand + x.ip_name) &&
           roleOf(x.brand) !== 'brand') risks.add('授权标题前缀待核')
     }
-    if (x.guide != null && (!Array.isArray(x.guide) || x.guide.some(g => !validGuideFact(x, g)))) risks.add('攻略证据不全')
-    if (bodies && x.guide?.length && !risks.has('攻略证据不全')) {
-      const raw = /#d\d+$/.test(x.url) ? x.snippet : bodies[x.url]?.text
-      if (!raw) risks.add('攻略原文缺失')
-      else {
-        const quotes = new Set(raw.split(/[。；;\n]/).map(s => s.replace(/\s+/g, ' ').trim()))
-        if (x.guide.some(f => !quotes.has(f.text))) risks.add('攻略原句不符')
-      }
-    }
+    if (x.guideProblem) risks.add(x.guideProblem)
     const pending = needsRecheck(record)
     if (pending) risks.add('正文变化待核')
-    const { facts, categories } = info(pending || risks.has('攻略原句不符') ? { ...x, guide: [] } : x)
+    const { facts, categories } = info({...record,pending})
     const key = pairKey(x)
-    const review = dateReview(x, events, timeline, today, key ? pairs.get(key) : undefined, facts)
+    const review = dateReview(x, events, timeline, today, key ? pairs.get(key) : undefined, facts.filter(f=>!f.linked))
     if (review) risks.add(review.urgent ? '近期节点待核' : '普通节点待核')
-    const tags = new Set(facts.flatMap(g => g.fields))
+    const {tags,product,path} = guideCoverage(facts)
     if (facts.length) counts.有攻略++
+    if (facts.some(f=>f.linked)) inc(counts,x.purchase?'人工补充攻略':'关联正文补充攻略')
     for (const f of tags) inc(fields, f)
-    const product = tags.has('商品') || tags.has('赠品')
-    const path = tags.has('获取方式') || tags.has('渠道') || tags.has('门店')
     if (product && path) counts.有购买路径++
     const missing = []
     for (const e of events) {
       const sale = saleType(e)
-      if (sale && e.date >= today && Date.parse(e.date) - Date.parse(today) <= 7 * 86400000 && (!product || !path)) {
+      const match=guideCoverage(facts,e)
+      if (sale && e.date >= today && Date.parse(e.date) - Date.parse(today) <= 7 * 86400000 && (!match.product || !match.path)) {
         risks.add('近期缺购买攻略')
-        missing.push(e.date + ' ' + e.label + ' 缺' + (product ? '获取方式' : path ? '商品' : '商品和获取方式'))
+        missing.push(e.date + ' ' + e.label + ' 缺' + (match.product ? '获取方式' : match.path ? '商品' : '商品和获取方式'))
       }
       if (!key || !['cn','overseas'].includes(x.region)) continue
       const slot = [key, x.region === 'cn' ? '国内' : '海外', e.date,
@@ -166,18 +158,22 @@ function reviewStats(queue) {
   return { size: queue.items.length, reasons }
 }
 
-export function buildAudit({ items, collectedAt }, coverage = {}, review = {}, previous = {}, today = new Date(Date.now() + 28800000).toISOString().slice(0, 10), { leads = {}, bodies } = {}) {
+export function buildAudit({ items, collectedAt }, coverage = {}, review = {}, previous = {}, today = new Date(Date.now() + 28800000).toISOString().slice(0, 10), { leads = {}, bodies, reviewed=true } = {}) {
   const rows = buildQueue(review.items || [], [], items, today,{bodies})
   const queue = new Map(rows.map(x => [x.url, x]))
   const records=mergeHistory(items,rows)
   const byUrl=new Map(records.map(x=>[x.url,x]))
-  const current = inspect(applyDateEvidence(items.map(x=>{
+  const check=(list,history)=>{
+    const dated=applyDateEvidence(list,{bodies}).map(x=>({...x,guideProblem:guideIssue(x,bodies)}))
+    return inspect(applyGuideEvidence(dated,{bodies,reviewed}),queue,today,history)
+  }
+  const current = check(items.map(x=>{
     const row = queue.get(x.url)
     const {dateReports,also_urls,dateContext,dateWithdrawn,dateContextAt}=byUrl.get(x.url)
     return {...x,dateReports,also_urls,dateContext,dateWithdrawn,dateContextAt,
       verification:row.verification || x.verification,changedAt:row.changedAt || x.changedAt}
-  }),{bodies}), queue, today, false, bodies)
-  const merged = inspect(applyDateEvidence(records,{bodies}), queue, today, true)
+  }),false)
+  const merged = check(records,true)
   const baseline = previous.collectedAt === collectedAt ? previous.baseline :
     previous.collectedAt && { collectedAt: previous.collectedAt, current: previous.current.summary, merged: previous.merged.summary }
   const batch = collectedAt && coverage.collectedAt === collectedAt ? coverage : null
@@ -213,7 +209,7 @@ export function markdown(report) {
     ...quality.errors.map(s => '- 阻塞　' + clean(s)), ...quality.warnings.map(s => '- 提醒　' + clean(s)),
     '', '有效攻略 ' + ratio(c.有攻略, c.记录) + '，购买路径 ' + ratio(c.有购买路径, c.记录) +
     '，茶饮咖啡有图 ' + c.茶饮咖啡有图 + '/' + c.茶饮咖啡 + '（' + ratio(c.茶饮咖啡有图, c.茶饮咖啡) + '）。',
-    '购买路径按商品或赠品同时有获取方式、渠道或门店计算。正文变化待核的旧攻略不计入覆盖。')
+    '购买路径按商品或赠品同时有获取方式、渠道或门店计算。按报道 URL 计数，同场多稿不等于多场。人工补充和关联正文单列，正文变化待核的旧攻略不计入覆盖。')
   if (recall?.groundTruth) {
     lines.push('', '盘点小节按双方匹配，同一组合跨期可重复，不能据此判断同款或同波次。',
       '- 全库命中 ' + recall.hitAll + '/' + recall.groundTruth + '，排除盘点 ' + recall.hitWithoutDigest + '/' + recall.groundTruth +
@@ -294,7 +290,8 @@ export function writeAudit({ write = true } = {}) {
   const all = report.merged.summary.counts
   console.log(`质量检查【${report.quality.status}】本轮 ${c.记录} 条，含历史 ${all.记录} 条，${write ? '详见 data/audit.md' : '未写文件'}`)
   console.log(`活动日期复核（含历史）优先 ${all.近期节点待核} 条，普通 ${all.普通节点待核} 条`)
-  console.log(`有效攻略 ${c.有攻略}，有购买路径 ${c.有购买路径}，缺图 ${c.缺图}，待审线索 ${report.leads?.size ?? '无同批数据'}`)
+  console.log(`快照及补证（未重提正文）本轮有效攻略 ${c.有攻略}，有购买路径 ${c.有购买路径}，缺图 ${c.缺图}，待审线索 ${report.leads?.size ?? '无同批数据'}`)
+  console.log(`含历史攻略 ${all.有攻略}，购买路径 ${all.有购买路径}，其中人工补证覆盖 ${all.人工补充攻略||0} 条报道，关联正文覆盖 ${all.关联正文补充攻略||0} 条，近期缺购买攻略 ${all.近期缺购买攻略} 条`)
   for (const msg of report.quality.errors) console.log('阻塞　' + msg)
   console.log('未收录组合待核',report.discovery.counts.candidates,'个，已核实本地补入',report.discovery.supplements.length,'个，动态热点',report.tracking.hot.length,
     '条，上次联网补搜',report.tracking.at||'无记录')

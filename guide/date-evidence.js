@@ -1,4 +1,4 @@
-import { validGuideFact, placeholderIp } from './info.js'
+import { validGuideFact, validPurchase, placeholderIp } from './info.js'
 import { statusFor } from './status.js'
 import { verified } from './verified.js'
 
@@ -186,6 +186,70 @@ function independent(a,b) {
   const prose = s => norm(s).replace(/正式|将于|准时/g,'').replace(/开卖|发售|开放购买/g,'开售')
   const x=prose(a.source.quote), y=prose(b.source.quote)
   return !x.includes(y) && !y.includes(x)
+}
+
+// 只借用有完整归属的一句。日期相同、同名或 also_urls 命中本身都不能证明同款。
+function relatedFacts(x, reports, events, bodies) {
+  const result = []
+  const primary = claims(x,currentBody(x,bodies))
+  // 比较完整发售句，保留没有收进词表的城市、店名、型号和口味。
+  const sentence=s=>compact(s).replace(/官方(?:宣布|公布|确认)|将于|正式/g,'').replace(/发售|开卖/g,'开售').replace(/[。!]$/,'')
+  for (const r of reports) {
+    if (r.brand!==x.brand || r.ip_name!==x.ip_name || r.region!==x.region ||
+        norm(r.product)!==norm(x.product) || !Array.isArray(r.guide) ||
+        !Number.isFinite(Date.parse(r.dateContextAt))) continue
+    for (const c of claims(r,currentBody(r,bodies))) {
+      if (c.kind!=='start' || !c.product || !(c.wave || c.variant || r.product) ||
+          !events.some(e=>e.kind==='start' && e.date===c.date && waveId(e.label)===waveId(c.label))) continue
+      const same = primary.some(p=>p.date===c.date && p.label===c.label && p.market===c.market &&
+        p.product===c.product && p.variant===c.variant && (!p.channel || p.channel===c.channel) &&
+        compatible({...p,report:x},{...c,report:r}) &&
+        sentence(c.source.quote).startsWith(sentence(p.source.quote)+','))
+      if (!same) continue
+      for (const f of r.guide) {
+        if (!validGuideFact(r,f) || c.source.quote.replace(/。$/,'')!==f.text || actions(compact(f.text),f.date).length!==1 ||
+            !f.fields.some(k=>!['商品','活动时间'].includes(k)) || !hasPair(compact(f.text),r) ||
+            result.some(a=>a.text===f.text) || x.guide?.some?.(a=>a?.text===f.text)) continue
+        result.push({...f,source:c.source.name,quote:f.text,checkedAt:r.dateContextAt,linked:true,eventDate:c.date,eventLabel:c.label})
+      }
+    }
+  }
+  // 同款多份标价或权益不一致时保留原报道，交人工核对。
+  for (const field of ['价格','赠品','限定','款式']) {
+    if (result.some(f=>f.fields.includes(field)) &&
+        (result.filter(f=>f.fields.includes(field)).length>1 || x.guide?.some?.(f=>f?.fields?.includes(field)))) return []
+  }
+  return result
+}
+
+// 只在本地预览及审计中使用，补证不进原文 guide、日期推断或发布数据。
+export function applyGuideEvidence(items,{bodies,reviewed=true}={}) {
+  const byUrl=new Map(items.map(x=>[x.url,x]))
+  return items.map(x=>{
+    const owner=byUrl.get(x.relatedEvent?.url)||x
+    const empty={...x,purchase:undefined,relatedGuide:[]}
+    if ([x,owner].some(r=>r.cloudId!=null || r.changedAt || r.dateWithdrawn || r.dateConflict ||
+        r.verification?.events?.length===0 || r.guideProblem || dateWithdrawn(r,currentBody(r,bodies)))) return empty
+    const events=statusFor(owner,'').events
+    const v=verified[owner.url], note=reviewed && v?.purchase
+    if (note) {
+      if (!validPurchase(note)) return {...empty,guideProblem:'攻略证据不全'}
+      const {brand,ip_name,region,title,product}=owner
+      const same = (brand||'')===note.brand && ip_name===note.ip && region===note.region && title===note.title &&
+        (product||'')===(note.product||'') && (x===owner || (v.relatedUrl===x.url && x.title===note.relatedTitle &&
+        x.brand===brand && x.ip_name===ip_name && x.region===region && !x.product))
+      const sale=e=>e.date===note.date && e.label===note.label && e.kind==='start'
+      const original=v.events.find(sale)
+      if (!same || !original || !events.some(e=>sale(e) && e.scope===original.scope)) return empty
+      const reports=[...(owner.dateReports||[]),...(x===owner?[]:x.dateReports||[])]
+      if (note.sources.some(s=>[...reports,byUrl.get(s.url)].some(r=>r?.url===s.url &&
+          (r.error || r.changedAt || r.dateWithdrawn || r.verification?.events?.length===0)))) return empty
+      return {...empty,purchase:note}
+    }
+    if (x!==owner || !events.length || !Array.isArray(x.also_urls) || !Array.isArray(x.dateReports)) return empty
+    const reports=x.dateReports.filter(r=>r && x.also_urls.includes(r.url) && !byUrl.has(r.url))
+    return {...empty,relatedGuide:relatedFacts(x,reports,events,bodies)}
+  })
 }
 
 export function applyDateEvidence(items,{bodies}={}) {

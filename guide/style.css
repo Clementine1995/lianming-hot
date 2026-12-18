@@ -166,6 +166,12 @@ article strong,.caption{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-
 .caption{line-height:1.5}
 footer{text-align:center;color:#876876;font-size:12px;padding:40px 4% 12px;line-height:2}
 #notice p{background:#ffebda;padding:10px 15px;border-radius:12px}
+.pilot nav,.pilot #wish,.pilot .heart{display:none}
+.pilot #notice .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 22px}
+.pilot #notice a{font:bold 15px/1.4 var(--hand);padding:7px 10px;border-radius:24px}
+.pilot #notice a[aria-current]{background:#da3974;color:white}
+.pilot #notice a:last-child{color:#a22a59;margin-left:auto}
+.pilot .actions #return-to-list{width:100%;background:#d63672;color:white;--stitch:#ffabc5}
 #toast{z-index:5}
 .empty #retry,#more{display:block;margin:26px auto 0;padding:10px 22px;background:#ffeff5;color:#b22e62;border-radius:32px}
 @media(max-width:900px){
@@ -319,6 +325,10 @@ dialog.viewer{width:100%;height:100dvh;border-radius:0}
 .clippings[open]{width:100%}
 .clippings[open] svg{transform:rotate(-90deg)}
 .clippings p{font-size:14px;margin:0 0 10px}
+.shopping sup{font:11px/1.2 sans-serif;color:#9c315b}
+.proof summary,.proof a{display:flex;align-items:center;gap:4px;color:#9c315b;min-height:32px}
+.proof small{display:block;color:#745c60}
+.proof p,.shopping dd{overflow-wrap:anywhere}
 @media(max-width:760px){
  .shopping{margin:12px 0 9px;padding:13px 14px 16px;gap:7px 13px}
  .shopping dt{font-size:14px}

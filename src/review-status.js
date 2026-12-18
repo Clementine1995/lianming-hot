@@ -7,6 +7,7 @@ import { load } from 'cheerio'
 import { mergeFields, mergeHistory, needsRecheck, statusFor } from '../guide/status.js'
 import { applyDateEvidence, pickDateContext, dateWithdrawn } from '../guide/date-evidence.js'
 import { buildInterest } from '../guide/interest.js'
+import { extractGuide } from './guide.js'
 import { followUp, updateClues } from './follow-up.js'
 import { canonicalBrand, canonicalIp } from './dicts.js'
 
@@ -146,6 +147,9 @@ export function buildQueue(previous, cloud, local, today, {bodies}={}) {
       // 更新当前记录时撤回已缺失的交叉证据，防止下一轮转入历史后恢复旧证据。
       if (key === 'local' && !x.dateReports?.length) delete item.local.dateReports
       if (key === 'local' && Array.isArray(x.dateContext)) item.local.dateContext=x.dateContext
+      // 确认重读过正文/盘点小节才接受空结果；缺字段的轮转记录仍保留旧值。
+      if (key==='local' && Array.isArray(x.guide) && (Array.isArray(x.dateContext) || /#d\d+$/.test(x.url) && x.snippet))
+        item.local.guide=x.guide
       byUrl.set(x.url, item)
     }
   }
@@ -207,6 +211,8 @@ export function recordEvidence(item, html, fetchedAt) {
     item.changedAt = fetchedAt
   }
   const record = item.local || item.cloud ? {...item.cloud,...item.local,url:item.url} : item
+  // 关联报道的购买信息和日期取自同一次读取。空数组也要能覆盖旧版本。
+  if (record === item) item.guide = extractGuide(record,text)
   Object.assign(item, { bodyHash, excerpts, fetchedAt, dateContext:pickDateContext(record,text),
     dateWithdrawn:dateWithdrawn(record,text), updates:updateClues(record,text) })
   delete item.error

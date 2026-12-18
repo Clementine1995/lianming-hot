@@ -67,6 +67,13 @@ assert.equal(sorted[0].url,wave.url)
 assert.ok(sorted.indexOf(items[3])<3)
 assert.deepEqual(items,before)
 assert.deepEqual(recommendations([...items].reverse(),interest),sorted)
+// 发现页国内联名优先；关注页仍按临近节点，历史记录仍沉底。
+const markets = [row(20,{region:'overseas',...events(next)}),row(21,{region:'unknown'}),
+  row(22,{title:'国内单城抽签限定'}),row(23,{date:'2026-09-12'})]
+  .map(x=>({...x,status:statusFor(x,today)}))
+const marketInterest = buildInterest(markets,today)
+assert.deepEqual(recommendations(markets,marketInterest,true),[markets[2],markets[1],markets[0],markets[3]])
+assert.equal(recommendations(markets,marketInterest)[0],markets[0])
 assert.deepEqual([...buildInterest(items,today)].map(([,r])=>r.heat),[...interest].map(([,r])=>r.heat))
 assert.ok([...buildInterest(items.map(({status,...x})=>x),'2027-03-01').values()].every(r=>!r.heat))
 console.log('动态推荐：独立来源、周增速、伙伴、临近节点、时效、兴趣、精选及新 IP 通过')

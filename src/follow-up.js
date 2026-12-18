@@ -125,7 +125,7 @@ export async function followUp({items,rows,previous={},coverage,leads,today,now,
     try {
       recordEvidence(next,await read(next.url),at)
       next.dateContextAt=at
-      if(!next.dateContext.length && !next.dateWithdrawn && !next.updates.length && !report.dateContext) continue
+      if(!next.dateContext.length && !next.guide?.length && !next.dateWithdrawn && !next.updates.length && !report.dateContext) continue
     } catch(e) {
       next.error=e.message
       result.errors.push({url:next.url,error:e.message})

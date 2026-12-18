@@ -1,0 +1,102 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, openSync, closeSync, unlinkSync } from 'node:fs'
+import { mergeHistory, verifiedAdditions } from '../guide/status.js'
+import { pairKey } from '../src/collect.js'
+
+export const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+export const shanghai = time => new Date(new Date(time).getTime() + 8 * 3600000).toISOString().slice(0,10)
+export const day = date => /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date)) &&
+  new Date(date).toISOString().startsWith(date)
+export const root = new URL('./local/', import.meta.url)
+export async function locked(fn) {
+  mkdirSync(root,{recursive:true})
+  const lock = new URL('run.lock',root)
+  const fd = openSync(lock,'wx')
+  try { return await fn() } finally { closeSync(fd); unlinkSync(lock) }
+}
+const json = file => JSON.parse(readFileSync(file,'utf8'))
+export function read(name, missing) {
+  const file = new URL(name,root)
+  return existsSync(file) ? json(file) : missing
+}
+export function save(name, data) {
+  const file = new URL(name,root)
+  const tmp = new URL(name+'.tmp',root)
+  mkdirSync(new URL('.',file), { recursive:true })
+  writeFileSync(tmp,JSON.stringify(data,null,2)+'\n')
+  renameSync(tmp,file)
+}
+
+function urlKey(url) {
+  const u = new URL(url)
+  if (!/^#(?:d\d+|pair-)/.test(u.hash)) u.hash = ''
+  for (const k of [...u.searchParams.keys()]) if (/^utm_|^fbclid$/i.test(k)) u.searchParams.delete(k)
+  return u.href.replace(/\/$/,'')
+}
+
+const norm = s => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+function pairs(names) {
+  const keys = new Set()
+  for (const [i,a] of names.entries()) for (const b of names.slice(i+1)) {
+    if (!a || !b || !norm(a) || !norm(b) || norm(a) === norm(b)) continue
+    for (const [brand,ip_name] of [[a,b],[b,a]]) {
+      keys.add(pairKey({brand,ip_name}).split('|').map(norm).sort().join('|'))
+    }
+  }
+  return keys
+}
+export function index(items) {
+  const urls = new Set(), titles = new Map(), groups = new Map()
+  const references = new Map()
+  function add(item) {
+    let also = item.also_urls || []
+    if (typeof also === 'string' && !URL.canParse(also)) also = JSON.parse(also) || []
+    if (typeof also === 'string') also = [also]
+    if (!Array.isArray(also) || also.some(url=>typeof url!=='string' || !/^https?:\/\//i.test(url) || !URL.canParse(url)))
+      throw Error('关联网址格式异常，请核查历史数据')
+    for (const url of [item.url,...also]) if (URL.canParse(url)) urls.add(urlKey(url))
+    references.set(item.url,{title:item.title,date:item.date || item.pub_date,
+      id:Number.isSafeInteger(item.id)?item.id:undefined,key:hash(item.url)})
+    if (item.title) titles.set(norm(item.title),item.url)
+    for (const k of pairs(item.names || [item.brand,item.ip_name])) groups.set(k,item.url)
+  }
+  items.forEach(add)
+  return {
+    count:items.length, urls, add, known:url => urls.has(urlKey(url)), reference:url=>references.get(url),
+    link(item) {
+      if (urls.has(urlKey(item.url))) return { kind:'已有网址' }
+      const title = titles.get(norm(item.title))
+      if (title) return { kind:'同题待比', other:title }
+      for (const key of pairs(item.names || [])) {
+        if (groups.has(key)) return { kind:'同组合待比', other:groups.get(key) }
+      }
+      // 历史记录常缺一侧或把品牌和作品拼成一个字段。只提示两处独立命中，不合并。
+      for (const [title,url] of titles) {
+        const hits = (item.names || []).map(norm).filter(n=>n.length>=2 && title.includes(n))
+        if (hits.some(a=>hits.some(b=>!a.includes(b) && !b.includes(a)))) {
+          return { kind:'旧标题含双方待比', other:url }
+        }
+      }
+      return { kind:'未匹配' }
+    }
+  }
+}
+export function baseline() {
+  const snapshot = json(new URL('../data/lianming.json',import.meta.url))
+  const history = json(new URL('../data/status-review.json',import.meta.url))
+  const merged = mergeHistory(snapshot.items,history.items)
+  return index(merged.concat(verifiedAdditions(merged)))
+}
+
+export function revision(doc) {
+  return hash([doc.url,doc.title,doc.date,doc.body])
+}
+export function record(state, doc, time) {
+  const before = state[doc.url]
+  const id = revision(doc)
+  const change = !before ? '初见' : before.id !== id ? '改文' : '未变'
+  state[doc.url] = { ...doc, id, firstSeen:before?.firstSeen || time, checked:time,
+    updated:change === '未变' && !before.unavailable ? before.updated : time,
+    previous:change === '改文' ? before.id : before?.previous }
+  return change
+}

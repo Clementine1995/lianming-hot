@@ -29,7 +29,7 @@ export const placeholderIp = value => /^(?:内容|联动内容|联名内容)$/.t
 
 // 盘点中的每个 #dN 都是独立原文，其他报道不得用搜索摘要填充。
 export function validGuideFact(item, f) {
-  return !!f && f.url === item.url && /^https?:\/\//i.test(f.url) && URL.canParse(f.url) &&
+  return !!f && !f.linked && f.url === item.url && /^https?:\/\//i.test(f.url) && URL.canParse(f.url) &&
     f.source === (/#d\d+$/.test(item.url) ? '摘要' : '正文') &&
     f.date === (item.date || item.pub_date) && /^\d{4}-\d\d-\d\d$/.test(f.date) &&
     Number.isFinite(Date.parse(f.date)) && new Date(f.date).toISOString().startsWith(f.date) &&
@@ -37,9 +37,61 @@ export function validGuideFact(item, f) {
     Array.isArray(f.fields) && f.fields.length > 0 && f.fields.every(k => guideFields.has(k))
 }
 
+export function guideIssue(x, bodies) {
+  if (x.guide==null) return
+  if (!Array.isArray(x.guide) || x.guide.some(f=>!validGuideFact(x,f))) return '攻略证据不全'
+  if (!bodies || !x.guide.length) return
+  const raw=/#d\d+$/.test(x.url) ? x.snippet : bodies[x.url]?.text
+  if (!raw) return '攻略原文缺失'
+  const quotes=new Set(raw.split(/[。；;\n]/).map(s=>s.replace(/\s+/g,' ').trim()))
+  // 模型按问号、叹号断句。仍匹配整句；紧邻的商品名与含税价格须两行完整匹配。
+  for (const quote of [...quotes]) if (/[！？]/.test(quote)) {
+    for (const s of quote.split(/(?<=[！？])/)) quotes.add(s.trim())
+  }
+  const lines=raw.split('\n').map(s=>s.replace(/\s+/g,' ').trim())
+  for (const [i,line] of lines.entries()) if (/^商品(?:名|名称)[：:]/.test(line) && /^(?:価格|售价)[：:]/.test(lines[i+1]))
+    quotes.add(line+'\n'+lines[i+1])
+  if (x.guide.some(f=>!quotes.has(f.text))) return '攻略原句不符'
+}
+
+export function validPurchase(note) {
+  const day=d=>/^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().startsWith(d)
+  const link=url=>/^https:\/\/[^\s]+$/.test(url) && URL.canParse(url) && !new URL(url).username && !new URL(url).password
+  return day(note.date) && !!note.gap && note.sources?.length>0 && note.facts?.length>0 &&
+    note.sources.every(s=>s.source?.trim() && s.quote?.trim() && link(s.url) && day(s.date) && day(s.checkedAt) && s.date<=s.checkedAt) &&
+    note.facts.every(f=>f.label && f.text && f.fields.length && f.fields.every(k=>guideFields.has(k)) &&
+      f.refs.length && f.refs.every(i=>Number.isInteger(i) && note.sources[i-1])) &&
+    (note.links||[]).every(([name,url])=>name && link(url))
+}
+
+export function guideCoverage(facts,event) {
+  if (event) {
+    const wave=s=>s.match(/(?:首|第[一二三四五六七八九十\d]+)[波弹批期]/)?.[0]
+      .replace(/首|第一/,'第1').replace('第二','第2').slice(0,-1)
+    const target=wave(event.label+event.scope)
+    facts=facts.filter(f=>{
+      if(f.eventDate)return f.eventDate===event.date && f.eventLabel===event.label
+      const own=wave(f.text)
+      return !target || target===own
+    })
+  }
+  const tags=new Set(facts.flatMap(f=>f.fields))
+  const product=tags.has('商品') || tags.has('赠品')
+  const path=tags.has('获取方式') || tags.has('渠道') || tags.has('门店')
+  return {tags,product,path}
+}
+
+function guidePaused(item) {
+  return item.pending || item.guideProblem || item.dateWithdrawn || item.cloudId==null && item.verification?.events?.length===0
+}
+
 export function info(item) {
-  const facts = Array.isArray(item.guide) ? item.guide.filter(f=>validGuideFact(item,f)) : []
-  const short = facts.find(f => f.text.length <= 24 && f.text !== item.title)
+  const original = Array.isArray(item.guide) ? item.guide.filter(f=>validGuideFact(item,f)) : []
+  // 专项核过的范围优先，避免把原报道的泛地区日期混进国区购买指引。
+  const facts = guidePaused(item) ? [] :
+    item.cloudId!=null ? original :
+    item.purchase?.facts || [...original,...(item.relatedGuide||[])]
+  const short = facts.find(f => f.text.length <= 24 && f.text !== item.title && !f.linked)
   const highlight = short?.text || item.product || ''
   const text = [item.title, item.product, ...facts.map(f=>f.text)].join(' ')
   const categories = scenes.filter(([, re]) => re.test(text)).map(([name]) => name)
@@ -48,21 +100,45 @@ export function info(item) {
   return { categories, highlight, facts }
 }
 
+export function guideLabel(f) {
+  if (f.label) return f.label
+  const text=f.text.replace(/\s/g,'')
+  if (f.fields.includes('价格')) {
+    if (/套餐(?:售价|定价|单价)?[为:：]?[¥￥$]?\d|元(?:联名|单杯|双杯)套餐|套餐提供.{1,15}价格/.test(text)) return /元起/.test(text)?'套餐起价':'套餐价'
+    if (/元起/.test(text)) return '起售价'
+    return /全套|整套/.test(text)?'套装价':'单品价'
+  }
+  if (/抽选|抽奖/.test(text)) return '抽选'
+  if (/价格会随|另收.{0,6}费/.test(text)) return '价差'
+  if (/售罄/.test(text)) return '门店提示'
+  if (/满(?:\d+(?:\.\d+)?|[一二两三四五六]+)(?:(?:日|港|美)?元|杯|件|份)/.test(text) && f.fields.includes('赠品')) return '满赠'
+  if (/加价|加购|加\d+(?:\.\d+)?元/.test(text)) return '加价购'
+  if (/换购/.test(text)) return '换购'
+  if (/兑换/.test(text) && f.fields.includes('获取方式')) return '兑换'
+  const labels={赠品:'赠品',获取方式:'怎么拿',渠道:'去哪找',门店:'去哪找',限定:'限定',商品:'有什么',款式:'款式',活动时间:'时间'}
+  return labels[Object.keys(labels).find(k=>f.fields.includes(k))]
+}
+
 // 同一句只出现一次。已列通用渠道时，仍需显示另起一行的门店限制。
 export function buyingGuide(x) {
-  if (x.pending) return []
+  if (guidePaused(x)) return []
+  if (x.purchase && x.facts.length) return [...x.facts.map(f=>[f.label,f.text]),['待核',x.purchase.gap]]
   const rows = new Map(Object.entries(x.note || {}))
   if (!x.note && x.product) rows.set('有什么', x.product)
-  const labels = {价格:'价格',赠品:'赠品',获取方式:'怎么拿',渠道:'去哪找',限定:'限定',门店:'去哪找',活动时间:'时间',商品:'有什么',款式:'款式'}
   for (const fact of x.facts) {
-    const key = Object.keys(labels).find(k => fact.fields.includes(k))
-    const label = fact.fields.includes('限定') && (x.note || (key==='渠道' && rows.has('去哪找'))) ? '限定' : labels[key]
+    const key = guideLabel(fact)
+    const label = fact.fields.includes('限定') && key==='去哪找' && (x.note || rows.has(key)) ? '限定' : key
     if (!label || rows.has(label) || (label==='时间' && x.status.timeline.length)) continue
-    if (x.note && !['价格','限定'].includes(label)) continue
+    if (x.note && !fact.fields.includes('价格') && label!=='限定') continue
     if (![...rows.values()].includes(fact.text)) rows.set(label,fact.text)
   }
   if (x.note) return [...rows]
-  return ['有什么','价格','赠品','怎么拿','去哪找','限定','时间','款式'].filter(k=>rows.has(k)).map(k=>[k,rows.get(k)])
+  const order=['有什么','单品价','套装价','起售价','套餐价','套餐起价','价格','价差','赠品','满赠','加价购','换购','兑换','抽选','怎么拿','去哪找','门店提示','限定','时间','款式']
+  return order.filter(k=>rows.has(k)).flatMap(k=>{
+    // 多档套餐一起比较。长价目表仍在「更多款式与价格」展开。
+    if (k==='套餐价'||k==='套餐起价') return x.facts.filter(f=>guideLabel(f)===k).slice(0,4).map(f=>[k,f.text])
+    return [[k,rows.get(k)]]
+  })
 }
 
 export function cardCaption(x) {

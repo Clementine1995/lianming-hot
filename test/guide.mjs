@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { extractGuide } from '../src/guide.js'
-import { buyingGuide } from '../guide/info.js'
+import { buyingGuide,guideLabel } from '../guide/info.js'
 
 const item = { url: 'https://example.org/issue#d2', date: '2026-12-14' }
 const read = snippet => extractGuide({ ...item, snippet }, '', 'digest')
@@ -10,7 +10,7 @@ const product = { status:{timeline:[]}, facts:read('发售渠道：官方在线�
 for (const note of [undefined, {有什么:'纪念挂件'}]) {
   const rows = new Map(buyingGuide({...product,note}))
   assert.equal(rows.get('限定'), restricted)
-  assert.equal(rows.get('价格'), '挂件售价50元')
+  assert.equal(rows.get('单品价'), '挂件售价50元')
 }
 assert.deepEqual(buyingGuide({...product,pending:true}), [])
 const platform = '活动面向官网及指定门店，第三方外卖平台订单不适用'
@@ -19,6 +19,24 @@ const limits = new Map(buyingGuide({...product, facts:read(platform + '。消费
 assert.equal(limits.get('去哪找'),platform)
 assert.equal(limits.get('限定'),excluded)
 assert.ok(fields('双杯套餐29.9元起，赠联名杯套').includes('价格'))
+assert.equal(guideLabel(read('双杯套餐29.9元起，赠联名杯套')[0]),'套餐起价')
+assert.equal(guideLabel(read('联名贴纸售价10元，购套餐即赠明信片')[0]),'单品价')
+assert.equal(guideLabel(read('单杯套餐售价19元')[0]),'套餐价')
+const tiers=read('第一波单杯套餐售价19元，赠贴纸。第一波双杯套餐售价35元，赠挂件。第二波双杯套餐售价39元，赠徽章。')
+assert.equal(tiers.filter(f=>f.fields.includes('价格')).length,3)
+assert.equal(buyingGuide({...product,facts:tiers}).length,3)
+assert.deepEqual(read('第一波双杯套餐售价29元。第一波双杯套餐售价39元。'),[])
+assert.equal(guideLabel(read('购买指定饮品，加价购9.9元可得限定挂件')[0]),'加价购')
+assert.ok(!fields('购买指定饮品，加价购9.9元可得限定挂件').includes('赠品'))
+assert.equal(guideLabel(read('单笔满88元可兑换限定明信片')[0]),'兑换')
+assert.equal(guideLabel(read('凭购物小票加9元可换购杯套')[0]),'加价购')
+assert.equal(guideLabel(read('单笔满2杯赠徽章1枚，款式随机')[0]),'满赠')
+assert.ok(fields('徽章售价税込550円').includes('价格'))
+assert.ok(!fields('赠送的挂件售价59元').includes('价格'))
+assert.ok(!fields('官方公布售价待定，双杯套餐售价39元').includes('价格'))
+assert.equal(guideLabel(read('官方小程序预约抽选，中奖后购买限量礼盒')[0]),'抽选')
+assert.ok(fields('指定款可自选，每单限购两件').includes('款式'))
+assert.ok(!fields('购买指定饮品可得限定徽章').includes('商品'))
 assert.ok(!fields('双杯套餐满29.9元赠联名杯套').includes('价格'))
 assert.ok(fields('联名鞋款 XA PRO 3D 将于12月11日全球同步发售，海外定价160美元，中国市场渠道以官方信息为准').includes('价格'))
 const coco = '12月5—18日 ×《战双帕弥什》联名，主推莓莓双响炮与雪域鲜芋青稞牛奶，双杯套餐赠光栅卡、亚克力摇摇乐。'
@@ -102,4 +120,37 @@ for (const s of ['具体产品暂未公布', '网传双杯套餐赠小卡', '联
   assert.deepEqual(read(s), [], s)
 }
 assert.equal(read('联名礼盒售价359元。联名礼盒售价359元。').length, 1)
+// 不用已知品牌或 IP 词典。价格、门槛、赠物与抽选的含义不同。
+for (const [text,yes,no] of [
+  ['购买指定饮品2杯，即赠随机徽章1枚，每人限领1次',['赠品','款式','限定','获取方式'],['商品','价格']],
+  ['单笔实付满88元，赠明信片一张，可任选',['赠品','获取方式','款式'],['价格','商品']],
+  ['凭收银小票加价购19元换购帆布袋',['获取方式'],['价格','赠品']],
+  ['凭订单号到店兑换限定贴纸，每单限兑1次',['限定','获取方式'],['价格']],
+  ['官方小程序购买指定双杯套餐，赠联名挂件（四选一）',['渠道','商品','款式','赠品'],['价格']],
+  ['消费满2000日元可参与抽选，中奖者获得亚克力立牌',['获取方式'],['价格','赠品']],
+  ['单杯套餐售价19.9元起，另加5元换购联名杯套',['价格','获取方式'],['赠品']],
+  ['单人套餐售价29元起，随单赠贴纸',['价格','商品','赠品'],[]],
+  ['帆布袋单价89港元，门店每人限购2件',['价格','限定'],[]],
+  ['兑换码有效期至2027年1月1日，每个账号限兑换一次',['获取方式','限定'],['价格']],
+  ['发售渠道：上海、广州指定店铺及品牌官网',['渠道','门店'],[]],
+  ['预订渠道：官方线上商城，仅支持日本境内配送',['渠道','限定'],[]],
+  ['随机亚克力挂件 全16款｜单550/全套8800日元（含税）',['商品','价格','款式'],[]],
+  ['套餐提供外带与配送两种价格：M尺寸分别为2980日元、3480日元，L尺寸分别为4080日元、4800日元',['商品','价格','渠道'],[]],
+]) {
+  const got=fields(text)
+  for(const k of yes) assert.ok(got.includes(k),text+' 应有 '+k)
+  for(const k of no) assert.ok(!got.includes(k),text+' 不应有 '+k)
+}
+assert.equal(read('推出联名贴纸。具体售价暂未公布。').length,1)
+const local=read('联名贴纸售价10元。上海中山路店的贴纸已售罄。')
+assert.equal(local.length,2)
+assert.deepEqual(local[1].fields,['限定'])
+assert.deepEqual(read('联名贴纸售价10元。联名商品已全部售罄。'),[])
+assert.ok(fields('购买指定手机可免费选限定礼盒').includes('赠品'))
+assert.ok(!fields('购买指定手机可免费选限定礼盒').includes('商品'))
+assert.ok(!fields('首发赠品挂件售价0元，价值99元').includes('价格'))
+assert.ok(!fields('全款预付订金59元，满额参加抽选').includes('价格'))
+assert.deepEqual(read('联名套餐售价39元。该活动已撤回。'),[])
+assert.deepEqual(read('联名套餐售价39元。原定活动延期。'),[])
+assert.deepEqual(read('暂无发售计划。指定套餐赠立牌'),[])
 console.log('商品攻略：套餐、价格、门店、波次、出处、否决与去重通过')

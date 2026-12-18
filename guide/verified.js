@@ -1,3 +1,4 @@
+import { purchases } from './purchase-notes.js'
 // 逐条核对授权方正文或媒体明确转述的日期，保留适用范围和原句。
 const checkedAt = '2026-12-15T11:18:25Z'
 const checkedDec18 = '2026-12-18T03:23:38Z'
@@ -324,3 +325,5 @@ export const verified = {
     {date:'2026-03-31', label:'发售', scope:'Graniph 官方网店及日本部分门店', kind:'start', quote:'发售时间：2026年3月31日（周二）起'}
   ]}
 }
+
+for (const [url,note] of Object.entries(purchases)) verified[url].purchase=note

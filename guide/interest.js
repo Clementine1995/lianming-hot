@@ -108,12 +108,14 @@ export function buildInterest(items, today, state = {}, curated = []) {
 }
 
 // 只调整发现页的相对顺序。保留每篇报道，尤其不折叠同组合的不同波次。
-export function recommendations(items, interest) {
+export function recommendations(items, interest, domesticFirst=false) {
   const get = x => interest.get(x.url)
   const penalties = new Map()
   const score = x => get(x).score - (penalties.get(x)||0)
+  const region = x => x.region==='cn' ? 0 : x.region==='overseas' ? 2 : 1
   const compare = (a,b) => Number(a.status.ended)-Number(b.status.ended) ||
-    Number(a.status.old)-Number(b.status.old) || Number(get(b).soon)-Number(get(a).soon) ||
+    Number(a.status.old)-Number(b.status.old) || (domesticFirst && region(a)-region(b)) ||
+    Number(get(b).soon)-Number(get(a).soon) ||
     score(b)-score(a) || (a.status.next?.date||'9999').localeCompare(b.status.next?.date||'9999') ||
     (b.date||'').localeCompare(a.date||'') || a.url.localeCompare(b.url)
   const ranked = [...items].sort(compare)

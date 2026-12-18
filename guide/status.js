@@ -68,7 +68,10 @@ export function mergeHistory(local, rows) {
     const saved=mergeFields(local,byUrl.get(key))
     const x=mergeFields({...cloud,date:cloud?.pub_date},saved)
     // 明确重算为空时，不能再从历史合并回已被否决的攻略。无本轮字段仍沿用快照。
-    if (Array.isArray(byUrl.get(key)?.guide)) x.guide=byUrl.get(key).guide
+    if (Array.isArray(byUrl.get(key)?.guide)) {
+      x.guide=byUrl.get(key).guide
+      x.guideProblem=byUrl.get(key).guideProblem
+    }
     if (byUrl.has(key)) x.dateReports=byUrl.get(key).dateReports
     const latest=byUrl.get(key)
     if(Array.isArray(latest?.dateContext)) x.dateContext=latest.dateContext

@@ -920,19 +920,19 @@ async function main() {
     return article.text().trim()
   }
   for (const it of result) {
-    // 合并前已经读过的另一篇原文单独保留日期依据，不追加网络请求，不混入主文攻略。
+    // 合并前已读过的正文独立保留，日期和购买条件都按该篇的 URL、报道日核对。
     for (const url of it.also_urls || []) {
       const other = mergedReports.get(url)
       const sel = other && BODY_SEL[typeOf[other.sourceId]]
       if (!sel || !htmlCache.has(url)) continue
       const raw = articleText(htmlCache.get(url),sel)
-      const facts = extractGuide(other,raw,typeOf[other.sourceId]).filter(f=>f.fields.includes('活动时间'))
+      const facts = extractGuide(other,raw,typeOf[other.sourceId])
       const dateContext = pickDateContext(other,raw)
       const withdrawn = dateWithdrawn(other,raw)
       if (!facts.length && !dateContext.length && !withdrawn) continue
-      const {title,brand,ip_name,region,date,product} = other
+      const {title,brand,ip_name,region,date,product,source} = other
       it.dateReports ??= []
-      it.dateReports.push({url,title,brand,ip_name,region,date,product,guide:facts,
+      it.dateReports.push({url,title,brand,ip_name,region,date,product,source,guide:facts,
         dateContext,dateWithdrawn:withdrawn,dateContextAt:new Date().toISOString()})
     }
     const selector = BODY_SEL[typeOf[it.sourceId]]
