@@ -16,7 +16,9 @@ for (const term of ['also_urls','also_sources','#dN','14 天','fingerprint','无
 }
 
 // 直接对照本地配置，避免两份云端提示词一起落后。
-const { sources } = JSON.parse(read('sources.json'))
+const { sources, fetch } = JSON.parse(read('sources.json'))
+assert.ok(daily.split('\n').find(line=>line.startsWith('- 游民星空 ')).includes('各至多 ' + fetch.maxPages + ' 页'))
+assert.ok(daily.includes('满赠、加价购、换购只记获取条件'))
 for (const src of sources) {
   const tags = src.url?.startsWith('https://socialbeta.com/tag/')
   const urls = src.issues || [src.urlTemplate || src.url]
@@ -29,6 +31,12 @@ for (const src of sources) {
   }
 }
 assert.match(weekly, /mode=read/)
+for(const text of [daily,weekly]) {
+  for(const term of ['两家独立可信来源','同一活动同一节点','转载','sources','跨句','异题互证','撤回',
+    '未收录组合','仅作线索','每轮补搜最多 8 个词','最多复核 8 篇新发现或既有关联正文','站外宽搜',
+    '活跃及新 IP','第二波周边','需人工核对','动态热点','近 14 天','不依赖固定名单']) assert.ok(text.includes(term),term)
+}
+assert.doesNotMatch(full, /每个都搜不跳过|头部 IP\/品牌必搜/)
 assert.doesNotMatch(weekly, /mode=(write|migrate)|\b(?:INSERT|UPDATE|DELETE|ALTER|DROP)\b/i)
 const sample = JSON.parse(weekly.split('\n').pop())
 assert.deepEqual(Object.keys(sample), ['items'])

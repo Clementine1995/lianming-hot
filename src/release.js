@@ -1,6 +1,7 @@
 // 三个独立静态站点，按文件清单生成。绝不发布项目根目录。
 import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { stampImages } from '../guide/info.js'
 
 const root = new URL('../', import.meta.url)
 const read = file => readFileSync(new URL(file, root))
@@ -8,9 +9,9 @@ const hash = body => createHash('sha256').update(body).digest('hex')
 const old = {}, guide = {}
 for (const file of ['assets/app.js','assets/app.css','assets/og-cover-v4.jpg','assets/og-cover.jpg']) old[file]=read(file)
 old['index.html']=read('index.html').toString().replace(/<script defer src="assets\/preview-data.js"><\/script>/,'')
-for (const file of ['index.html','style.css','calendar.css','app.js','cloud.js','status.js','info.js','calendar.js']) guide[file]=read('guide/'+file).toString()
+for (const file of ['index.html','style.css','calendar.css','app.js','cloud.js','status.js','date-evidence.js','interest.js','info.js','calendar.js','calendar-art.js']) guide[file]=read('guide/'+file).toString()
 guide['verified.js']='export const verified = {}'
-for (const file of ['courier.png','courier-full.png','courier-reach.png']) guide[file]=read('guide/'+file)
+for (const file of ['courier.png','courier-full.png','courier-reach.png',...stampImages]) guide[file]=read('guide/'+file)
 const fontDir='fonts/xiaolai-preview/'
 for(const name of readdirSync(new URL('guide/'+fontDir,root))){
   if(/^(?:style\.css|OFL\.txt|4306-sub\d+\.woff2)$/.test(name))guide[fontDir+name]=read('guide/'+fontDir+name)

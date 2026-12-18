@@ -1,4 +1,6 @@
 // WorkBuddy 公开只读接口。管理写入只走受信工具。
+import { validGuideFact } from './info.js'
+
 const endpoint='https://lianming.app.workbuddy.host/.cloud/database/rest/'
 const headers={'x-wb-webapp-access-key':'wbpk_xJcfplAzA3ksc3kOcjhCiz_skTBoN3RjKP4OxECxFEmspRn7G2wpQSF',Prefer:'count=exact'}
 
@@ -51,7 +53,7 @@ export function publicData({items,details,detailsAvailable,readAt}){
   return {readAt,detailsAvailable,items:items.map(x=>{
     if(!web(x.url)||!x.title)throw new Error('无效来源 '+x.id)
     const d=published.get(x.id)
-    const guide=Array.isArray(d?.guide)?d.guide.filter(f=>f&&typeof f.text==='string'&&Array.isArray(f.fields)&&web(f.url)):[]
+    const guide=Array.isArray(d?.guide)?d.guide.filter(f=>validGuideFact(x,f)):[]
     const images=Array.isArray(d?.images)?d.images.filter(web).slice(0,6):[]
     const cover=web(x.image_url)?x.image_url:''
     return {...x,cloudId:x.id,date:x.pub_date,guide,image_url:cover,

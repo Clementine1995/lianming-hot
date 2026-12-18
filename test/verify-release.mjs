@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto'
 import {readFileSync,readdirSync} from 'node:fs'
 import {publicData} from '../guide/cloud.js'
 import {statusFor} from '../guide/status.js'
+import {stampImages} from '../guide/info.js'
 const data=new URL('../data/',import.meta.url)
 const read=name=>JSON.parse(readFileSync(new URL(name+'.json',data)))
 const {revision,files}=read('releases/latest')
@@ -10,7 +11,7 @@ const dir=new URL('releases/'+revision+'/',data)
 const names=readdirSync(dir,{recursive:true,withFileTypes:true}).filter(f=>!f.isDirectory())
 assert.equal(names.length,Object.keys(files).length)
 for(const [file,sha] of Object.entries(files)){
-  assert.match(file,/^(candidate|live|fallback)\/(?:guide\/|legacy\/)?(?:index\.html|v-[a-f0-9]{16}\/(?:(?:assets\/|covers\/)?[\w.-]+\.(?:css|js|jpg)|courier(?:-full|-reach)?\.png|fonts\/xiaolai-preview\/(?:style\.css|OFL\.txt|4306-sub\d+\.woff2)))$/)
+  assert.match(file,/^(candidate|live|fallback)\/(?:guide\/|legacy\/)?(?:index\.html|v-[a-f0-9]{16}\/(?:(?:assets\/|covers\/)?[\w.-]+\.(?:css|js|jpg)|courier(?:-full|-reach)?\.png|mascot-poses\/courier-[a-z-]+\.png|fonts\/xiaolai-preview\/(?:style\.css|OFL\.txt|4306-sub\d+\.woff2)))$/)
   assert(!file.includes('preview-data'))
   const body=readFileSync(new URL(file,dir))
   assert.equal(createHash('sha256').update(body).digest('hex'),sha)
@@ -32,6 +33,14 @@ for(const entry of ['candidate/guide/','live/','live/guide/']){
   const style=readFileSync(new URL(prefix+'style.css',dir),'utf8')
   assert(files[prefix+'courier-full.png'])
   assert(files[prefix+'courier-reach.png'])
+  for(const file of stampImages)assert(files[prefix+file],file)
+  const calendar=readFileSync(new URL(prefix+'calendar.css',dir),'utf8')
+  assert(files[prefix+'calendar-art.js'])
+  assert(files[prefix+'date-evidence.js'])
+  assert(files[prefix+'interest.js'])
+  assert.equal(readFileSync(new URL(prefix+'verified.js',dir),'utf8'),'export const verified = {}')
+  assert.match(calendar,/url\(['"]?(?:\.\/)?mascot-poses\/courier-play\.png['"]?\)/)
+  assert(files[prefix+'mascot-poses/courier-play.png'])
   assert.match(style,/url\(['"]?(?:\.\/)?courier-full\.png['"]?\)/)
   assert.match(style,/url\(['"]?(?:\.\/)?courier-reach\.png['"]?\)/)
   const font=prefix+'fonts/xiaolai-preview/'

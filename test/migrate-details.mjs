@@ -20,6 +20,12 @@ assert.equal(ready.next.guide.length,1)
 assert.deepEqual(ready.next.images,['https://img.test/1'])
 assert.equal(ready.next.events.length,1)
 assert.equal(ready.next.events[0].url,url)
+const proof = {name:'品牌原公告',url:'https://example.org/official',quote:'赠品活动至12月16日'}
+const reviewed = {...verify.verification.events[0],sources:[proof]}
+const [external] = plan([local],[{url,verification:{...verify.verification,events:[reviewed]}}])
+assert.equal(external.url,url)
+assert.equal(external.next.events[0].url,proof.url)
+assert.deepEqual(external.next.events[0].sources,[proof])
 assert.deepEqual(batchSQL([ready]),batchSQL([ready]))
 assert.equal(plan([local],[])[0].next,null)
 assert.equal(plan([local],[{...verify,changedAt:'2026-12-15'}])[0].next,null)

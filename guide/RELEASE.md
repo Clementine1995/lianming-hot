@@ -4,6 +4,8 @@
 
 ## 日常开发
 
+只读本地检查用 `npm run audit:check`。`npm run follow-up` 联网复查已收录原文及补搜站外线索，只使用已有云端快照，会写入本地复核队列和质量报告。`npm run review-status` 还会读取公开云库。传入 `-- --offline` 会跳过联网，仍会写本地队列和报告。此次补搜只用模拟响应验证，实际搜索限流和 WorkBuddy 任务尚未验收。本地预览的人工补录不随静态包发布，需另核对基础记录、扩展节点和正式展示。
+
 使用 .nvmrc 指定的 Node 24，先运行 npm ci。新检出目录没有 data，首次生成迁移计划还需要已有本地采集数据、gallery-cache、status-review，可用 npm run collect 和 npm run review-status 生成。已有快照时可直接使用，避免无意重新采集。用 npm run preview 查看以下入口。
 
 | 变更 | 命令及验收 |
@@ -26,7 +28,7 @@
 
 核对 WorkBuddy 原每日任务真实 ID、时间、时区、配额及写权限。保留当前生产任务，先手动试跑 [长版](../cloud-automation-prompt.md) 或 [短版](../cloud-automation-prompt-short.md)。两版默认只读，直接覆盖正在运行的任务可能停止自动入库。按提示词的验收条件通过两轮后，再决定是否启用基础新增。周复核与日采错峰，[周报模板](../cloud-status-review-prompt.md) 只输出候选证据，不写云库。
 
-收到周报后，核对 URL、证据原句、时间、商品范围及全部波次。使用下列顺序，替换 report.json 为实际本地文件路径。
+收到周报后，核对 URL、证据原句、时间、商品范围及全部波次。采用独立公告或两家媒体交叉确认时，原记录 ID 与 URL 保持不变，节点的 `sources` 需逐一核对来源名、HTTPS 链接和短引文。核对不同出版方有独立报道，排除转载、同稿和日期冲突。核实后规划包保留节点的实际引文链接。仅在预览自动识别的节点不能直接发布。使用下列顺序，替换 report.json 为实际本地文件路径。
 
 ```sh
 npm run cloud:snapshot

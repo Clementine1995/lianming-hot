@@ -1,9 +1,31 @@
 import assert from 'node:assert/strict'
-import { statusFor, mergeHistory } from '../guide/status.js'
+import { statusFor, mergeHistory, verifiedAdditions } from '../guide/status.js'
 import { verified as sources } from '../guide/verified.js'
-import { detailLink, importFavorites } from '../guide/info.js'
+import { detailLink, importFavorites, drawStamp, stampImages } from '../guide/info.js'
+import { readFileSync } from 'node:fs'
+
+assert.equal(new Set(stampImages).size,8)
+for(const file of stampImages){
+  const png=readFileSync(new URL('../guide/'+file,import.meta.url))
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a',file)
+}
+let previousStamp
+for(let round=0;round<3;round++){
+  const drawn=stampImages.map(()=>drawStamp())
+  assert.notEqual(drawn[0],previousStamp)
+  assert.deepEqual(new Set(drawn),new Set(stampImages))
+  previousStamp=drawn.at(-1)
+}
 
 const today = '2026-12-15'
+const supplements=verifiedAdditions([])
+const grenge=supplements.find(x=>x.url==='https://www.grenge.co.jp/news/?p=2642')
+assert.deepEqual(statusFor(grenge,today).events.map(e=>e.date),['2026-12-01','2026-12-27'])
+assert.deepEqual(verifiedAdditions(supplements),[])
+const another={...grenge,url:'https://example.org/different'}
+assert.ok(verifiedAdditions([another]).some(x=>x.url===grenge.url))
+assert.ok(!verifiedAdditions([{...another,verification:sources[grenge.url]}]).some(x=>x.url===grenge.url))
+assert.equal(statusFor({...grenge,cloudId:8},today).events.length,0)
 const old = {url:'old',date:'2026-10-30',start_date:'2026-10-30',phase:'upcoming'}
 assert.equal(statusFor(old,today).old,true)
 assert.equal(statusFor(old,today).ended,false)
@@ -14,9 +36,19 @@ const waves = [['2026-12-14','第一波'],['2026-12-21','第二波'],['2026-12-3
 assert.equal(statusFor(old,today,waves).text,'12.21 第二波')
 assert.equal(statusFor(old,'2026-12-21',waves).text,'今日 第二波')
 assert.equal(statusFor(old,'2027-01-01',waves).ended,false)
-const pending = statusFor({url:'https://m.163.com/dy/article/LE4P088S0519EGA0.html#d3'},today)
+const pending = statusFor(old,today,waves.slice(0,2).map(([d,l])=>[d,l,'待核','pending']))
 assert.equal(pending.timeline.length,2)
 assert.equal(pending.events.length,0)
+const tea={url:'https://m.163.com/dy/article/LE4P088S0519EGA0.html#d3'}
+const party=statusFor(tea,'2026-12-21')
+assert.deepEqual(party.events.map(e=>e.date.slice(5)),['12-14','12-14','12-18','12-20','12-21'])
+assert.equal(party.next.label,'第二弹上新')
+assert.match(party.next.scope,/贴纸/)
+assert.equal(party.next.sources[1].url,tea.url)
+assert.ok(party.events.every(e=>e.sources[0].url.includes('sina.cn/news/detail/')&&!e.final))
+assert.equal(statusFor(tea,'2027-01-03').ended,false)
+assert.equal(statusFor({...tea,cloudId:99},today).events.length,0)
+assert.equal(statusFor({...tea,verification:{checkedAt:today,events:[]}},today).events.length,0)
 const news = 'https://www.gamersky.com/news/202612/'
 const ride = {url:news+'2266613.shtml'}
 assert.equal(statusFor(ride,'2026-12-31').ended,false)
@@ -48,6 +80,7 @@ const [saved]=mergeHistory([{url:'a',ip_name:'作品',brand:'',images:[]}],[{
 assert.equal(saved.brand,'品牌')
 assert.equal(saved.image_url,'https://example.com/a.jpg')
 assert.equal(saved.guide[0].text,'原文')
+assert.deepEqual(mergeHistory([{url:'a',guide:[]}],[{url:'a',local:{guide:[{text:'过期'}]}}])[0].guide,[])
 assert.equal(mergeHistory([{url:'a',ip_name:'作品'}],[{url:'a',cloud:{brand:'作品'}}])[0].brand,'')
 // 云端空证据或缺失证据时，禁用预览中的标题推断、首批节点和人工核验样本。
 for(const x of [ride,official,{url:Object.keys(sources)[0]}]){

@@ -60,7 +60,9 @@ function payload(row, x, review, gallery, warnings) {
       warnings.push('节点缺核实引文或待审：' + e.label)
       continue
     }
-    events.push({ date: e.date, kind: e.final ? 'final' : e.kind, label: e.label, scope: e.scope, quote: e.quote, url, checkedAt: v.checkedAt })
+    // 只接受已核节点。与主记录的关联仍用原 URL，节点引文指向实际公告。
+    events.push({ date: e.date, kind: e.final ? 'final' : e.kind, label: e.label, scope: e.scope,
+      quote: e.quote, url: e.sources?.[0].url || url, checkedAt: v.checkedAt, ...(e.sources && { sources:e.sources }) })
   }
   const guide = []
   for (const g of x?.guide || []) {

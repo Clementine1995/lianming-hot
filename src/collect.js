@@ -8,10 +8,11 @@ import { extractPeriod, extractPeriodFromBody, inferPhase } from './period.js'
 import { verifyCollab } from './verify.js'
 import { candidates, gallery, supplement } from './gallery.js'
 import { parseDigestIndex, parseDigestSection } from './digest.js'
-import { recallAgainst } from './recall.js'
+import { recallSummary } from './recall.js'
 import { parseNowre } from './nowre.js'
 import { parseQQWeekly } from './qq-weekly.js'
 import { extractGuide } from './guide.js'
+import { pickDateContext, dateWithdrawn } from '../guide/date-evidence.js'
 
 // 信源配置：加信源只改 sources.json，不改代码
 const CONFIG = JSON.parse(readFileSync(new URL('../sources.json', import.meta.url), 'utf8'))
@@ -244,7 +245,7 @@ function completeness(it) {
 
 // search（360 资讯）：.res-list 容器，a[title] 是完整标题（避开 <em> 高亮残片），
 // span.time 是发布时间（相对/绝对都走 parseDate），p.summary 是摘要（供正文补抽免抓原文）。
-function parseSearch(html, source) {
+export function parseSearch(html, source, now) {
   const $ = load(html)
   const items = []
   $('.res-list').each((_, el) => {
@@ -259,7 +260,7 @@ function parseSearch(html, source) {
         title,
         url,
         dateRaw,
-        date: parseDate(dateRaw),
+        date: parseDate(dateRaw, now),
         tags: [],
         snippet,
         source,
@@ -420,7 +421,45 @@ export function parseScla(html, source, ipName = '', region = 'cn', news = false
   return items
 }
 
-async function collectSource(source, now) {
+// 补充源按入口隔离，避免一个标签或 IP 频道超时丢掉其余结果。
+export async function collectSupplementEntries(source, stat, read = fetchHtml, delayMs = fetchCfg.delayMs) {
+  const news = source.type === 'scla-news'
+  const entries = news ? sources.find(s => s.type === 'scla').ips : new Set(source.tags)
+  const items = []
+  stat.entries = []
+  for (const entry of entries) {
+    const name = news ? entry.name : entry
+    const url = news ? source.urlTemplate.replace('{ip}', entry.id)
+      : source.urlTemplate.replace('{tag}', encodeURIComponent(name))
+    const label = source.name + '·' + name
+    const detail = { name, raw: 0, kept: 0, error: null }
+    stat.entries.push(detail)
+    try {
+      const html = await read(url)
+      const batch = news ? parseScla(html, label, name, 'cn', true) : parseSocialBeta(html, label)
+      detail.raw = batch.length
+      items.push(...batch)
+    } catch (e) {
+      detail.error = String(e.message || e)
+    }
+    if (delayMs) await sleep(delayMs)
+  }
+  if (stat.entries.length && stat.entries.every(e => e.error)) {
+    throw new Error('全部入口抓取失败：' + stat.entries[0].error)
+  }
+  return items
+}
+
+export function sourceCoverage(stat, result) {
+  const kept = result.filter(x => x.sourceId === stat.id)
+  const summary = { ...stat, kept: kept.length }
+  if (stat.entries) summary.entries = stat.entries.map(entry => ({
+    ...entry, kept: kept.filter(x => x.source === stat.name + '·' + entry.name).length,
+  }))
+  return summary
+}
+
+async function collectSource(source, now, stat) {
   if (source.type === 'qq-weekly') {
     const items = []
     for (const url of new Set(source.issues)) {
@@ -434,19 +473,7 @@ async function collectSource(source, now) {
     return parseNowre(await fetchHtml(source.url), source.name)
   }
   if (source.type === 'scla-news' || source.type === 'socialbeta-scenes') {
-    const news = source.type === 'scla-news'
-    const entries = news ? sources.find(s => s.type === 'scla').ips : source.tags
-    const items = []
-    for (const entry of entries) {
-      const url = news ? source.urlTemplate.replace('{ip}', entry.id)
-        : source.urlTemplate.replace('{tag}', encodeURIComponent(entry))
-      const html = await fetchHtml(url)
-      items.push(...(news
-        ? parseScla(html, source.name + '·' + entry.name, entry.name, 'cn', true)
-        : parseSocialBeta(html, source.name + '·' + entry)))
-      await sleep(fetchCfg.delayMs)
-    }
-    return items
+    return collectSupplementEntries(source, stat)
   }
   // digest：盘点文，**一篇文章 = N 条联名**（与其它源的「一篇文章 = 一条」根本不同）。
   // 账号页内嵌 JSON 自动发现期次 → 只解析「联名」小节 → 每条走既有 enrich 管线。
@@ -571,7 +598,7 @@ async function main() {
     console.log(`抓取 ${source.name} ...`)
     const stat = { id: source.id, name: source.name, type: source.type, raw: 0, error: null }
     try {
-      const items = await collectSource(source, now)
+      const items = await collectSource(source, now, stat)
       stat.raw = items.length
       console.log(`  -> 原始 ${items.length} 条`)
       all.push(...items.map((it) => ({ ...it, sourceId: source.id })))
@@ -672,7 +699,7 @@ async function main() {
         const alt = $2('body').text()
         if (alt.trim().length > body.trim().length) body = alt
       }
-      it.verify = verifyCollab({ title: it.title, brand: it.brand, ip_name: it.ip_name, body })
+      it.verify = verifyCollab({ title: it.title, brand: it.brand, ip_name: it.ip_name, body }, !!strict)
       if (strict && it.verify.pass && (!it.brand || !it.ip_name || it.verify.score < 5 || isRumor(body))) {
         it.verify.pass = false
         it.verify.reasons.push('新增媒体需正文同时出现双方、商业动作和正式发布措辞')
@@ -753,6 +780,7 @@ async function main() {
   const byUrl = new Set()
   const supplements = { same: 0, ambiguous: 0, leads: [] }
   const byFp = new Map()
+  const mergedReports = new Map()
   const result = []
   const queued = []
 
@@ -791,6 +819,7 @@ async function main() {
       const match = byFp.get(fp) || nearbyPair(it, result)
       if (match) {
         if (match.date === it.date && normTitle(match.title) === normTitle(it.title)) {
+          mergedReports.set(it.url,it)
           match.also_urls = [...new Set([...(match.also_urls || []), it.url])]
           match.also_sources = [...new Set([...(match.also_sources || []), it.source])]
           supplements.same++
@@ -808,6 +837,7 @@ async function main() {
       // 合并：保留字段更全的一条，另一条的 url/source 挂到 also 上，不丢溯源
       const keep = completeness(it) > completeness(prev) ? it : prev
       const drop = keep === it ? prev : it
+      mergedReports.set(drop.url,drop)
       keep.also_urls = [...new Set([...(keep.also_urls || []), drop.url, ...(drop.also_urls || [])])]
       keep.also_sources = [...new Set([...(keep.also_sources || []), drop.source, ...(drop.also_sources || [])])]
       if (keep === it) {
@@ -881,13 +911,35 @@ async function main() {
   let oldBodies = {}
   try { oldBodies = JSON.parse(readFileSync(guidePath, 'utf8')) } catch { /* 首轮 */ }
   const bodies = {}
-  const guide = { covered: 0, fields: {}, fetched: 0, failed: 0 }
+  const guide = { covered: 0, fields: {}, fetched: 0, failed: 0, empty: 0 }
+  function articleText(html,selector) {
+    const $ = load(html)
+    const article = $(selector).first()
+    article.find('script,style,noscript,iframe,.page_css,.related').remove()
+    article.find('br,p,li,h2,h3').after('\n')
+    return article.text().trim()
+  }
   for (const it of result) {
+    // 合并前已经读过的另一篇原文单独保留日期依据，不追加网络请求，不混入主文攻略。
+    for (const url of it.also_urls || []) {
+      const other = mergedReports.get(url)
+      const sel = other && BODY_SEL[typeOf[other.sourceId]]
+      if (!sel || !htmlCache.has(url)) continue
+      const raw = articleText(htmlCache.get(url),sel)
+      const facts = extractGuide(other,raw,typeOf[other.sourceId]).filter(f=>f.fields.includes('活动时间'))
+      const dateContext = pickDateContext(other,raw)
+      const withdrawn = dateWithdrawn(other,raw)
+      if (!facts.length && !dateContext.length && !withdrawn) continue
+      const {title,brand,ip_name,region,date,product} = other
+      it.dateReports ??= []
+      it.dateReports.push({url,title,brand,ip_name,region,date,product,guide:facts,
+        dateContext,dateWithdrawn:withdrawn,dateContextAt:new Date().toISOString()})
+    }
     const selector = BODY_SEL[typeOf[it.sourceId]]
     let body = ''
     if (selector) {
       const cached = oldBodies[it.url]
-      if (!htmlCache.has(it.url) && cached && now - Date.parse(cached.at) < 7 * 86400000) {
+      if (!htmlCache.has(it.url) && cached?.text?.trim() && now - Date.parse(cached.at) < 7 * 86400000) {
         bodies[it.url] = cached
         body = cached.text
       } else {
@@ -896,18 +948,18 @@ async function main() {
           await sleep(fetchCfg.delayMs)
         }
         try {
-          const $ = load(await getHtml(it.url))
-          const article = $(selector).first()
-          article.find('script,style,noscript,iframe,.page_css,.related').remove()
-          article.find('br,p,li,h2,h3').after('\n')
-          body = article.text().trim()
-          if (article.length) bodies[it.url] = { at: today, text: body }
+          body = articleText(await getHtml(it.url),selector)
+          if (body) bodies[it.url] = { at: today, text: body }
+          else guide.empty++
         } catch { guide.failed++ }
       }
     }
     const facts = extractGuide(it, body, typeOf[it.sourceId])
+    // 成功拿到正文后显式记录空结果，避免历史合并恢复已被否决的攻略。
+    if (body || (typeOf[it.sourceId] === 'digest' && it.snippet)) it.guide = facts
+    if (body) Object.assign(it,{dateContext:pickDateContext(it,body),
+      dateWithdrawn:dateWithdrawn(it,body),dateContextAt:bodies[it.url].at})
     if (!facts.length) continue
-    it.guide = facts
     guide.covered++
     for (const field of new Set(facts.flatMap(f => f.fields))) {
       guide.fields[field] = (guide.fields[field] || 0) + 1
@@ -953,29 +1005,17 @@ async function main() {
   // **两个数都报**：hitAll 含 digest 自身（接近满值是应该的）；hitWithoutDigest 才是
   // 其余信源的真实覆盖力——它掉了说明盲区在扩大。别把 hitAll 当成绩。
   const digestIds = new Set(sources.filter((s) => s.type === 'digest').map((s) => s.id))
-  const gt = all.filter((x) => digestIds.has(x.sourceId) && x.pairOk)
-  const nonDigest = result.filter((x) => !digestIds.has(x.sourceId))
-  const rAll = recallAgainst(result, gt)
-  const rOther = recallAgainst(nonDigest, gt)
-  const recall = {
-    groundTruth: gt.length,
-    hitAll: rAll.hit,
-    hitWithoutDigest: rOther.hit,
-    recallWithoutDigest: gt.length ? Math.round((rOther.hit / gt.length) * 1000) / 1000 : null,
-    // 其它信源漏掉、靠盘点文补上的条目——这就是盲区的具象清单
-    coveredOnlyByDigest: rOther.misses.map((m) => ({ brand: m.brand, ip: m.ip, title: m.title, url: m.url })),
-  }
+  const recall = recallSummary(result, all.filter(x => digestIds.has(x.sourceId)))
 
   const coverage = {
+    discovery: all.filter(x=>tierOf[x.sourceId]==='discovery').map(({url,title,source,date,brand,ip_name,pairOk})=>
+      ({url,title,source,date,brand,ip_name,pairOk})),
     guide,
     supplements,
     collectedAt: now.toISOString(),
     windowDays: publishedAfterDays,
     totals: { ...counts, kept: result.length },
-    sources: sourceStats.map((s) => ({
-      ...s,
-      kept: result.filter((x) => x.sourceId === s.id).length,
-    })),
+    sources: sourceStats.map(s => sourceCoverage(s, result)),
     categories: tally('category'),
     brandTracks: tally('brand_track'),
     regions: tally('region'),
@@ -1029,6 +1069,7 @@ async function main() {
   if (recall.groundTruth) {
     console.log(`    召回率 盘点文 ground truth ${recall.groundTruth} 条 → 全库命中 ${recall.hitAll}；**剔除盘点文后其它信源只命中 ${recall.hitWithoutDigest}**（${Math.round((recall.recallWithoutDigest || 0) * 100)}%）`)
     if (recall.coveredOnlyByDigest.length) console.log(`    仅靠盘点文补上的盲区：${recall.coveredOnlyByDigest.map((m) => `${m.brand}×${m.ip}`).join('、')}`)
+    if (recall.misses.length) console.log(`    全库未命中 ${recall.misses.length} 条，见 coverage.recall.misses`)
   }
   console.log(`    带活动期 ${coverage.withActivityPeriod} 条 | 缺品牌 ${coverage.missing.brand} 条 | 缺开始日 ${coverage.missing.start_date} 条`)
   console.log(`    分类分布 ${JSON.stringify(coverage.categories)}`)

@@ -77,13 +77,14 @@ function hitNear(body, wordRe, probeRe) {
  * @param {{title?:string, brand?:string, ip_name?:string, body?:string}} it
  * @returns {{pass:boolean, score:number, reasons:string[]}}
  */
-export function verifyCollab({ title = '', brand = '', ip_name = '', body = '' } = {}) {
+export function verifyCollab({ title = '', brand = '', ip_name = '', body = '' } = {}, requireBoth = false) {
   const b = String(body || '').replace(/\s+/g, ' ')
   if (!b.trim()) return { pass: false, score: 0, reasons: ['正文为空，无法确证'] }
   const nb = norm(b)
 
-  const ipHit = anchors(ip_name, title, ipVariants(ip_name)).some((a) => nb.includes(a))
-  const brandHit = anchors(brand, title, brandVariants(brand)).some((a) => nb.includes(a))
+  // 新增媒体必须各自命中双方。标题里的《作品名》不能同时充当品牌和 IP 的证据。
+  const ipHit = anchors(ip_name, requireBoth ? '' : title, ipVariants(ip_name)).some((a) => nb.includes(a))
+  const brandHit = anchors(brand, '', brandVariants(brand)).some((a) => nb.includes(a))
   const commerce = hitNear(b, COLLAB_WORD_RE, COMMERCE_RE)
   const official = hitNear(b, COLLAB_WORD_RE, OFFICIAL_RE)
 
@@ -92,15 +93,16 @@ export function verifyCollab({ title = '', brand = '', ip_name = '', body = '' }
   if (UNCONFIRMED_RE.test(b)) veto.push('正文自述传闻/猜测/洽谈中，尚未官宣')
 
   const reasons = [...veto]
+  if (requireBoth && !brandHit) reasons.push('正文里没出现品牌「' + brand + '」')
   if (!ipHit) reasons.push(`正文里没出现 IP「${ip_name || '(未拆出)'}」`)
   if (!commerce) reasons.push('正文里没有「联名/联动 + 发售/上线/推出」这类商业动作语境')
-  if (!official) reasons.push('正文里没有「联名/联动 + 官宣/宣布/将于」这类官方措辞（只扣分，不拦截）')
+  if (!official) reasons.push('正文里没有「联名/联动 + 官宣/宣布/将于」这类官方措辞' + (requireBoth ? '' : '（只扣分，不拦截）'))
 
   const score = (ipHit ? 2 : 0) + (brandHit ? 1 : 0) + (commerce ? 1 : 0) + (official ? 1 : 0)
   // 官方措辞只计分不作门槛：媒体稿常写成「携手 XX 带来线下主题店活动」，没有「官宣/宣布」字样，
   // 但 IP 锚点 + 商业语境 + 无请愿/传闻否决已经足够说明是真实合作（fixtures 里 9 条噪声没有一条
   // 是靠这一道单独拦下的）。硬卡它只会误杀真联名。
-  const pass = ipHit && commerce && veto.length === 0
+  const pass = ipHit && commerce && veto.length === 0 && (!requireBoth || (brandHit && official))
 
   return { pass, score, reasons }
 }

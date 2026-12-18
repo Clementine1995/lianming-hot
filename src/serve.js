@@ -4,9 +4,26 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { join, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { extractGuide } from './guide.js'
+import { pickDateContext, dateWithdrawn } from '../guide/date-evidence.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const port = Number(process.env.PORT || 8321)
+const replay = process.argv.includes('--replay-guide')
+const port = Number(process.env.PORT || (replay ? 8322 : 8321))
+// 旧快照也可回放日期规则。只发摘录，正文缓存不对浏览器开放。
+async function previewData() {
+  const read = async path => JSON.parse(await readFile(join(root, path), 'utf8'))
+  const data = await read('data/lianming.json')
+  const cache = await read('data/guide-cache.json').catch(e=>{if(e.code==='ENOENT')return {};throw e})
+  const types = replay && new Map((await read('sources.json')).sources.map(s => [s.id, s.type]))
+  for (const x of data.items) {
+    const body=cache[x.url]
+    if(replay) x.guide=extractGuide(x,body?.text,types.get(x.sourceId))
+    if(body && !(Date.parse(x.dateContextAt)>=Date.parse(body.at))) Object.assign(x,{
+      dateContext:pickDateContext(x,body),dateWithdrawn:dateWithdrawn(x,body),dateContextAt:body.at})
+  }
+  return JSON.stringify(data)
+}
 const MIME = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -30,7 +47,7 @@ createServer(async (req, res) => {
     return
   }
   try {
-    const body = await readFile(file)
+    const body = p === '/data/lianming.json' ? await previewData() : await readFile(file)
     res.writeHead(200, { 'Content-Type': (MIME[extname(file)] || 'application/octet-stream') + '; charset=utf-8' })
     res.end(body)
   } catch {

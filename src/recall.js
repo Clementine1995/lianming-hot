@@ -12,14 +12,16 @@
 //   node src/recall.js --issues=3      最近 3 期
 //   node src/recall.js --rows=data/cloud-rows.json
 //   node src/recall.js --offline       只用 data/digest-cache/ 里已抓的期次，不打网络
+//   node src/recall.js --offline --no-write --issues=3  只读复算，不覆盖报告或缓存
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseDigestIndex, parseDigestSection } from './digest.js'
-import { reliablePair, splitBrandIp } from './split.js'
+import { reliablePair } from './split.js'
 import { canonicalBrand, canonicalIp } from './dicts.js'
 
 const ROOT = new URL('../', import.meta.url)
 const CONFIG = JSON.parse(readFileSync(new URL('sources.json', ROOT), 'utf8'))
+const digestSrc = CONFIG.sources.filter(s => s.type === 'digest')
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'
 
@@ -29,6 +31,7 @@ const arg = (k, d) => {
   return hit ? hit.slice(k.length + 3) : d
 }
 const OFFLINE = argv.includes('--offline')
+const NO_WRITE = argv.includes('--no-write')
 const ISSUES = Math.max(1, parseInt(arg('issues', '1'), 10) || 1)
 const ROWS_PATH = arg('rows', 'data/lianming.json')
 
@@ -64,47 +67,108 @@ const pairKey = (brand, ip) => [norm(canonicalBrand(brand)), norm(canonicalIp(ip
 
 function loadRows(p) {
   const raw = JSON.parse(readFileSync(new URL(p, ROOT), 'utf8'))
-  const arr = Array.isArray(raw) ? raw : raw.items || []
-  return arr.map((r) => ({
-    brand: r.brand || '',
-    ip: r.ip_name || r.ip || '',
-    title: r.title || '',
-    url: r.url || '',
-    key: pairKey(r.brand || '', r.ip_name || r.ip || ''),
-    // 标题兜底匹配：云库里的标题常是完整新闻标题，pair 字段可能为空或写法不同
-    nt: norm(r.title || ''),
-  }))
+  return Array.isArray(raw) ? raw : raw.items || []
 }
 
 function hitOf(gt, rows) {
-  if (gt.key && rows.some((r) => r.key === gt.key)) return 'pair'
   const b = norm(canonicalBrand(gt.brand))
   const i = norm(canonicalIp(gt.ip))
-  if (b && i && rows.some((r) => r.nt.includes(b) && r.nt.includes(i))) return 'title'
+  if (!b || !i || b === i) return ''
+  if (gt.key && rows.some((r) => r.key === gt.key)) return 'pair'
+  if (rows.some((r) => r.nt.includes(b) && r.nt.includes(i))) return 'title'
   return ''
 }
 
+// 云端旧行可能是 JSON 数组字符串或单值。本地数组按字段分别去重，不能按下标配对。
+function values(raw) {
+  if (!raw) return []
+  if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+    try { raw = JSON.parse(raw) } catch { return [] }
+  }
+  return [raw].flat().filter(x => typeof x === 'string' && x.trim())
+}
+
+const digestName = name => digestSrc.some(s => name === s.name || name?.startsWith(s.name + '·'))
+const digestUrl = url => /#d\d+$/.test(url)
+function independent(row) {
+  if (!digestSrc.some(s => row.sourceId === s.id) && !digestName(row.source) && !digestUrl(row.url)) return true
+  // 同一活动合并时，主记录可能是盘点文。同一篇裸链接和另一篇盘点仍不算独立来源。
+  const urls = values(row.also_urls)
+  if (urls.length) return urls.some(u => /^https?:\/\//.test(u) && !digestUrl(u) && u !== row.url?.split('#')[0])
+  return values(row.also_sources).some(s => !digestName(s))
+}
+
+const rate = (n, total) => total ? Math.round(n / total * 1000) / 1000 : null
+
+// 按小节链接计样本，跨期同双方仍各计一次。只量双方覆盖，不证明商品与波次相同。
+export function recallSummary(rows, gtItems) {
+  const seen = new Set()
+  const groups = new Map()
+  const coveredOnlyByDigest = [], misses = []
+  const all = prepareRows(rows)
+  const other = all.filter((_, i) => independent(rows[i]))
+  let hitAll = 0, hitWithoutDigest = 0
+  for (const g of gtItems) {
+    const url = g.url.replace(/#d\d+$/, '')
+    if (!groups.has(url)) groups.set(url, {
+      source: digestSrc.find(s => s.id === g.sourceId)?.name || g.source,
+      date: g.date, docid: url.split('/').pop().replace(/\.html$/, ''), url,
+      total: 0, hit: 0, miss: 0, hitWithoutDigest: 0,
+    })
+    if (g.pairOk === false || seen.has(g.url)) continue
+    const key = pairKey(g.brand, g.ip_name)
+    const [left, right] = key.split('|')
+    if (!left || !right || left === right) continue
+    seen.add(g.url)
+    const issue = groups.get(url)
+    issue.total++
+    const entry = { brand: g.brand, ip: g.ip_name, title: g.title, url: g.url }
+    const gt = { ...entry, key }
+    if (!hitOf(gt, all)) {
+      issue.miss++
+      misses.push({ ...entry, issue: g.date, source: issue.source, n: Number(g.url.split('#d')[1]),
+        pair: g.title, desc: (g.snippet || '').slice(0, 120), entityOk: true })
+      continue
+    }
+    issue.hit++
+    hitAll++
+    if (hitOf(gt, other)) {
+      issue.hitWithoutDigest++
+      hitWithoutDigest++
+    } else coveredOnlyByDigest.push(entry)
+  }
+  const groundTruth = seen.size
+  const issues = [...groups.values()].map(x => ({ ...x, recallWithoutDigest: rate(x.hitWithoutDigest, x.total) }))
+  return { groundTruth, hitAll, hitWithoutDigest, recallAll: rate(hitAll, groundTruth),
+    recallWithoutDigest: rate(hitWithoutDigest, groundTruth), coveredOnlyByDigest, misses, issues }
+}
+
+export async function digestPage(path, url, offline, refresh = false) {
+  if ((offline || !refresh) && existsSync(path)) return readFileSync(path, 'utf8')
+  if (offline) return null
+  const html = await fetchHtml(url)
+  if (!NO_WRITE) writeFileSync(path, html, 'utf8')
+  return html
+}
+
 async function main() {
-  const digestSrc = CONFIG.sources.filter((s) => s.type === 'digest')
   if (!digestSrc.length) {
     console.error('sources.json 里没有 digest 型信源，无法建立 ground truth')
     process.exit(1)
   }
   const cacheDir = new URL('data/digest-cache/', ROOT)
-  mkdirSync(cacheDir, { recursive: true })
+  if (!OFFLINE && !NO_WRITE) mkdirSync(cacheDir, { recursive: true })
 
   const rows = loadRows(ROWS_PATH)
-  const issues = []
-  const misses = []
+  const samples = []
 
   for (const src of digestSrc) {
     // 账号页 → 期次清单（自动发现，不写死单篇 URL）
     const idxPath = new URL(`index-${src.id}.html`, cacheDir)
-    let indexHtml
-    if (OFFLINE && existsSync(idxPath)) indexHtml = readFileSync(idxPath, 'utf8')
-    else {
-      indexHtml = await fetchHtml(src.url)
-      writeFileSync(idxPath, indexHtml, 'utf8')
+    const indexHtml = await digestPage(idxPath, src.url, OFFLINE, true)
+    if (indexHtml === null) {
+      console.error(`!! ${src.name} 账号页无离线缓存，跳过`)
+      continue
     }
     const arts = parseDigestIndex(indexHtml, {
       titleRe: new RegExp(src.titlePattern || '联名|大事件'),
@@ -116,47 +180,30 @@ async function main() {
     }
     for (const art of arts) {
       const artPath = new URL(`${art.docid}.html`, cacheDir)
-      let html
-      if (existsSync(artPath)) html = readFileSync(artPath, 'utf8')
-      else if (OFFLINE) {
+      const cached = existsSync(artPath)
+      const html = await digestPage(artPath, art.url, OFFLINE)
+      if (html === null) {
         console.error(`!! ${art.date} 无离线缓存，跳过（去掉 --offline 可抓取）`)
         continue
-      } else {
-        html = await fetchHtml(art.url)
-        writeFileSync(artPath, html, 'utf8')
-        await sleep(src.delayMs || 800)
       }
+      if (!cached) await sleep(src.delayMs || 800)
       const secs = parseDigestSection(html, { sectionRe: new RegExp(src.sectionPattern || '联名') })
-      let hit = 0
+      if (!secs.length) console.error(`!! ${art.date} 未解析到联名小节`)
       for (const s of secs) {
-        const rp = reliablePair(s.pair)
-        const sp = rp.ok ? rp : { ...splitBrandIp(s.pair), ok: false }
-        const gt = { brand: sp.brand, ip: sp.ip_name, key: pairKey(sp.brand, sp.ip_name), pair: s.pair, desc: s.desc }
-        const how = hitOf(gt, rows)
-        if (how) hit++
-        else
-          misses.push({
-            issue: art.date,
-            source: src.name,
-            n: s.n,
-            brand: gt.brand,
-            ip: gt.ip,
-            pair: s.pair,
-            desc: s.desc.slice(0, 120),
-            url: `${art.url}#d${s.n}`,
-            entityOk: sp.ok,
-          })
+        const { brand, ip_name, ok } = reliablePair(s.pair)
+        samples.push({ sourceId: src.id, date: art.date, url: `${art.url}#d${s.n}`,
+          brand, ip_name, pairOk: ok, title: s.pair, snippet: s.desc })
       }
-      issues.push({ source: src.name, date: art.date, docid: art.docid, url: art.url, total: secs.length, hit, miss: secs.length - hit })
-      console.log(`\n${src.name} · ${art.date}（${art.docid}）`)
-      console.log(`  联名小节 ${secs.length} 条，命中 ${hit}，漏 ${secs.length - hit}`)
     }
   }
 
-  const total = issues.reduce((a, b) => a + b.total, 0)
-  const hit = issues.reduce((a, b) => a + b.hit, 0)
-  const recall = total ? hit / total : 0
-  console.log(`\n=== 召回率 ${hit}/${total} = ${(recall * 100).toFixed(0)}% ===`)
+  const report = recallSummary(rows, samples)
+  const { groundTruth: total, hitAll: hit, recallAll: recall, hitWithoutDigest, issues, misses } = report
+  for (const x of issues) {
+    console.log(`\n${x.source} · ${x.date}（${x.docid}）`)
+    console.log(`  有效小节 ${x.total} 条，命中 ${x.hit}，排除盘点命中 ${x.hitWithoutDigest}，仅靠盘点 ${x.hit - x.hitWithoutDigest}，漏 ${x.miss}`)
+  }
+  console.log(total ? `\n=== 全库 ${hit}/${total}，排除盘点 ${hitWithoutDigest}/${total}，仅靠盘点 ${report.coveredOnlyByDigest.length} 条 ===` : '\n无有效盘点样本，召回率不可用')
   console.log(`目标库：${ROWS_PATH}（${rows.length} 条）`)
   if (misses.length) {
     console.log(`\n漏采 ${misses.length} 条：`)
@@ -166,15 +213,15 @@ async function main() {
     })
   }
 
+  if (NO_WRITE) return
   const out = {
     checkedAt: new Date().toISOString(),
     target: ROWS_PATH,
     targetCount: rows.length,
-    issues,
+    ...report,
     total,
     hit,
-    recall: Math.round(recall * 1000) / 1000,
-    misses,
+    recall,
   }
   writeFileSync(new URL('data/recall.json', ROOT), JSON.stringify(out, null, 2), 'utf8')
   console.log('\n-> data/recall.json')
@@ -189,18 +236,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 
 export { pairKey, hitOf }
 
+function prepareRows(rows) {
+  return rows.map(r => ({ key: pairKey(r.brand || '', r.ip_name || r.ip || ''), nt: norm(r.title) }))
+}
+
 /**
  * 用一组 ground truth 条目量目标库的召回率。
- * collect.js 每轮也调它（ground truth = 本轮盘点文联名清单），这样召回率是采集自带指标，
- * 不用等单独跑脚本。rows 可以是本地采集输出，也可以是云库导出。
+ * rows 可以是本地采集输出，也可以是云库导出。
  * @param {Array} rows 目标库（需含 brand / ip_name|ip / title）
  * @param {Array} gtItems ground truth（需含 brand / ip_name / title / url）
  */
 export function recallAgainst(rows, gtItems) {
-  const prepared = rows.map((r) => ({
-    key: pairKey(r.brand || '', r.ip_name || r.ip || ''),
-    nt: norm(r.title || ''),
-  }))
+  const prepared = prepareRows(rows)
   let hit = 0
   const misses = []
   for (const g of gtItems) {

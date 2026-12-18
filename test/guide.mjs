@@ -1,9 +1,26 @@
 import assert from 'node:assert/strict'
 import { extractGuide } from '../src/guide.js'
+import { buyingGuide } from '../guide/info.js'
 
 const item = { url: 'https://example.org/issue#d2', date: '2026-12-14' }
 const read = snippet => extractGuide({ ...item, snippet }, '', 'digest')
 const fields = snippet => read(snippet).flatMap(f => f.fields)
+const restricted = '注意： 奥特曼门店限定商品，不在圆谷商店线上店售卖'
+const product = { status:{timeline:[]}, facts:read('发售渠道：官方在线商店。' + restricted + '。挂件售价50元。立牌售价60元') }
+for (const note of [undefined, {有什么:'纪念挂件'}]) {
+  const rows = new Map(buyingGuide({...product,note}))
+  assert.equal(rows.get('限定'), restricted)
+  assert.equal(rows.get('价格'), '挂件售价50元')
+}
+assert.deepEqual(buyingGuide({...product,pending:true}), [])
+const platform = '活动面向官网及指定门店，第三方外卖平台订单不适用'
+const excluded = '12月24日和25日不能使用该优惠券，部分门店不参与'
+const limits = new Map(buyingGuide({...product, facts:read(platform + '。消费满1500日元，即可获赠明信片。赠品按门店库存限量发放，文件夹图案不可选；' + excluded)}))
+assert.equal(limits.get('去哪找'),platform)
+assert.equal(limits.get('限定'),excluded)
+assert.ok(fields('双杯套餐29.9元起，赠联名杯套').includes('价格'))
+assert.ok(!fields('双杯套餐满29.9元赠联名杯套').includes('价格'))
+assert.ok(fields('联名鞋款 XA PRO 3D 将于12月11日全球同步发售，海外定价160美元，中国市场渠道以官方信息为准').includes('价格'))
 const coco = '12月5—18日 ×《战双帕弥什》联名，主推莓莓双响炮与雪域鲜芋青稞牛奶，双杯套餐赠光栅卡、亚克力摇摇乐。'
 for (const label of ['活动时间', '商品', '赠品', '获取方式']) assert.ok(fields(coco).includes(label), label)
 const first = '第一波（12月14日）推出五款联名杯、磁吸立牌'
@@ -24,6 +41,54 @@ assert.deepEqual(read('游戏将于10月29日登陆PS5与PC平台，国区标准
 assert.deepEqual(read('售价为159.99美元，约1050元人民币。官网：点击前往>>>'), [])
 assert.ok(fields('手柄售价为159.99美元').includes('价格'))
 assert.ok(fields('凭小票加价66元换购玩具').includes('获取方式'))
+for (const text of [
+  '消费者任意购买餐品并加价 66 元，即可获得其中一款',
+  '需购买指定版本手机并加价269元获取',
+  '集齐贴纸即可39元换购旋转徽章奖牌',
+  '消费满59元，即随机得明信片1张！',
+  '通过日本官网或官方App单笔消费满1500日元（含税），并使用指定优惠券，即可获赠透明文件夹与明信片各一份',
+]) {
+  const [fact] = read(text)
+  assert.equal(fact?.text, text)
+  assert.ok(fact.fields.includes('获取方式') && !fact.fields.includes('价格'), text)
+}
+const shop = '在旗舰店下单指定产品，即可获赠限定周边'
+for (const label of ['渠道', '获取方式', '赠品']) assert.ok(fields(shop).includes(label), label)
+assert.ok(!fields('购买渠道：天猫官方旗舰店').includes('门店'))
+const restriction = '注意：奥特曼门店限定商品，不在圆谷商店线上店售卖'
+assert.equal(read(restriction)[0].text, restriction)
+for (const label of ['限定', '渠道', '门店']) assert.ok(fields(restriction).includes(label), label)
+assert.ok(fields('系列现已登陆伦敦实体门店').includes('门店'))
+assert.ok(fields('消费满59元，即随机得明信片1张！').includes('款式'))
+assert.deepEqual(read('以1晶核购买投资凭证，即可获得原晶、养成道具与时装奖励'), [])
+assert.deepEqual(read('暴蒙上新｜灰度构界系列 新品来啦！'), [])
+assert.ok(fields('发售渠道：官方在线商店、日本国内部分门店').includes('渠道'))
+assert.ok(fields('产品款式：12普通款+1隐藏款，每端9个').includes('款式'))
+assert.ok(fields('奖品内容：桌游、抱枕、毛绒、平面周边等').includes('商品'))
+for (const text of [
+  '据悉，整套产品售价 499 元，目前已正式开售',
+  '购买 99 元联名套餐，还能获得两款游戏道具及一款随机角色橡皮',
+  '保温瓶采用双层真空隔热结构，可保温 20 小时，售价 50 欧元',
+  '亚克力钥匙扣 布奇｜990日元（含税）',
+  '金属挂饰，售价188元',
+]) {
+  const [fact] = extractGuide(item, text)
+  assert.ok(fact?.fields.includes('价格') && fact.fields.includes('商品'), text)
+  assert.deepEqual(fact, { ...item, text, source: '正文', fields: fact.fields })
+}
+const variants = '▪欧布奥特曼 小玩偶挂件｜1,200 日元（含税）\n▪红凯 小玩偶挂件｜1300 日元（含税）'
+assert.equal(read(variants).filter(f => f.fields.includes('价格')).length, 2)
+assert.deepEqual(read(variants + '\n▪红凯 小玩偶挂件｜1500日元（含税）'), [])
+for (const text of ['售价：3,520日元（含税）','游戏本体｜268元','单款随机：550 日元（含税）｜全套：7150 日元（含税）',
+  '售价为159.99美元，约1050元人民币','手柄券后售价99元','挂件｜价值699元','购买满99元联名套餐赠小卡',
+  '加价购39元双杯套餐','礼盒售价99元，另售199元','礼盒原价199元，折扣售价99元',
+  '消费超过39元双杯套餐可得小卡','手柄在本周上架，游戏盘售价166元']) {
+  assert.ok(!fields(text).includes('价格'), text)
+}
+for (const invalid of [{ date: null }, { date: '' }, { date: '2026-02-30' }, { date: '昨天' },
+  { url: '' }, { url: 'https://' }, { url: 'javascript:alert()' }]) {
+  assert.deepEqual(extractGuide({ ...item, ...invalid }, '金属挂饰，售价188元'), [])
+}
 assert.ok(!fields('不赠送卡片，仅限付费购买').includes('赠品'))
 assert.deepEqual(extractGuide({...item, title:'礼盒售价359元', snippet:'购买套餐赠立牌'}, '', 'search'), [])
 assert.deepEqual(read('联名礼盒售价359元。联名礼盒售价399元。'), [])

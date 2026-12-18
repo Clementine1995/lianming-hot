@@ -10,15 +10,59 @@ const scenes = [
   ['生活好物', /日历|手账|手帐|伞面|行李箱|马克杯|中性笔|交通卡|拼图|体温计|书礼盒|电吉他|KACO/i]
 ]
 
+const guideFields = new Set(['商品','价格','赠品','获取方式','渠道','门店','活动时间','款式','限定'])
+
+export const stampImages = ['box','high-five','leap','look-back','play','sleep','sprint','stretch']
+  .map(pose => 'mascot-poses/courier-' + pose + '.png')
+let remaining = [], lastStamp
+// 每轮随机抽完八种姿势。换轮时避免连续两次相同。
+export function drawStamp() {
+  if (!remaining.length) remaining = [...stampImages]
+  const options = remaining.filter(path => path !== lastStamp)
+  lastStamp = options[Math.floor(Math.random() * options.length)]
+  remaining.splice(remaining.indexOf(lastStamp), 1)
+  return lastStamp
+}
+
+// 兼容已入库的「联动内容上线」误拆，保留报道标题，不生成虚假的关注对象。
+export const placeholderIp = value => /^(?:内容|联动内容|联名内容)$/.test(value)
+
+// 盘点中的每个 #dN 都是独立原文，其他报道不得用搜索摘要填充。
+export function validGuideFact(item, f) {
+  return !!f && f.url === item.url && /^https?:\/\//i.test(f.url) && URL.canParse(f.url) &&
+    f.source === (/#d\d+$/.test(item.url) ? '摘要' : '正文') &&
+    f.date === (item.date || item.pub_date) && /^\d{4}-\d\d-\d\d$/.test(f.date) &&
+    Number.isFinite(Date.parse(f.date)) && new Date(f.date).toISOString().startsWith(f.date) &&
+    typeof f.text === 'string' && f.text.replace(/\s/g,'').length >= 5 && f.text.length <= 180 &&
+    Array.isArray(f.fields) && f.fields.length > 0 && f.fields.every(k => guideFields.has(k))
+}
+
 export function info(item) {
-  const facts = Array.isArray(item.guide) ? item.guide.filter(f=>typeof f?.text==='string'&&Array.isArray(f.fields)) : []
-  const short = facts.find(f => (!f.url || f.url === item.url) && f.text.length <= 24 && f.text !== item.title)
+  const facts = Array.isArray(item.guide) ? item.guide.filter(f=>validGuideFact(item,f)) : []
+  const short = facts.find(f => f.text.length <= 24 && f.text !== item.title)
   const highlight = short?.text || item.product || ''
   const text = [item.title, item.product, ...facts.map(f=>f.text)].join(' ')
   const categories = scenes.filter(([, re]) => re.test(text)).map(([name]) => name)
   if (!categories.length && item.category === 'game' && /联动|剧情|玩法/.test(item.title)) categories.push('游戏联动')
   if (!categories.length) categories.push('其他')
   return { categories, highlight, facts }
+}
+
+// 同一句只出现一次。已列通用渠道时，仍需显示另起一行的门店限制。
+export function buyingGuide(x) {
+  if (x.pending) return []
+  const rows = new Map(Object.entries(x.note || {}))
+  if (!x.note && x.product) rows.set('有什么', x.product)
+  const labels = {价格:'价格',赠品:'赠品',获取方式:'怎么拿',渠道:'去哪找',限定:'限定',门店:'去哪找',活动时间:'时间',商品:'有什么',款式:'款式'}
+  for (const fact of x.facts) {
+    const key = Object.keys(labels).find(k => fact.fields.includes(k))
+    const label = fact.fields.includes('限定') && (x.note || (key==='渠道' && rows.has('去哪找'))) ? '限定' : labels[key]
+    if (!label || rows.has(label) || (label==='时间' && x.status.timeline.length)) continue
+    if (x.note && !['价格','限定'].includes(label)) continue
+    if (![...rows.values()].includes(fact.text)) rows.set(label,fact.text)
+  }
+  if (x.note) return [...rows]
+  return ['有什么','价格','赠品','怎么拿','去哪找','限定','时间','款式'].filter(k=>rows.has(k)).map(k=>[k,rows.get(k)])
 }
 
 export function cardCaption(x) {

@@ -142,7 +142,7 @@
       "tier": "discovery",
       "name": "SocialBeta·消费场景",
       "urlTemplate": "https://socialbeta.com/tag/{tag}",
-      "tags": ["卡通IP", "潮玩", "美妆", "限定产品", "快闪"]
+      "tags": ["卡通IP", "潮玩", "美妆", "限定产品", "快闪", "餐饮", "新品营销", "线下营销"]
     },
     {
       "id": "qq-weekly",
