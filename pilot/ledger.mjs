@@ -1,7 +1,7 @@
 import { officialKey, request, reserve } from '../test/deepseek-guide/model.mjs'
 import { save } from './store.mjs'
 
-export const cap = 500000 // 整个独立试运行共用，单位微元
+export const cap = 1000000 // 整个独立试运行共用，单位微元（2026-12-19 放宽至 1 元，保留历史账本）
 export const sum = (list,fn) => list.reduce((n,v)=>n+fn(v),0)
 export const estimate = ({input,hit,output}) => (input-hit)*2+hit*0.04+output*8
 export const yuan = n => +(n/1e6).toFixed(7)
