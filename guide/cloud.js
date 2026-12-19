@@ -1,6 +1,7 @@
 // WorkBuddy 公开只读接口。管理写入只走受信工具。
 import { validGuideFact, validPhoto } from './info.js'
 import { withPublished, scopedGuide, sourcedEvent } from './published.js'
+import { applyCampaigns } from './campaigns.js'
 
 const endpoint='https://lianming.app.workbuddy.host/.cloud/database/rest/'
 const headers={'x-wb-webapp-access-key':'wbpk_xJcfplAzA3ksc3kOcjhCiz_skTBoN3RjKP4OxECxFEmspRn7G2wpQSF',Prefer:'count=exact'}
@@ -38,7 +39,7 @@ export async function readTable(table,select,request=fetch){
 }
 
 export async function cloudSnapshot(full=false,request=fetch){
-  const fields='id,url,title,brand,ip_name,product,source,pub_date,category,region,image_url,collab_type'
+  const fields='id,url,title,brand,ip_name,product,source,pub_date,category,region,image_url,collab_type,start_date,end_date'
   const [items,details]=await Promise.all([
     readTable('collabs',full?'*':fields+',tier,date_source',request).catch(error=>{
       // 旧库缺少新列时保留详情、历史搜索和收藏，未分级的行不自动进入推荐。
@@ -55,7 +56,7 @@ export async function cloudSnapshot(full=false,request=fetch){
 const web=url=>typeof url==='string'&&/^https?:\/\//i.test(url)&&URL.canParse(url)
 export function publicData({items,details,detailsAvailable,readAt}){
   const byId=new Map(details.map(x=>[x.collab_id,x]))
-  return {readAt,detailsAvailable,items:items.map(x=>{
+  const rows=items.map(x=>{
     if(!web(x.url)||!x.title)throw new Error('无效来源 '+x.id)
     const d=withPublished(x,byId.get(x.id),detailsAvailable===true)
     const events=Array.isArray(d?.events)?d.events.map(e=>sourcedEvent(x,e)):[]
@@ -63,10 +64,12 @@ export function publicData({items,details,detailsAvailable,readAt}){
     const images=Array.isArray(d?.images)?d.images.filter(validPhoto).slice(0,6):[]
     const cover=validPhoto(x.image_url)?x.image_url:''
     return {...x,cloudId:x.id,date:x.pub_date,guide,image_url:cover,omit:d?.omit===true,
+      purchase:undefined,campaignLaunch:undefined,
       images:[...new Set([cover,...images].filter(Boolean))].slice(0,6),
       image_source:web(d?.image_source)?d.image_source:null,
-      verification:{checkedAt:d?.checked_at,events}}
-  })}
+      verification:d?{checkedAt:d.checked_at,events}:undefined}
+  })
+  return {readAt,detailsAvailable,items:applyCampaigns(rows,{byId,detailsAvailable})}
 }
 
 export async function readCloud(){

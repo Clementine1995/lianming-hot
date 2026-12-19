@@ -1,23 +1,7 @@
+import { winterTea } from './campaigns.js'
 // 本地购买依据。键为原报道（含盘点小节），来源编号从 1 起。仅经核实的节点可启用。
 const checkedAt='2026-12-18'
 export const purchases={
-  'https://m.163.com/dy/article/LE4P088S0519EGA0.html#d3':{
-    title:'瑞幸咖啡×《原神》',relatedTitle:'瑞幸咖啡 × 原神 桑多涅冬日茶会联名',brand:'瑞幸咖啡',ip:'原神',region:'cn',
-    date:'2026-12-21',label:'第二弹上新',
-    sources:[
-      ['瑞幸咖啡 · 第二弹公告','2026-12-15','https://sina.cn/news/detail/5376388627435588.html','12月21日第二弹联名周边准时上线'],
-      ['江山不易改 · VGTip 攻略','2026-12-10','https://vgtip.3loumao.org/article/yuan-shen-rui-xing-ka-fei-lian-1.html','四杯套餐（可预存）可得贴纸+全套4款可动挂件'],
-      ['慕颜喵 · 套餐攻略','2026-12-13','https://www.sina.cn/news/detail/5375763568395374.html','指定饮品*2＋贴纸*1＋可动挂件*1（四选一）'],
-      ['速发稿 · 预付渠道','2026-12-11','https://sufagao.com/news/596','多杯预付套餐则放在瑞幸App与微信小程序里售卖'],
-    ],
-    rows:[
-      ['第二弹','商品 活动时间','12 月 21 日上新。以下指定饮品套餐由两篇攻略交叉核对。',1,2,3],
-      ['单杯','赠品 获取方式','1 杯配 1 张联名贴纸。',2,3],
-      ['双杯','赠品 获取方式 款式','2 杯配贴纸 1 张、可动挂件 1 个。哥伦比娅、达达利亚、阿蕾奇诺、奥黛塔四选一。',2,3],
-      ['四杯预存','赠品 获取方式 款式','贴纸 1 张和全套 4 个挂件，每款各 1 个。',2,3],
-      ['去哪找','渠道','预付套餐可在瑞幸 App 或微信小程序查看，先核对第二弹套餐内容。',4],
-    ],gap:'未能读到官方规则长图。第二弹价格、参与门店和券期请在下单页确认。'
-  },
   'https://hk.news.yahoo.com/pok-mon-%E8%88%87-yoshida-co-090002090.html':{
     title:'宝可梦 × POTR(吉田包) 30周年联名系列',brand:'POTR',ip:'宝可梦',region:'overseas',
     date:'2026-12-23',label:'门店发售',
@@ -167,3 +151,4 @@ for (const note of Object.values(purchases)) {
     label,fields:tags.split(' '),text,refs,linked:true,eventDate:note.date,eventLabel:note.label
   }))
 }
+purchases[winterTea.digest]=winterTea.purchase

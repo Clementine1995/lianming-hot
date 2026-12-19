@@ -38,6 +38,7 @@ for(const entry of ['candidate/guide/','live/','live/guide/']){
   assert(files[prefix+'calendar-art.js'])
   assert(files[prefix+'date-evidence.js'])
   assert(files[prefix+'interest.js'])
+  assert(files[prefix+'campaigns.js'])
   assert.equal(readFileSync(new URL(prefix+'verified.js',dir),'utf8'),'export const verified = {}')
   assert.match(calendar,/url\(['"]?(?:\.\/)?mascot-poses\/courier-play\.png['"]?\)/)
   assert(files[prefix+'mascot-poses/courier-play.png'])
@@ -49,6 +50,16 @@ for(const entry of ['candidate/guide/','live/','live/guide/']){
   for(const [,name] of css.matchAll(/url\('\.\/(.+?\.woff2)'\)/g))assert(files[font+name],name)
 }
 const snap=read('cloud-snapshot')
+// 以正式入口的空核验表重放，防止只在开发模式下找到同场的活动时间。
+const release=new URL('live/v-'+revision+'/',dir)
+const site=await import(new URL('cloud.js',release))
+const state=await import(new URL('status.js',release))
+const {winterTea}=await import(new URL('campaigns.js',release))
+const [url,title,pub_date]=winterTea.reports[0]
+const tea=site.publicData({items:[{id:381,url,title,pub_date,tier:'featured',region:'cn',
+  brand:'瑞幸咖啡',ip_name:'原神',start_date:'2026-12-14'}],details:[],detailsAvailable:true}).items[0]
+assert.equal(state.statusFor(tea,'2026-12-19').text,'12.14 已上线')
+assert.ok(tea.purchase.facts.some(f=>f.eventDate==='2026-12-21'))
 const manifest=read('migration/latest')
 assert.equal(createHash('sha256').update(JSON.stringify(snap)).digest('hex'),manifest.baseline)
 const plan=read('migration/'+manifest.dir+'/plan')

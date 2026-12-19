@@ -1,8 +1,8 @@
 import { purchases } from './purchase-notes.js'
+import { winterTea } from './campaigns.js'
 // 逐条核对授权方正文或媒体明确转述的日期，保留适用范围和原句。
 const checkedAt = '2026-12-15T11:18:25Z'
 const checkedDec18 = '2026-12-18T03:23:38Z'
-const teaParty = {name:'瑞幸咖啡活动指南', url:'https://www.sina.cn/news/detail/5374893778275732.html'}
 const chiikawa = {name:'Applibot 发行公告', url:'https://www.applibot.co.jp/news/202612071308234872/'}
 const raffle = [
   {name:'UP TO DATE',url:'https://uptodate.tokyo/palace-skateboards-x-winmau-holiday-26-week4/',quote:'WEB抽選 12/14 18:00〜12/16 14:59'},
@@ -227,22 +227,7 @@ export const verified = {
         {name:'SNEAKER HACK',url:'https://sneakerhack.com/archives/295833',quote:'日本限定コレクションが12月19日発売'}
       ]}
   ]},
-  'https://m.163.com/dy/article/LE4P088S0519EGA0.html#d3': {checkedAt:checkedDec18,
-    relatedUrl:'https://mp.weixin.qq.com/s?__biz=MzE5MTg1NjExMA==&mid=2247488838&idx=1&sn=1c1f6e15e2e4f622facf331eebfe69b1', events: [
-    {date:'2026-12-14', label:'联动上线', scope:'冬日特别茶会 · 第一波', kind:'start',
-      quote:'瑞幸咖啡×原神全新联动将于12月14日正式上线',
-      sources:[{name:'原神官方微博',url:'https://sina.cn/news/detail/5374531390409695.html'}]},
-    {date:'2026-12-14', label:'快闪报名', scope:'14:00 起 · 广州天河金融城广场店', kind:'start',
-      quote:'12月14日14:00起', sources:[teaParty]},
-    {date:'2026-12-18', label:'快闪开始', scope:'广州天河金融城广场店 · 每天 10:00', kind:'start',
-      quote:'12月18日-12月20日', sources:[teaParty]},
-    {date:'2026-12-20', label:'快闪最后一天', scope:'仅限广州天河金融城广场店快闪', kind:'end',
-      quote:'12月18日-12月20日', sources:[teaParty]},
-    {date:'2026-12-21', label:'第二弹上新', scope:'冬日特别茶会 · 贴纸与四款可动挂件', kind:'start',
-      quote:'12月21日第二弹联名周边准时上线',
-      sources:[{name:'瑞幸咖啡官方微博',url:'https://sina.cn/news/detail/5376388627435588.html'},
-        {name:'餐宝典 · 周边款式',url:'https://m.163.com/dy/article/LE4P088S0519EGA0.html#d3',quote:'第二波（12月21日）切换为贴纸和四款可动挂件'}]}
-  ]},
+  [winterTea.digest]: {...winterTea.verification},
   'https://m.163.com/dy/article/LE4P088S0519EGA0.html#d2': {checkedAt:checkedDec18,
     relatedUrl:'https://so.html5.qq.com/page/real/search_news?docid=70000021_9536b163eb453352', events: [
     {date:'2026-12-14', label:'联名开启', scope:'十年重逢，共饮抹茶 · 活动门店', kind:'start',

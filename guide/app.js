@@ -3,6 +3,7 @@ import {calendar} from './calendar.js'
 import {mergeHistory,needsRecheck,statusFor,verifiedAdditions} from './status.js'
 import {applyDateEvidence,applyGuideEvidence} from './date-evidence.js'
 import {buildInterest,recommendations} from './interest.js'
+import {applyCampaigns} from './campaigns.js'
 
 const $ = s => document.querySelector(s)
 const main = $('main'), dialog = $('dialog'), search = $('input')
@@ -33,7 +34,8 @@ async function readPreview(){
   const snapshot = await get('../data/status-review.json').catch(()=>null)
   const rows=mergeHistory(data.items,snapshot?.items||[])
   const dated=applyDateEvidence([...rows,...verifiedAdditions(rows)])
-  return {...data,items:applyGuideEvidence(dated,{reviewed:!!data.replayGuide}),cloudReadAt:snapshot?.cloudReadAt}
+  const reviewed=applyGuideEvidence(dated,{reviewed:!!data.replayGuide})
+  return {...data,items:applyCampaigns(reviewed),cloudReadAt:snapshot?.cloudReadAt}
 }
 const data = preview?await readPreview():await (await import('./cloud.js')).readCloud()
 const pilot=preview&&data.pilot
@@ -288,13 +290,13 @@ function render(keepOrder=false){
   const q=search.value.replace(/\s+/g,'').toLowerCase()
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.page===page?'page':'false'))
   if(page==='上新日历'){
-    main.replaceChildren(calendar(items,new Set(state.want),{
+    main.replaceChildren(calendar(items.filter(x=>!x.campaignDuplicate),new Set(state.want),{
       open:openDetail,name,pic,icon,envelope,following:x=>has('follow',x),interest:buildInterest(items,today,state)
     }))
     return
   }
   const home=page==='发现', mine=page==='心愿单'
-  let list=items.filter(x=>home || has(mine?shelf:'follow',x))
+  let list=items.filter(x=>home ? !x.campaignDuplicate : has(mine?shelf:'follow',x))
   // 轮播、最新与分类共用推荐范围。独立审核预览需保留所有候选。
   if(home&&!q&&!pilot)list=list.filter(canRecommend)
   if(q)list=list.filter(x=>[x.title,x.brand,x.ip_name,x.displayName,x.caption,x.highlight,...x.categories,
@@ -417,7 +419,7 @@ function guideDetails(x){
         ${excerpts.map(f=>`<p>${esc(f.text)}</p>`).join('')}</details>`:''}
       ${more.length?`<details class="clippings"><summary>${more.some(f=>f.fields.includes('价格'))?'更多款式与价格':'原文摘录'}${icon('right')}</summary>
         ${more.map(f=>`<p>${esc(guideLabel(f))} · ${esc(f.text)}${f.linked?'（补充来源）':''}</p>`).join('')}</details>`:''}
-      <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.source)} · 查看原文 ↗</a>
+      <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.source)}${x.campaignLaunch?' · '+esc(x.date)+' 报道':''} · 查看原文 ↗</a>
       ${pilot&&x.compareURL?`<a href="${esc(x.compareURL)}" target="_blank" rel="noopener noreferrer">对照另文 ↗</a>`:''}
       ${x.image_source&&photos(x).length?`<a href="${esc(x.image_source)}" target="_blank" rel="noopener noreferrer">图片出处 ↗</a>`:''}
       ${!preview&&x.cloudId?'<button id="share">复制链接</button>':''}
@@ -530,7 +532,8 @@ function openDetail(x,push=true){
     <svg class="postmark" aria-hidden="true" viewBox="0 0 42 20">
       <path d="M2 6Q12 0 21 5T40 4M2 11Q12 5 21 10T40 9M2 16Q12 10 21 15T40 14"/></svg>
     <div class="byline">${icon('mail')}${esc(x.categories[0])}${x.region==='overseas'?' · 海外':''}
-      ${x.date?`<span>${esc(x.date.replaceAll('-','.'))} ${/周刊.*上线日/.test(x.date_source)?'周刊标注上线':'报道'}</span>`:''}</div>
+      ${x.campaignLaunch?`<span>${esc(x.status.text)}</span>`:
+        x.date?`<span>${esc(x.date.replaceAll('-','.'))} ${/周刊.*上线日/.test(x.date_source)?'周刊标注上线':'报道'}</span>`:''}</div>
     <h2 id="detail-title">${esc(name(x))}</h2>
     <div class="postscript">${x.caption?`<strong>${esc(x.caption)}</strong>`:''}
       ${x.ip_name?toggle('follow','关注 '+esc(x.ip_name),'已关注 '+esc(x.ip_name)):''}</div>

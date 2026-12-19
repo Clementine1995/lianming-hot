@@ -108,7 +108,7 @@ export function info(item) {
   const original = Array.isArray(item.guide) ? item.guide.filter(f=>validGuideFact(item,f)) : []
   // 专项核过的范围优先，避免把原报道的泛地区日期混进国区购买指引。
   const facts = guidePaused(item) ? [] :
-    item.cloudId!=null ? original :
+    item.cloudId!=null && !item.campaignLaunch ? original :
     item.purchase?.facts || [...original,...(item.relatedGuide||[])]
   const short = facts.find(f => f.text.length <= 24 && f.text !== item.title && !f.linked)
   const highlight = short?.text || item.product || ''
@@ -161,6 +161,7 @@ export function buyingGuide(x) {
 }
 
 export function cardCaption(x) {
+  if (x.status?.waveCaption) return x.status.waveCaption
   if (x.caption) return x.caption
   const uncertain = /[?？…]|\.\.\.|传闻|网传|或将|疑似|据传|爆料|尚未官宣/
   if (x.pending || uncertain.test(x.title)) return ''

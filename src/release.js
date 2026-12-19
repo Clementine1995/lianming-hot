@@ -9,7 +9,7 @@ const hash = body => createHash('sha256').update(body).digest('hex')
 const old = {}, guide = {}
 for (const file of ['assets/app.js','assets/app.css','assets/og-cover-v4.jpg','assets/og-cover.jpg']) old[file]=read(file)
 old['index.html']=read('index.html').toString().replace(/<script defer src="assets\/preview-data.js"><\/script>/,'')
-for (const file of ['index.html','style.css','calendar.css','app.js','cloud.js','published.js','articles.js','status.js','date-evidence.js','interest.js','info.js','calendar.js','calendar-art.js']) guide[file]=read('guide/'+file).toString()
+for (const file of ['index.html','style.css','calendar.css','app.js','cloud.js','published.js','articles.js','campaigns.js','status.js','date-evidence.js','interest.js','info.js','calendar.js','calendar-art.js']) guide[file]=read('guide/'+file).toString()
 guide['verified.js']='export const verified = {}'
 for (const file of ['courier.png','courier-full.png','courier-reach.png',...stampImages]) guide[file]=read('guide/'+file)
 const fontDir='fonts/xiaolai-preview/'

@@ -170,6 +170,14 @@ export function statusFor(x,today,records=checkedEvents(x)){
   const old=!!ref && (Date.parse(today)-Date.parse(ref))/86400000>45
   const short=d=>d.slice(d.slice(0,4)===today.slice(0,4)?5:0).replaceAll('-','.')
   const focus=next||last
+  // 整场上线和局部活动分开。卡片保留上线日，日历及详情仍突出最近的实际节点。
+  if (!ended && x.campaignLaunch && today>=x.campaignLaunch &&
+      events.some(e=>e.kind==='start' && e.date===x.campaignLaunch)) {
+    const wave=events.find(e=>e.kind==='start' && e.date===x.purchase?.date && e.label===x.purchase?.label)
+    const waveCaption=wave ? (wave.date===today?'今日':short(wave.date))+' '+wave.label : ''
+    const text=today===x.campaignLaunch?'今日上线':short(x.campaignLaunch)+' 已上线'
+    return {events,timeline,next,ended,old,text,waveCaption}
+  }
   const text=focus?(focus.date===today?'今日':short(focus.date))+' '+focus.label:
     x.date?short(x.date)+(/周刊.*上线日/.test(x.date_source)?' 周刊标注上线':' 报道'):x.source
   return {events,timeline,next,ended,old,text}
