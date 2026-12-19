@@ -1,0 +1,72 @@
+// 常规采集已入本地基线的报道只做攻略补缺，不作为增量新增候选。
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { analyze, plan } from './analyze.mjs'
+import { complete, loadLedger, totals, yuan } from './ledger.mjs'
+import { marketOf, marketOrder } from './market.mjs'
+import { clippings, hasExcerpt } from './review.mjs'
+import { articleURL } from './scan.mjs'
+import { day, locked, read, revision, save, shanghai } from './store.mjs'
+
+const publicArticle = url => articleURL(url) ||
+  /^https:\/\/(?:(?:www|shouyou|ol)\.gamersky\.com\/news\/\d{6}\/\d+\.shtml|www\.scla\.com\.cn\/Cn\/Index\/pageView\/catid\/18\/id\/\d+\/ip\/\d+\.html)$/.test(url)
+const compact = text => text.replace(/\s+/g,'')
+
+export function collectedJobs(items,bodies,state,today) {
+  const since=new Date(Date.parse(today)-2*86400000).toISOString().slice(0,10)
+  const tasks=[]
+  for (const item of items) {
+    const {url,title,date,source}=item
+    const raw=bodies[url]
+    if (!publicArticle(url) || !day(date) || date<since || date>today || !title ||
+        !day(raw?.at) || raw.at<since || raw.at>today || !raw.text?.trim() ||
+        item.dateWithdrawn || item.dateConflict || item.guideProblem || item.guide?.length) continue
+    if (/DLC|游戏内联动/i.test(title) && !/周边|联名款|赠品|快闪|主题店|套餐|实物/.test(raw.text)) continue
+    // 增量解析器已剔除署名和站点尾注。沿用相同版本的正文、标题与分句编号。
+    const old=state[url]
+    if (old?.unavailable || old?.previous) continue
+    const same=old?.date===date && old.url===url && revision(old)===old.id && old.body &&
+      compact(raw.text).startsWith(compact(old.body)) &&
+      /^(?:来源[^。！？]*|\[SocialBeta\])?$/.test(compact(raw.text).slice(compact(old.body).length))
+    const doc=same ? old : {url,title,date,source,body:raw.text}
+    const job=plan(doc)
+    if (job.id) tasks.push({doc,job,articleId:revision(doc),...marketOf(doc)})
+  }
+  return tasks.sort(marketOrder)
+}
+
+export async function reviewCollected(tasks,ledger,excerpts,live,options) {
+  const queue=tasks.filter(({job,articleId})=>ledger[job.id] || !hasExcerpt(job,excerpts[articleId]))
+  const budget=await complete(queue.map(t=>t.job),live,ledger,options)
+  budget.skippedExcerpts=tasks.length-queue.length
+  const items=tasks.map(({doc,job,articleId,market})=>{
+    const cached=ledger[job.id]
+    const note=excerpts[articleId]
+    const supplied=!cached && hasExcerpt(job,note)
+    const result=cached?.usage ? cached : supplied ? {rows:note.facts} : null
+    const row={...doc,...analyze(doc,job,result)}
+    return {url:doc.url,title:doc.title,date:doc.date,articleId,requestId:job.id,market,
+      method:supplied?'外部摘录':cached?.usage?'DeepSeek':'规则',status:row.status,
+      names:row.names,warnings:row.warnings,restrictions:row.restrictions,
+      ...(row.status==='候选' ? clippings(row) : {guide:[],held:[]})}
+  })
+  return {budget,items,totals:totals(ledger)}
+}
+
+async function run() {
+  const config=read('deepseek.json',{})
+  const live=config.collect===true
+  const maxCalls=config.maxCalls??4
+  if (!Number.isInteger(maxCalls) || maxCalls<1 || maxCalls>24) throw Error('常规采集模型请求上限需在 1–24 之间')
+  const json=name=>JSON.parse(readFileSync(new URL('../data/'+name+'.json',import.meta.url),'utf8'))
+  const {items,collectedAt}=json('lianming')
+  const today=shanghai(Date.now())
+  const tasks=collectedJobs(items,json('guide-cache'),read('state.json',{}),today)
+  const report=await reviewCollected(tasks,loadLedger(live),read('excerpts.json',{}),live,{maxCalls})
+  save('collected-review.json',{collectedAt,at:new Date().toISOString(),live,...report})
+  console.log('攻略补缺',live?'DeepSeek 已开启':'离线',report.budget,'累计预留',yuan(report.totals.reserved),
+    '元，待核原句',report.items.reduce((n,x)=>n+x.guide.length,0),'见 pilot/local/collected-review.json')
+  if (live && report.budget.stopped) process.exitCode=1
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url)===process.argv[1]) await locked(run)

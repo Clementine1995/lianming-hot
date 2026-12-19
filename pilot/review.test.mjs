@@ -3,7 +3,8 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { index, record, hash } from './store.mjs'
-import { buildReview, prepareWindow, clippings } from './review.mjs'
+import { buildReview, prepareWindow, clippings, hasExcerpt } from './review.mjs'
+import { collectedJobs, reviewCollected } from './collected.mjs'
 import { createPlan, reconcile } from './handoff.mjs'
 import { project } from './preview.mjs'
 import { guideIssue, info, buyingGuide, importFavorites } from '../guide/info.js'
@@ -28,6 +29,47 @@ const official={name:'灯塔咖啡官方',date,url:'https://brand.example.org/po
   quote:'灯塔咖啡 × 星屿城联名陶瓷杯将在上海门店发售。',product:'陶瓷杯'}
 const yes={url,action:'新增',version:candidate.version,checkedAt:at,official,region:'cn',brand:names[0],ip_name:names[1],guide:[1,2]}
 const review=(d,items=rows,time=now)=>buildReview(items,{items:[d]},time)
+
+test('日采和补缺共享编号摘录与用量。版本改变才重读，规则原句、撤回和私有来源不外发',async()=>{
+  const next={...doc,url:url+'6'}
+  const cached={at:date,text:doc.body+'[SocialBeta]'}
+  const docs=[{...doc,title:'本地规范化标题'},next]
+  const bodies={[url]:cached,[next.url]:cached}
+  for (const patch of [{guide:[{}]},{dateWithdrawn:true},{dateConflict:true},{date:'2026-12-10'},
+    {url:'https://private.example.com/1'},{url:url+'?token=x'}]) {
+    const x={...doc,...patch}
+    assert.equal(collectedJobs([x],{[x.url]:cached},state,date).length,0)
+  }
+  const jobs=collectedJobs(docs,bodies,state,date)
+  const job=prepareWindow(state,index([]),date,date).jobs[0]
+  assert.equal(jobs[0].job.id,job.id)
+  const note={requestId:job.id,facts}
+  assert.ok(hasExcerpt(job,note))
+  assert.ok(!hasExcerpt(job,{...note,requestId:'旧版本'}))
+  assert.ok(!hasExcerpt(job,{...note,facts:[['合作',names,[999]]]}))
+  const notes={[job.articleId]:note},ledger={}
+  let sent=0
+  const stub={key:()=>1,persist:()=>{},maxCalls:1,send:async(_,payload)=>{
+    if(!payload)return 5e6
+    sent++
+    return {usage:{input:80,hit:0,output:40},rows:facts}
+  }}
+  const first=await reviewCollected(jobs,ledger,notes,true,stub)
+  assert.equal(first.budget.skippedExcerpts,1)
+  assert.equal(first.budget.calls,1)
+  assert.equal(first.items[1].method,'DeepSeek')
+  assert.equal(first.items[1].guide.length,3)
+  assert.doesNotMatch(JSON.stringify(first),/未列入小笺|payload/)
+  const again=await reviewCollected(jobs,ledger,notes,true,{key:()=>assert.fail()})
+  assert.equal(again.budget.calls,0)
+  assert.equal(again.budget.cached,1)
+  const changed=collectedJobs(docs,{...bodies,[url]:{...cached,text:doc.body+'更换发售门店。'}},state,date)
+  assert.notEqual(changed[0].job.id,job.id)
+  const limited=await reviewCollected(changed,{},notes,true,stub)
+  assert.equal(limited.budget.due,2)
+  assert.equal(limited.budget.calls,1)
+  assert.equal(sent,2)
+})
 
 test('新品牌从当前原文到小笺，选摘与一手核验分别保存，不泄露私有材料',()=>{
   assert.equal(candidate.guide.length,3)

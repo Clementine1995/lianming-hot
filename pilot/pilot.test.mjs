@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { index, record, revision, shanghai } from './store.mjs'
 import { analyze, plan } from './analyze.mjs'
-import { complete, totals, cap } from './ledger.mjs'
+import { complete, totals, cap, loadLedger } from './ledger.mjs'
 import { stats, render } from './report.mjs'
 import { articleURL, scan } from './scan.mjs'
 import { rssDates } from './nowre.mjs'
@@ -127,6 +127,31 @@ test('预算跨次累计，缓存命中不读密钥，超时不得重试',async(
   assert.equal(totals(pending).pending,1)
   assert.equal((await complete([job],true,pending,options)).calls,0)
   assert.equal(paid,1)
+})
+
+test('恢复的历史预留计入上限但不伪造未结算请求',async()=>{
+  const ledger = {_meta:{historicalReserved:488440}}
+  let calls = 0
+  const result = await complete([job],true,ledger,{
+    key:()=>1,
+    persist:()=>{},
+    send:async(_,payload)=>{
+      calls++
+      return payload ? {usage:{input:100,hit:0,output:20},rows:[pair]} : 1000000
+    }
+  })
+  assert.equal(result.calls,1)
+  assert.equal(calls,3)
+  assert.equal(totals(ledger).historical,488440)
+  assert.equal(totals(ledger).pending,0)
+  assert.ok(totals(ledger).reserved>488440)
+  assert.equal(loadLedger(true,ledger),ledger)
+  for (const invalid of [null,{},[],{_meta:{historicalReserved:-1}},{...ledger,bad:{}},
+    {...ledger,bad:{reserved:-3}}, {...ledger,bad:null}]) assert.throws(()=>loadLedger(true,invalid))
+  const full={_meta:{historicalReserved:488440},prev:{reserved:cap-488440,usage:{input:3,hit:0,output:1}}}
+  const blocked=await complete([job],true,full,{key:()=>assert.fail('不得重新读密钥')})
+  assert.equal(blocked.calls,0)
+  assert.equal(blocked.stopped,'累计预留不足')
 })
 
 test('本地报告转义外部文字',()=>{

@@ -2,20 +2,23 @@ import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { baseline, day, hash, locked, read, root, save, shanghai } from './store.mjs'
 import { scan, sources } from './scan.mjs'
-import { complete, totals, yuan } from './ledger.mjs'
-import { prepareWindow, saveReview } from './review.mjs'
+import { complete, loadLedger, totals, yuan } from './ledger.mjs'
+import { hasExcerpt, prepareWindow, saveReview } from './review.mjs'
 import { render, stats } from './report.mjs'
 import { follow, evidence } from './follow.mjs'
 import { marketOrder } from './market.mjs'
 
 const {values:opt} = parseArgs({ options:{
   scan:{type:'boolean'}, live:{type:'boolean'}, since:{type:'string'}, feeds:{type:'string'}, limit:{type:'string'},
-  follow:{type:'boolean'}, photos:{type:'string'}, recheck:{type:'boolean'}, review:{type:'boolean'}
+  follow:{type:'boolean'}, photos:{type:'string'}, recheck:{type:'boolean'}, review:{type:'boolean'},
+  'max-calls':{type:'string'}
 }})
 const today = shanghai(new Date().toISOString())
 const since = opt.since ?? new Date(Date.parse(today)-2*86400000).toISOString().slice(0,10)
 const limit = Number(opt.limit ?? 16)
 const photos = Number(opt.photos ?? 0)
+const maxCalls = Number(opt['max-calls'] ?? 16)
+if (!Number.isInteger(maxCalls) || maxCalls<1 || maxCalls>24) throw Error('每轮模型请求数需在 1–24 之间')
 const feeds = [...new Set((opt.feeds ?? Object.keys(sources).join(',')).split(','))]
 if ((opt.recheck && !opt.scan) || !Number.isInteger(photos) || photos<0 || photos>3 || (photos && !(opt.follow && opt.live)) ||
     !day(since) || since>today || !Number.isInteger(limit) || limit<1 || limit>24 ||
@@ -24,11 +27,11 @@ if ((opt.recheck && !opt.scan) || !Number.isInteger(photos) || photos<0 || photo
 }
 
 async function run() {
-  if (opt.review && opt.live) throw Error('本批独立接入仅用离线模型结果，付费开关未启用')
   const base = baseline()
   const urls = base.urls.size
   const state = read('state.json',{})
-  const ledger = read('ledger.json',{})
+  const ledger = loadLedger(opt.live)
+  const excerpts = read('excerpts.json',{})
   const history = read('history.json',[])
   let batch
   if (opt.scan) {
@@ -40,14 +43,16 @@ async function run() {
   } else batch = read('last.json',null)
   const {jobs,resolve} = prepareWindow(state,base,since,today)
   // 付费优先级独立于首次发现顺序，避免更改同场对照指向。
-  const budget = await complete([...jobs].sort(marketOrder),!!opt.live,ledger)
-  const rows = resolve(ledger,opt.review ? read('excerpts.json',{}) : {})
+  const queue = jobs.filter(j=>ledger[j.id] || !hasExcerpt(j,excerpts[j.articleId]))
+  const budget = await complete(queue.sort(marketOrder),!!opt.live,ledger,{maxCalls})
+  budget.skippedExcerpts = jobs.length - queue.length
+  const rows = resolve(ledger,excerpts)
   let extra = read('follow.json',{})
   if (opt.follow && !budget.stopped) {
     const {jobs:images,next} = await follow(rows,extra,photos)
     extra = next
     if (images.length) {
-      const visual = await complete(images,true,ledger)
+      const visual = await complete(images,true,ledger,{maxCalls:maxCalls-budget.calls})
       for (const k of ['calls','need','cached','due']) budget[k]+=visual[k]
       if (visual.delta!==null) budget.delta=(budget.delta||0)+visual.delta
       budget.stopped=visual.stopped
@@ -73,7 +78,7 @@ async function run() {
   console.log(summary)
   console.log('总预留',yuan(summary.totals.reserved),'元，高峰估算',yuan(summary.totals.estimate),'元。pilot/local/report.html')
   if (opt.review) saveReview(rows,since,base.count)
-  if (summary.totals.pending || (opt.scan && !Object.keys(batch.feeds).length)) process.exitCode=1
+  if (summary.totals.pending || (opt.live && budget.stopped) || (opt.scan && !Object.keys(batch.feeds).length)) process.exitCode=1
 }
 
 await locked(run)

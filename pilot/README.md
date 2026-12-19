@@ -6,13 +6,17 @@
 
 | 操作 | 范围 |
 | --- | --- |
+| `npm run collect` | 常规采集和离线审计后，按本机配置运行攻略补缺。已有快照可单独运行 `npm run collect:review` |
+| `npm run pilot:daily:live` | 扫描公开列表、正文，调用 DeepSeek 补读后生成审核包。每轮默认最多读 16 篇、请求 16 次。用 `-- --limit 6 --max-calls 2` 分别限制 |
 | `npm run pilot:daily` | 最近三个上海自然日。默认离线，生成私有报告及审核包。固定样本使用 `-- --since 2026-12-16` |
 | `npm run pilot:daily -- --scan` | 获准后扫描公开列表和正文，默认上限 16 篇。定向复读加 `--recheck`。应检查来源失败数及未排入数量 |
 | `npm run pilot:review` | 离线重建审核包，不改扫描报告。指定窗口时传相同的 `-- --since YYYY-MM-DD` |
 | `npm run pilot:preview` | 仅监听本机，打开[增量核对](http://127.0.0.1:8324/guide/?pilot=all)、[关联待比](http://127.0.0.1:8324/guide/?pilot=compare)或[原版预览](http://127.0.0.1:8324/guide/) |
 | `npm run pilot:test` | 无需真实材料的离线回归和内存 PostgreSQL 验证。另可在已有冻结样本的机器运行 `node pilot/verify.mjs` |
 
-默认流程使用已有模型结果。当前日采入口拒绝付费开关。账本与正文须留在同一受信持久目录，扫描、审核和规划共用 run.lock。只有旧试验入口会在明确指定 --live 时请求 DeepSeek。预算未重新授权前不要运行。WorkBuddy 能否读取项目、持久化工作目录和执行 Node 脚本，需在真实权限下确认。受信端需具备只读基线 lianming.json 和 status-review.json，不能把缺失基线视为空库。目录没有自动跨设备同步。
+在项目根目录的私有 `.env` 使用 `LLM_MODEL=deepseek-flash`、官方 `LLM_BASE_URL` 和 `LLM_API_KEY`。密钥只由本地 Node 客户端读取。增量入口 `npm run pilot:daily` 保留离线回放，附加 `-- --live` 仅补现有窗口，`npm run pilot:daily:live` 同时扫描新稿。相同正文版本和请求已有模型结果或编号摘录时跳过。模型结果只进入本地审核包，不会自动发布或写云库。
+
+常规采集按私有文件 `pilot/local/deepseek.json` 决定是否调用模型。设置 `{"collect":true,"maxCalls":4}` 开启，每轮最多补读 4 篇，改为 false 或不配置时只用缓存。仅处理近三个上海自然日、已取得公开正文且没有攻略的报道。核对结果在 `pilot/local/collected-review.json`，不更改主表、日历或原有攻略。与增量采集共用模型账本和 `run.lock`。本机设置、密钥、原文与账本均不随 Git 和网页发布同步。WorkBuddy 须在可访问同一持久目录的环境中运行，不能把缺失基线视为空库。
 
 ### 无模型缓存的报道
 
@@ -92,14 +96,14 @@ node pilot/verify.mjs
 
 ```powershell
 # 上轮未读的文字发送到官方 DeepSeek Flash，可能收费
-node pilot/run.mjs --live
+node pilot/run.mjs --review --live
 # 读候选报道中允许访问的微信原文短链接，最多 6 个，不登录
 node pilot/run.mjs --follow
 # 同时启用正文模型，尝试最多两张符合条件的公开配图，也可能收费
 node pilot/run.mjs --follow --live --photos 2
 ```
 
-**独立试运行的累计预留上限为 1 元，默认关闭付费调用。** 12 月 18 日样本已预留 0.488440 元，计入累计上限。限额不会隔日自动清零。继续付费前先核对原账本 `pilot/local/ledger.json`、官方价格和账单。原账本缺失时先恢复或对账，不要以空账本重新起算。若运行时留下 run.lock，先确认没有其他进程仍在使用，再检查账本中是否有未结算条目。
+**常规补缺和增量审核共用 1 元累计预留上限。** 12 月 18 日样本已预留 0.488440 元，计入累计上限。限额不会隔日自动清零。换机时按 [上轮汇总](VALIDATION.md) 在 `pilot/local/ledger.json` 的 `_meta.historicalReserved` 单独结转 488440 微元。未恢复逐笔明细，无法据此判断实扣或逐条命中旧缓存。若已有完整旧账本，不要重复结转。缺失账本或历史预留时停止付费。若运行时留下 run.lock，先确认没有其他进程仍在使用，再检查账本中是否有未结算条目。
 
 ## 处理逻辑
 

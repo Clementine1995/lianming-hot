@@ -6,6 +6,13 @@ import { guideIssue } from '../guide/info.js'
 import { brandTrack, categorize } from '../src/categorize.js'
 import { fingerprint } from '../src/collect.js'
 
+// 队列与审核共用同一份版本检查。空数组表示已核读但没有可摘录事实。
+export function hasExcerpt(job,note) {
+  return !!job.id && note?.requestId===job.id && Array.isArray(note.facts) &&
+    note.facts.every(row=>Array.isArray(row) && Array.isArray(row[2]) && row[2].length &&
+      row[2].every(n=>Number.isSafeInteger(n) && n>=1 && n<=job.lines.length))
+}
+
 // 扫描、离线交接和预览从同一份当前正文重新解析，绝不信任可编辑的报告或上次白名单。
 export function prepareWindow(state,base,since,today) {
   if (!day(since) || since>today) throw Error('请检查增量起始日')
@@ -13,14 +20,14 @@ export function prepareWindow(state,base,since,today) {
     .sort((a,b)=>a.firstSeen.localeCompare(b.firstSeen))
   if (docs.some(doc=>state[doc.url]!==doc || !articleURL(doc.url) || revision(doc)!==doc.id))
     throw Error('本地正文或网址指纹不一致，请先核查')
-  const jobs = docs.map(doc=>({...plan(doc),...marketOf(doc)}))
+  const jobs = docs.map(doc=>({...plan(doc),...marketOf(doc),articleId:doc.id}))
   function resolve(ledger,excerpts={}) {
     const batch=index([])
     const rows = docs.map((doc,i)=>{
       const job = jobs[i]
       const cached=ledger[job.id]
       const note=excerpts[doc.id]
-      const supplied=job.id && !cached && note?.requestId===job.id && Array.isArray(note.facts)
+      const supplied=!cached && hasExcerpt(job,note)
       const analysis = analyze(doc,job,cached?.usage ? cached : supplied ? {rows:note.facts} : null)
       if (supplied && analysis.method==='模型与原文核对') analysis.method='外部摘录与原文核对'
       const {market,marketEvidence,marketNote} = job

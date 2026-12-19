@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "collect": "node src/collect.js",
-    "postcollect": "node src/review-status.js --offline && node src/audit.js",
+    "postcollect": "node src/review-status.js --offline && node src/audit.js && node pilot/collected.mjs",
+    "collect:review": "node pilot/collected.mjs",
     "audit": "node src/audit.js",
     "audit:check": "node src/audit.js --strict --no-write",
     "postreview-status": "node src/audit.js",
@@ -15,6 +16,7 @@
     "preview": "node src/serve.js",
     "preview:release": "node src/serve-release.js",
     "pilot:daily": "node pilot/run.mjs --review",
+    "pilot:daily:live": "node pilot/run.mjs --review --scan --live",
     "pilot:review": "node pilot/handoff.mjs",
     "pilot:plan": "node pilot/handoff.mjs --plan",
     "pilot:preview": "node src/serve.js --pilot",

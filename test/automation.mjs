@@ -12,6 +12,11 @@ for (const term of ['pending.json','pilot/local/excerpts.json','decisions.json',
   assert.ok(daily.includes(term),term)
 const scripts=JSON.parse(read('package.json')).scripts
 assert.equal(scripts['pilot:daily'],'node pilot/run.mjs --review')
+assert.equal(scripts['pilot:daily:live'],'node pilot/run.mjs --review --scan --live')
+assert.match(scripts.postcollect,/node pilot\/collected\.mjs/)
+assert.match(daily,/`npm run pilot:daily:live`.*累计预留上限 1 元.*未结算/)
+assert.doesNotMatch(daily,/本批禁止再付费调用/)
+assert.match(weekly,/本批禁止再付费调用/)
 assert.equal(scripts['pilot:review'],'node pilot/handoff.mjs')
 assert.match(daily, /`npm run pilot:daily` 默认离线.*获准公开扫描.*`npm run pilot:daily -- --scan`/)
 assert.doesNotMatch(weekly, /pilot:daily|--scan/)
@@ -20,7 +25,7 @@ for (const text of [daily, weekly]) {
   const pilot = text.split('## WorkBuddy ')[0]
   for (const term of ['独立会话只读试跑', '不覆盖原任务', '不假设能访问本机', '不并行双写', '国内联名优先',
     '媒体报道不自动视为官方确认', '保留历史，同场补证另列', '不接着执行云端步骤', 'npm run pilot:review',
-    '已有状态和审核记录离线重建交接', '本批禁止再付费调用', '模型账本', 'pilot/local/review.json',
+    '已有状态和审核记录离线重建交接', '模型账本', 'pilot/local/review.json',
     'pilot/local/ready.json', '通过校验的新增白名单', '不得整包上传网页、当作 SQL 或直接写库']) assert.ok(pilot.includes(term), term)
   assert.ok(pilot.includes('`--live` 默认关闭'))
 }
