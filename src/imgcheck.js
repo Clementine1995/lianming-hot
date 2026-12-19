@@ -24,7 +24,7 @@ export const normalizeImgUrl = (u) => {
   const abs = s.startsWith('//') ? 'https:' + s : s
   return /^https?:\/\//i.test(abs) ? abs.replace(/^http:\/\//i, 'https://') : ''
 }
-export const isJunkImgUrl = (u) => JUNK_RE.test(u)
+export const isJunkImgUrl = (u) => JUNK_RE.test(u) || /\/(?:origin|small)_202511251946547188\.png(?:[?#]|$)/i.test(u)
 
 // 实测这张图能不能被前端无 referer 加载出来
 export async function verifyImage(url) {

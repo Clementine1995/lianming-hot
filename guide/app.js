@@ -1,4 +1,4 @@
-import {info,cardCaption,detailLink,importFavorites,buyingGuide,placeholderIp,drawStamp,guideLabel} from './info.js'
+import {info,cardCaption,detailLink,importFavorites,buyingGuide,placeholderIp,drawStamp,guideLabel,availablePhotos,recommendable} from './info.js'
 import {calendar} from './calendar.js'
 import {mergeHistory,needsRecheck,statusFor,verifiedAdditions} from './status.js'
 import {applyDateEvidence,applyGuideEvidence} from './date-evidence.js'
@@ -51,6 +51,7 @@ function notice(text){
   $('#notice').append(p)
 }
 if(!preview&&!data.detailsAvailable)notice('暂时只显示基础资料，部分攻略和核实日期不可用。')
+if(!preview&&items.every(x=>x.tier==null))notice('暂时无法读取推荐名单，仍可搜索联名、查看日历和心愿单。')
 if(pilot){
   document.title='联名速递 · 本地增量核对'
   document.body.classList.add('pilot')
@@ -146,11 +147,8 @@ const name = x=>x.displayName || (x.brand && x.ip_name ? x.brand+' × '+x.ip_nam
 const admin = preview&&params.get('admin')==='1'
 const localCover = x=>curated.includes(x)?'covers/'+file(x)+'.jpg':''
 const failed = new Set()
-const photos = x=>{
-  const list=[...new Set([...(x.images||[]),x.image_url])].filter(url=>url&&!failed.has(url))
-  if(!list.length && localCover(x) && !failed.has(localCover(x)))list.push(localCover(x))
-  return list
-}
+const photos = x=>availablePhotos(x,failed,localCover(x))
+const canRecommend = x=>recommendable(x,photos(x).length>0,preview)
 const first = (x,list)=>list.includes(state.covers?.[x.url])?state.covers[x.url]:list[0]
 function pic(x,hero=false){
   const list=photos(x)
@@ -166,10 +164,12 @@ document.addEventListener('error',e=>{
     if(!img.src.endsWith('/courier.png'))img.src=new URL('courier.png',import.meta.url).href
     return
   }
-  if(!img.matches?.('[data-photo] img,.gallery img'))return
+  if(!img.matches?.('[data-photo] img'))return
   failed.add(img.getAttribute('src'))
   const x=items[img.closest('[data-photo]').dataset.photo]
-  main.querySelectorAll(`[data-photo="${x.id}"]`).forEach(el=>el.outerHTML=pic(x,!!el.closest('.feature')))
+  // 所有候选图都失效时，重新填充发现页。搜索、日历和收藏仍可打开原记录。
+  if(page==='发现'&&!search.value.trim()&&!pilot&&!canRecommend(x))render(true)
+  else main.querySelectorAll(`[data-photo="${x.id}"]`).forEach(el=>el.outerHTML=pic(x,!!el.closest('.feature')))
   if(dialog.open&&active===x)showPhoto()
 },true)
 const source = preview?'本地采集 '+data.collectedAt.slice(0,10)+(data.cloudReadAt?' · 云库快照 '+data.cloudReadAt.slice(0,10):' · 未加载云库快照'):'云端读取 '+new Date(data.readAt).toLocaleString('zh-CN')
@@ -186,7 +186,7 @@ const covers = [
   ['29194','和小狗一起过冬'],
   ['29096','把童年装进口袋']
 ].map(([f,title])=>({x:curated.find(x=>file(x)===f),title})).filter(e=>e.x)
-let editions = covers.filter(e=>!e.x.status.ended&&!e.x.status.old)
+let editions = []
 function feature(){
   const {x,title}=editions[slide]
   return `<button data-open="${x.id}" class="feature" aria-haspopup="dialog">
@@ -295,11 +295,16 @@ function render(keepOrder=false){
   }
   const home=page==='发现', mine=page==='心愿单'
   let list=items.filter(x=>home || has(mine?shelf:'follow',x))
-  if(home&&!q)list=list.filter(x=>!x.status.ended)
+  // 轮播、最新与分类共用推荐范围。独立审核预览需保留所有候选。
+  if(home&&!q&&!pilot)list=list.filter(canRecommend)
   if(q)list=list.filter(x=>[x.title,x.brand,x.ip_name,x.displayName,x.caption,x.highlight,...x.categories,
     ...x.facts.flatMap(f=>[...f.fields,guideLabel(f),f.text])].some(s=>s?.toLowerCase().replace(/\s+/g,'').includes(q)))
   if(cat!=='全部')list=list.filter(x=>matches(x,cat))
   const browse=home&&!q&&cat==='全部'&&!latest
+  if(browse){
+    editions=pilot?[]:covers.filter(e=>list.includes(e.x))
+    if(slide>=editions.length)slide=0
+  }
   const hero=browse&&editions.length
   if(latest)list.sort((a,b)=>(b.date||'').localeCompare(a.date||''))
   else if(!mine&&!q&&!pilot){
@@ -638,7 +643,6 @@ function refreshDay(){
   if(today===day())return
   today=day()
   for(const x of items)x.status=statusFor(x,today)
-  editions=covers.filter(e=>!e.x.status.ended&&!e.x.status.old)
   slide=0
   render()
   if(dialog.open)openDetail(active)

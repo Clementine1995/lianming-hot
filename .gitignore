@@ -4,6 +4,10 @@ node_modules/
 # 采集输出与生成文件（每次 npm run collect 重新生成）
 data/
 
+# 本地采集快照和审核包备份，包含原文及审核记录
+/data-backup-*/
+/pilot/local-backup-*/
+
 # 截图（开发过程临时产物）
 shots/
 

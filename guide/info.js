@@ -27,6 +27,25 @@ export function drawStamp() {
 // 兼容已入库的「联动内容上线」误拆，保留报道标题，不生成虚假的关注对象。
 export const placeholderIp = value => /^(?:内容|联动内容|联名内容)$/.test(value)
 
+// 游民手游频道的通用图标有原图和缩略图两种地址，不能作为联名封面或图集内容。
+export function validPhoto(url) {
+  return typeof url === 'string' && /^https?:\/\//i.test(url) && URL.canParse(url) &&
+    !/\/(?:origin|small)_202511251946547188\.png(?:[?#]|$)/i.test(url)
+}
+
+export function availablePhotos(item, failed, localCover = '') {
+  const list = [...new Set([...(item.images || []), item.image_url])].filter(url=>validPhoto(url) && !failed.has(url))
+  if (!list.length && localCover && !failed.has(localCover)) list.push(localCover)
+  return list
+}
+
+// status.old 已计入核实过的未来波次。退出推荐不等于判定活动已经结束。
+export function recommendable(item, hasPhoto, preview = false) {
+  if (item.pending || item.omit || item.status.ended || item.status.old) return false
+  if (preview && !Object.hasOwn(item,'tier')) return true
+  return item.tier === 'featured' && hasPhoto
+}
+
 // 盘点中的每个 #dN 都是独立原文，其他报道不得用搜索摘要填充。
 export function validGuideFact(item, f) {
   return !!f && !f.linked && f.url === item.url && /^https?:\/\//i.test(f.url) && URL.canParse(f.url) &&
@@ -133,7 +152,7 @@ export function buyingGuide(x) {
     if (![...rows.values()].includes(fact.text)) rows.set(label,fact.text)
   }
   if (x.note) return [...rows]
-  const order=['有什么','单品价','套装价','起售价','套餐价','套餐起价','价格','价差','赠品','满赠','加价购','换购','兑换','抽选','怎么拿','去哪找','门店提示','限定','时间','款式']
+  const order=['有什么','线上店','门店限定','单品价','套装价','起售价','套餐价','套餐起价','价格','价差','赠品','满赠','加价购','换购','兑换','抽选','怎么拿','去哪找','门店提示','限定','时间','款式']
   return order.filter(k=>rows.has(k)).flatMap(k=>{
     // 多档套餐一起比较。长价目表仍在「更多款式与价格」展开。
     if (k==='套餐价'||k==='套餐起价') return x.facts.filter(f=>guideLabel(f)===k).slice(0,4).map(f=>[k,f.text])

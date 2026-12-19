@@ -1,5 +1,6 @@
 // WorkBuddy 公开只读接口。管理写入只走受信工具。
-import { validGuideFact } from './info.js'
+import { validGuideFact, validPhoto } from './info.js'
+import { withPublished, scopedGuide, sourcedEvent } from './published.js'
 
 const endpoint='https://lianming.app.workbuddy.host/.cloud/database/rest/'
 const headers={'x-wb-webapp-access-key':'wbpk_xJcfplAzA3ksc3kOcjhCiz_skTBoN3RjKP4OxECxFEmspRn7G2wpQSF',Prefer:'count=exact'}
@@ -9,7 +10,7 @@ export async function readTable(table,select,request=fetch){
   async function page(options){
     const query=new URLSearchParams({select,...options})
     const res=await request(endpoint+table+'?'+query,{headers,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)})
-    if(!res.ok)throw new Error(table+' HTTP '+res.status)
+    if(!res.ok)throw Object.assign(new Error(table+' HTTP '+res.status),{status:res.status})
     const rows=await res.json()
     const match=res.headers.get('content-range')?.match(/\/(\d+)$/)
     // WorkBuddy 跨域未开放 Content-Range，浏览器靠游标追到已知最大 ID。
@@ -37,10 +38,14 @@ export async function readTable(table,select,request=fetch){
 }
 
 export async function cloudSnapshot(full=false,request=fetch){
-  const fields=full?'*':'id,url,title,brand,ip_name,product,source,pub_date,category,region,image_url,collab_type'
+  const fields='id,url,title,brand,ip_name,product,source,pub_date,category,region,image_url,collab_type'
   const [items,details]=await Promise.all([
-    readTable('collabs',fields,request),
-    readTable('collab_details',full?'*':'collab_id,guide,images,image_source,events,checked_at,state',request)
+    readTable('collabs',full?'*':fields+',tier,date_source',request).catch(error=>{
+      // 旧库缺少新列时保留详情、历史搜索和收藏，未分级的行不自动进入推荐。
+      if(full||error.status!==400)throw error
+      return readTable('collabs',fields,request)
+    }),
+    readTable('collab_details',full?'*':'collab_id,guide,images,image_source,events,checked_at,state,revision,updated_at',request)
       .catch(error=>{console.warn('扩展表不可用',error.message);return null})
   ])
   if(!items.length||new Set(items.map(x=>x.url)).size!==items.length)throw new Error('主表为空或链接重复')
@@ -49,20 +54,26 @@ export async function cloudSnapshot(full=false,request=fetch){
 
 const web=url=>typeof url==='string'&&/^https?:\/\//i.test(url)&&URL.canParse(url)
 export function publicData({items,details,detailsAvailable,readAt}){
-  const published=new Map(details.filter(x=>x.state==='published').map(x=>[x.collab_id,x]))
+  const byId=new Map(details.map(x=>[x.collab_id,x]))
   return {readAt,detailsAvailable,items:items.map(x=>{
     if(!web(x.url)||!x.title)throw new Error('无效来源 '+x.id)
-    const d=published.get(x.id)
-    const guide=Array.isArray(d?.guide)?d.guide.filter(f=>validGuideFact(x,f)):[]
-    const images=Array.isArray(d?.images)?d.images.filter(web).slice(0,6):[]
-    const cover=web(x.image_url)?x.image_url:''
-    return {...x,cloudId:x.id,date:x.pub_date,guide,image_url:cover,
+    const d=withPublished(x,byId.get(x.id),detailsAvailable===true)
+    const events=Array.isArray(d?.events)?d.events.map(e=>sourcedEvent(x,e)):[]
+    const guide=Array.isArray(d?.guide)?scopedGuide(x,d.guide.filter(f=>validGuideFact(x,f)),events):[]
+    const images=Array.isArray(d?.images)?d.images.filter(validPhoto).slice(0,6):[]
+    const cover=validPhoto(x.image_url)?x.image_url:''
+    return {...x,cloudId:x.id,date:x.pub_date,guide,image_url:cover,omit:d?.omit===true,
       images:[...new Set([cover,...images].filter(Boolean))].slice(0,6),
       image_source:web(d?.image_source)?d.image_source:null,
-      verification:{checkedAt:d?.checked_at,events:Array.isArray(d?.events)?d.events:[]}}
+      verification:{checkedAt:d?.checked_at,events}}
   })}
 }
 
 export async function readCloud(){
+  if (typeof location!=='undefined' && location.origin==='http://127.0.0.1:8323') {
+    const res=await fetch('/__public.json',{cache:'no-store',redirect:'error'})
+    if(!res.ok)throw new Error('公开快照读取失败')
+    return publicData(await res.json())
+  }
   return publicData(await cloudSnapshot())
 }

@@ -13,6 +13,7 @@
     "review-status": "node src/review-status.js",
     "follow-up": "node src/review-status.js --local-only && node src/audit.js",
     "preview": "node src/serve.js",
+    "preview:release": "node src/serve-release.js",
     "pilot:daily": "node pilot/run.mjs --review",
     "pilot:review": "node pilot/handoff.mjs",
     "pilot:plan": "node pilot/handoff.mjs --plan",

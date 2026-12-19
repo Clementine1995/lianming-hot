@@ -171,6 +171,6 @@ export function statusFor(x,today,records=checkedEvents(x)){
   const short=d=>d.slice(d.slice(0,4)===today.slice(0,4)?5:0).replaceAll('-','.')
   const focus=next||last
   const text=focus?(focus.date===today?'今日':short(focus.date))+' '+focus.label:
-    x.date?short(x.date)+' 报道':x.source
+    x.date?short(x.date)+(/周刊.*上线日/.test(x.date_source)?' 周刊标注上线':' 报道'):x.source
   return {events,timeline,next,ended,old,text}
 }
