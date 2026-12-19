@@ -4,6 +4,7 @@ import {mergeHistory,needsRecheck,statusFor,verifiedAdditions} from './status.js
 import {applyDateEvidence,applyGuideEvidence} from './date-evidence.js'
 import {buildInterest,recommendations} from './interest.js'
 import {applyCampaigns} from './campaigns.js'
+import {applyCalendarEvidence} from './calendar-evidence.js'
 
 const $ = s => document.querySelector(s)
 const main = $('main'), dialog = $('dialog'), search = $('input')
@@ -37,14 +38,17 @@ async function readPreview(){
   const reviewed=applyGuideEvidence(dated,{reviewed:!!data.replayGuide})
   return {...data,items:applyCampaigns(reviewed),cloudReadAt:snapshot?.cloudReadAt}
 }
-const data = preview?await readPreview():await (await import('./cloud.js')).readCloud()
+const rawData = preview?await readPreview():await (await import('./cloud.js')).readCloud()
+// 日历白名单只补公开核验节点。它不进入首页推荐，也不覆盖云端撤回状态。
+const data = {...rawData,items:applyCalendarEvidence(rawData.items)}
 const pilot=preview&&data.pilot
 const day = ()=>new Intl.DateTimeFormat('sv-SE').format(new Date())
 let today=day()
 const items = data.items.map((x,id)=>{
   if(placeholderIp(x.ip_name))x={...x,ip_name:''}
   const pending=needsRecheck(x)
-  return {...x,id,...info({...x,pending}),pending,status:statusFor(x,today)}
+  return {...x,id,...info({...x,pending}),pending,
+    status:statusFor(x,today,x.calendarEvents ? x.calendarEvents : undefined)}
 })
 
 function notice(text){
@@ -92,7 +96,7 @@ let page='发现', cat='全部', shelf='want', slide=0, latest=false, limit=24
 const has = (key,x) => state[key].includes(key==='follow'?x.ip_name:x.url)
 const file = x=> x.url.split('/').pop()
 const picks = ['29117','29096','29131','29152','29081','29143','16.html','1796385872129289.html','29151','29100','28961','18.html','29055','28996','29178','29190','29194']
-const curated = picks.map(f=>items.find(x=>file(x)===f && (f!=='18.html'||x.url.includes('/4927/')) && (f!=='16.html'||x.url.includes('/4893/')))).filter(Boolean)
+const curated = picks.map(f=>items.find(x=>!x.calendarOnly&&file(x)===f && (f!=='18.html'||x.url.includes('/4927/')) && (f!=='16.html'||x.url.includes('/4893/')))).filter(Boolean)
 // 仅对同一篇报道使用选编标题与短句，不改变采集、核验或收藏键。
 const selections = [
   ['https://socialbeta.com/campaign/29117','茶饮甜点','霸王茶姬 × Care Bears','爱心小熊的甜梦',{
@@ -296,7 +300,7 @@ function render(keepOrder=false){
     return
   }
   const home=page==='发现', mine=page==='心愿单'
-  let list=items.filter(x=>home ? !x.campaignDuplicate : has(mine?shelf:'follow',x))
+  let list=items.filter(x=>home ? !x.campaignDuplicate&&!x.calendarOnly : has(mine?shelf:'follow',x))
   // 轮播、最新与分类共用推荐范围。独立审核预览需保留所有候选。
   if(home&&!q&&!pilot)list=list.filter(canRecommend)
   if(q)list=list.filter(x=>[x.title,x.brand,x.ip_name,x.displayName,x.caption,x.highlight,...x.categories,

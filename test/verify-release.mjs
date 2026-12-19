@@ -36,6 +36,7 @@ for(const entry of ['candidate/guide/','live/','live/guide/']){
   for(const file of stampImages)assert(files[prefix+file],file)
   const calendar=readFileSync(new URL(prefix+'calendar.css',dir),'utf8')
   assert(files[prefix+'calendar-art.js'])
+  assert(files[prefix+'calendar-evidence.js'])
   assert(files[prefix+'date-evidence.js'])
   assert(files[prefix+'interest.js'])
   assert(files[prefix+'campaigns.js'])
