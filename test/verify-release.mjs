@@ -61,6 +61,12 @@ const tea=site.publicData({items:[{id:381,url,title,pub_date,tier:'featured',reg
   brand:'瑞幸咖啡',ip_name:'原神',start_date:'2026-12-14'}],details:[],detailsAvailable:true}).items[0]
 assert.equal(state.statusFor(tea,'2026-12-19').text,'12.14 已上线')
 assert.ok(tea.purchase.facts.some(f=>f.eventDate==='2026-12-21'))
+const {applyCalendarEvidence}=await import(new URL('calendar-evidence.js',release))
+const journal=applyCalendarEvidence([tea],{detailsAvailable:true})
+assert.equal(journal.filter(x=>x.calendarOnly).length,5)
+assert.deepEqual(state.statusFor(journal.find(x=>x.brand==='Oakley'),'2026-12-18').events
+  .map(e=>e.date),['2026-12-18','2026-12-19'])
+assert.equal(applyCalendarEvidence([tea],{detailsAvailable:false}).length,1)
 const manifest=read('migration/latest')
 assert.equal(createHash('sha256').update(JSON.stringify(snap)).digest('hex'),manifest.baseline)
 const plan=read('migration/'+manifest.dir+'/plan')

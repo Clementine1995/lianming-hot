@@ -40,15 +40,14 @@ async function readPreview(){
 }
 const rawData = preview?await readPreview():await (await import('./cloud.js')).readCloud()
 // 日历白名单只补公开核验节点。它不进入首页推荐，也不覆盖云端撤回状态。
-const data = {...rawData,items:applyCalendarEvidence(rawData.items)}
-const pilot=preview&&data.pilot
+const pilot=preview&&rawData.pilot
+const data = {...rawData,items:applyCalendarEvidence(rawData.items,{preview,pilot,detailsAvailable:rawData.detailsAvailable})}
 const day = ()=>new Intl.DateTimeFormat('sv-SE').format(new Date())
 let today=day()
 const items = data.items.map((x,id)=>{
   if(placeholderIp(x.ip_name))x={...x,ip_name:''}
   const pending=needsRecheck(x)
-  return {...x,id,...info({...x,pending}),pending,
-    status:statusFor(x,today,x.calendarEvents ? x.calendarEvents : undefined)}
+  return {...x,id,...info({...x,pending}),pending,status:statusFor(x,today)}
 })
 
 function notice(text){
@@ -92,7 +91,10 @@ if(!preview){
     if(importFavorites(state,legacy,items))save()
   }catch{if(writable)notice('旧版收藏暂未导入，原记录仍保留。')}
 }
-let page='发现', cat='全部', shelf='want', slide=0, latest=false, limit=24
+const requestedDay=params.get('calendar')
+const calendarDay=!pilot && !params.has('id') && /^20\d\d-\d\d-\d\d$/.test(requestedDay) &&
+  Number.isFinite(Date.parse(requestedDay)) && new Date(requestedDay).toISOString().startsWith(requestedDay) ? requestedDay : null
+let page=calendarDay?'上新日历':'发现', cat='全部', shelf='want', slide=0, latest=false, limit=24
 const has = (key,x) => state[key].includes(key==='follow'?x.ip_name:x.url)
 const file = x=> x.url.split('/').pop()
 const picks = ['29117','29096','29131','29152','29081','29143','16.html','1796385872129289.html','29151','29100','28961','18.html','29055','28996','29178','29190','29194']
@@ -154,7 +156,7 @@ const admin = preview&&params.get('admin')==='1'
 const localCover = x=>curated.includes(x)?'covers/'+file(x)+'.jpg':''
 const failed = new Set()
 const photos = x=>availablePhotos(x,failed,localCover(x))
-const canRecommend = x=>recommendable(x,photos(x).length>0,preview)
+const canRecommend = x=>!x.calendarOnly&&recommendable(x,photos(x).length>0,preview)
 const first = (x,list)=>list.includes(state.covers?.[x.url])?state.covers[x.url]:list[0]
 function pic(x,hero=false){
   const list=photos(x)
@@ -295,12 +297,12 @@ function render(keepOrder=false){
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.page===page?'page':'false'))
   if(page==='上新日历'){
     main.replaceChildren(calendar(items.filter(x=>!x.campaignDuplicate),new Set(state.want),{
-      open:openDetail,name,pic,icon,envelope,following:x=>has('follow',x),interest:buildInterest(items,today,state)
+      open:openDetail,name,pic,icon,envelope,initialDay:calendarDay,following:x=>has('follow',x),interest:buildInterest(items,today,state)
     }))
     return
   }
   const home=page==='发现', mine=page==='心愿单'
-  let list=items.filter(x=>home ? !x.campaignDuplicate&&!x.calendarOnly : has(mine?shelf:'follow',x))
+  let list=items.filter(x=>home ? !x.campaignDuplicate : has(mine?shelf:'follow',x))
   // 轮播、最新与分类共用推荐范围。独立审核预览需保留所有候选。
   if(home&&!q&&!pilot)list=list.filter(canRecommend)
   if(q)list=list.filter(x=>[x.title,x.brand,x.ip_name,x.displayName,x.caption,x.highlight,...x.categories,
@@ -658,7 +660,7 @@ setInterval(refreshDay,60000)
 document.addEventListener('visibilitychange',refreshDay)
 render()
 if(params.has('id')){
-  const match=items.find(x=>String(x.cloudId)===params.get('id'))
+  const match=items.find(x=>x.cloudId!=null&&String(x.cloudId)===params.get('id'))
   if(match)openDetail(match,false)
   else notice('未找到分享的联名，请核对链接或搜索名称。')
 }

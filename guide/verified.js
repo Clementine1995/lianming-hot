@@ -70,8 +70,7 @@ export const verified = {
       sources:[{name:'WACKO MARIA 官方公告',url:'https://cdn.wackomaria.co.jp/news/careering-wackomaria-26fwlook'}]}
   ]},
   'https://nowre.com/fashion/1086304/oakley-x-kiko-kostadinov-terraforma-xianliangbanjijiangfashou/': {checkedAt:checkedMore,events:[
-    {date:'2026-12-17',label:'联名眼镜开售',kind:'start',scope:'日本时间 18:00 · Oakley 与 Kiko Kostadinov 官网',quote:'12月17日（木）18:00～',sources:[oakley]},
-    {date:'2026-12-18',label:'指定门店发售',kind:'start',scope:'日本 · Oakley 涩谷直营店和指定授权渠道',quote:'12月18日（金）',sources:[oakley]},
+    {date:'2026-12-18',label:'官网及指定门店发售',kind:'start',scope:'日本 · Oakley 官网、涩谷直营店和指定经销商',quote:'12月18日（金）',sources:[oakley]},
     {date:'2026-12-19',label:'东京店发售',kind:'start',scope:'日本 · Kiko Kostadinov 东京店和指定授权渠道',quote:'12月19日（土）',sources:[oakley]}
   ]},
   'https://mp.weixin.qq.com/s?__biz=MzY4MTQxOTA1MQ==&mid=2247484241&idx=1&sn=c97329841115d8f18892bc18c4ba7f4a': {checkedAt:checkedMore,events:[
@@ -214,7 +213,7 @@ export const verified = {
         {name:'WWDJAPAN',url:'https://www.wwdjapan.com/articles/2571356',quote:'2027年1月6日、サンリオのキャラクター'}]}
   ]},
   'https://socialbeta.com/campaign/29186': {checkedAt:checkedDec18, events: [
-    {date:'2026-12-19', label:'国区鞋款发售', scope:'Air Max 1 Low Poly · 国区 SNKRS 及沪穗指定门店', kind:'start',
+    {date:'2026-12-19', label:'国区鞋款发售', scope:'Air Max 1 Low Poly · 国区 SNKRS 及沪穗指定门店', kind:'pending',
       quote:'将于 12 月 19 日正式发售',
       sources:[{name:'FLIGHTCLUB 中文站 · 转述国区 SNKRS 预告',url:'https://www.flightclub.cn/news/90033'}]}
   ]},

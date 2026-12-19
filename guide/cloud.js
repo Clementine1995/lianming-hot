@@ -41,7 +41,7 @@ export async function readTable(table,select,request=fetch){
 export async function cloudSnapshot(full=false,request=fetch){
   const fields='id,url,title,brand,ip_name,product,source,pub_date,category,region,image_url,collab_type,start_date,end_date'
   const [items,details]=await Promise.all([
-    readTable('collabs',full?'*':fields+',tier,date_source',request).catch(error=>{
+    readTable('collabs',full?'*':fields+',tier,date_source,also_urls',request).catch(error=>{
       // 旧库缺少新列时保留详情、历史搜索和收藏，未分级的行不自动进入推荐。
       if(full||error.status!==400)throw error
       return readTable('collabs',fields,request)
@@ -58,12 +58,18 @@ export function publicData({items,details,detailsAvailable,readAt}){
   const byId=new Map(details.map(x=>[x.collab_id,x]))
   const rows=items.map(x=>{
     if(!web(x.url)||!x.title)throw new Error('无效来源 '+x.id)
-    const d=withPublished(x,byId.get(x.id),detailsAvailable===true)
+    const raw=byId.get(x.id)
+    // 静态图文可能补出一条虚拟扩展，校验日历版本必须看原始云记录。
+    const calendarDetail=detailsAvailable!==true?undefined:raw?{
+      state:raw.state,revision:raw.revision,updated_at:raw.updated_at,
+      eventCount:Array.isArray(raw.events)?raw.events.length:null
+    }:null
+    const d=withPublished(x,raw,detailsAvailable===true)
     const events=Array.isArray(d?.events)?d.events.map(e=>sourcedEvent(x,e)):[]
     const guide=Array.isArray(d?.guide)?scopedGuide(x,d.guide.filter(f=>validGuideFact(x,f)),events):[]
     const images=Array.isArray(d?.images)?d.images.filter(validPhoto).slice(0,6):[]
     const cover=validPhoto(x.image_url)?x.image_url:''
-    return {...x,cloudId:x.id,date:x.pub_date,guide,image_url:cover,omit:d?.omit===true,
+    return {...x,cloudId:x.id,date:x.pub_date,calendarDetail,guide,image_url:cover,omit:d?.omit===true,
       purchase:undefined,campaignLaunch:undefined,
       images:[...new Set([cover,...images].filter(Boolean))].slice(0,6),
       image_source:web(d?.image_source)?d.image_source:null,

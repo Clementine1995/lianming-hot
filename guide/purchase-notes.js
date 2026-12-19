@@ -131,17 +131,6 @@ export const purchases={
       ['线上','渠道 活动时间 限定','内地 12 月 19 日限量发售，可查 BAPE 天猫或抖音官方旗舰店。',1],
       ['部分门店','门店','北京三里屯太古里、上海新天地和前滩太古里、广州太古汇、成都太古里和银泰中心 in99、长沙 IFS 等。完整名单见发售清单。',1],
     ],gap:'内地清单未列人民币售价、各店配货和限购规则。'
-  },
-  'https://socialbeta.com/campaign/29186':{
-    title:'Nike 携手《铁拳》致敬经典格斗角色',brand:'Nike',ip:'铁拳',region:'cn',
-    date:'2026-12-19',label:'国区鞋款发售',
-    sources:[
-      ['FLIGHTCLUB 中文站 · 国区 SNKRS 预告转述','2026-12-15','https://www.flightclub.cn/news/90033','登陆 SNKRS 以及 NIKELAB 上海延庆坊、PHANTACi 上海、XH55 广州三家线下店铺'],
-    ],
-    rows:[
-      ['国区鞋款','商品 款式','《铁拳 3》King 主题 Air Max 1 Low Poly “Combo”，货号 IW1290-001，随盒附角色收藏卡。',1],
-      ['去哪找','渠道 门店 活动时间','12 月 19 日，国区 SNKRS、NIKELAB 上海延庆坊、PHANTACi 上海、XH55 广州。',1],
-    ],gap:'国区售价、抽选规则及另一鞋款渠道待核。原报道的 12 月 18 日及 Reserve 预订不能套用到国区。'
   }
 }
 

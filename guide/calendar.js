@@ -6,7 +6,7 @@ const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 let selected
 let includeReports = false
 
-export function calendar(items, saved, { open, name, pic, icon, envelope, following = () => false, interest = new Map() }) {
+export function calendar(items, saved, { open, name, pic, icon, envelope, initialDay, following = () => false, interest = new Map() }) {
   const root = document.createElement('section')
   root.className = 'journal'
   root.setAttribute('aria-label', '上新日历')
@@ -41,7 +41,7 @@ export function calendar(items, saved, { open, name, pic, icon, envelope, follow
   const inMonth = month => [...days.keys()].filter(day => day.startsWith(month)).sort()
   if (!selected) {
     const current = inMonth(today.slice(0, 7))
-    selected = current.find(day => day >= today) || current.at(-1) || today
+    selected = initialDay || current.find(day => day >= today) || current.at(-1) || today
   }
   root.innerHTML = `
     <div class="j-paper">
