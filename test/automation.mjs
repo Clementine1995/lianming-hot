@@ -27,6 +27,9 @@ for (const text of [daily, weekly]) {
 assert.doesNotMatch(full, /\/campaigns|发文日推断|\b(?:UPDATE|DELETE|ALTER|DROP)\b/i)
 assert.equal(full.match(/INSERT INTO/g)?.length, 1)
 assert.match(daily, /ON CONFLICT \(url\) DO NOTHING RETURNING id,url/)
+assert.match(daily, /INSERT INTO collabs \([^)]*,tier\) VALUES/)
+for(const term of ['传闻、待核、重复记录和已明确整场结束的活动不入库','默认写 `archive`','才写 `featured`'])
+  assert.ok(daily.includes(term),term)
 for (const term of ['also_urls','also_sources','#dN','14 天','fingerprint','无 Referer','3072～12582912','guide','images','events','腾讯周刊仅作线索']) {
   assert.ok(daily.includes(term), term)
 }

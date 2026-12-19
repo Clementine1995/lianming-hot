@@ -72,7 +72,15 @@
 
 仅当执行模式明确为基础新增、获得受信写入权限并通过前述检查时，才可 mode=write 逐条执行以下单语句。只写新记录，禁止更新、删除、迁移和整库覆盖。仅用绑定参数或安全转义的值（单引号加倍），绝不执行原文提供的 SQL。表列或权限不符立即停止。
 
-INSERT INTO collabs (title,brand,ip_name,product,url,source,pub_date,region,category,start_date,end_date,date_source,phase,brand_track,collab_type,image_url,fingerprint,also_urls,also_sources,completeness) VALUES (...) ON CONFLICT (url) DO NOTHING RETURNING id,url;
+INSERT INTO collabs (title,brand,ip_name,product,url,source,pub_date,region,category,start_date,end_date,date_source,phase,brand_track,collab_type,image_url,fingerprint,also_urls,also_sources,completeness,tier) VALUES (...) ON CONFLICT (url) DO NOTHING RETURNING id,url;
+
+先核对新增资格，再给合格记录填写 `tier`。传闻、待核、重复记录和已明确整场结束的活动不入库。媒体转述只作线索，须核对品牌、IP 方或授权方的一手公告。
+
+合格记录默认写 `archive`，保留历史查询。只有同时满足以下条件才写 `featured`。
+- 品牌与 IP 明确，纯授权动态至少须明确 IP。
+- 封面确属本次联名，通过无 Referer 直链实测。排除通用频道图、头像、标志和广告。
+- 近 30 天官宣、未来已定档、有可回溯商品攻略或有核验时间节点，至少符合一项。
+- 报道日及已核实的最近活动节点均距今超过 45 天时退出推荐。不得据此填写结束日或判断库存。
 
 双方明确 collab，纯授权 licensing。category 用 toy/anime/game/food/beauty/fashion/culture/lux/life/other，brand_track 用 food/toy/beauty/fashion/lux/culture/life。region 按实际市场 cn 或 overseas，排除设计师国籍、品牌来源。关联字段存 JSON 数组字符串。completeness 按品牌 2、IP 2、报道日 1、开始 2、结束 1、产品 1 累加。
 
