@@ -3,7 +3,9 @@ import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { extractGuide } from '../../src/guide.js'
 import { cases, hits } from './cases.mjs'
-import { prepare, reserve, verify, officialKey, request } from './model.mjs'
+import { prepare, reserve, verify } from './model.mjs'
+import { complete, loadLedger } from '../../pilot/ledger.mjs'
+import { locked } from '../../pilot/store.mjs'
 import { grouped, offers } from './group.mjs'
 import { poster, sourceLinks, articleImages } from './poster.mjs'
 
@@ -47,29 +49,28 @@ export function compare(input, useGroups = false) {
   })
 }
 
-async function live(jobs, total) {
-  const key = officialKey()
-  const before = await request(key)
-  if (before < total) throw Error('余额不足以预留整轮费用')
-  mkdirSync(path('local/'), { recursive: true })
-  let used = 0, balance = before
-  for (const { file, id, label, lines, payload, useGroups, ranges } of jobs) {
-    // 先独占写入占位，超时或异常时也不自动重发。
-    writeFileSync(file, '{"pending":true}', { flag: 'wx' })
-    const { usage, rows } = await request(key, payload)
-    if (useGroups || ranges) {
-      writeFileSync(file, JSON.stringify({ id, usage, rows }))
-    } else {
-      const { facts, rejected } = verify(lines, rows)
-      const accepted = facts.map(f => [f.type, f.subject, f.amount, f.refs])
-      writeFileSync(file, JSON.stringify({ id, usage, rows: accepted, rejected }))
+async function live(jobs) {
+  await locked(async()=>{
+    const ledger=loadLedger(true)
+    if (jobs.some(job=>existsSync(job.file))) throw Error('本地缓存已变化，请重新回放')
+    const budget=await complete(jobs,true,ledger)
+    if (budget.stopped) throw Error(budget.stopped)
+    mkdirSync(path('local/'), { recursive: true })
+    for (const { file, id, label, lines, useGroups, ranges } of jobs) {
+      // 计费与未结算状态只由共享账本维护。即使写本地回放副本失败，下次也只重建副本。
+      const { usage,rows,error }=ledger[id]
+      if (error || !Array.isArray(rows)) throw Error('已计量但输出无效，不重复调用')
+      let record={id,usage,rows}
+      if (!useGroups && !ranges) {
+        const { facts, rejected } = verify(lines, rows)
+        const accepted = facts.map(f => [f.type, f.subject, f.amount, f.refs])
+        record={id,usage,rows:accepted,rejected}
+      }
+      writeFileSync(file,JSON.stringify(record),{flag:'wx'})
+      console.log(`${label}　输入 ${usage.input} / 输出 ${usage.output} / 命中缓存 ${usage.hit}`)
     }
-    used += reserve(payload)
-    balance = await request(key)
-    console.log(`${label}　输入 ${usage.input} / 输出 ${usage.output} / 命中缓存 ${usage.hit}`)
-    if (before - balance > used + 10000 || balance < total - used) throw Error('余额异常，停止后续请求')
-  }
-  console.log('账户余额差额（元）', cost(before - balance))
+    if (budget.delta!==null) console.log('本轮账户余额差额（元，实扣以账单为准）', cost(budget.delta))
+  })
 }
 
 async function main() {
@@ -96,7 +97,7 @@ async function main() {
       if (saved) throw Error('已测图像缺少本地原记录，停止重复计费')
       console.log('图段数',job.ranges.length,'预留（元）',cost(total))
       if (!paid) return
-      await live([{ ...job, file, label:'长图' }],total)
+      await live([{ ...job, file, label:'长图' }])
     }
     const record = read(file)
     if (record.id !== id || record.pending) throw Error('存在未完成请求，请先核账')
@@ -112,7 +113,7 @@ async function main() {
   const total = plan(jobs)
   console.log(`${paid ? '实测' : '离线'}　已记录 ${results.length - jobs.length} 篇，未记录 ${jobs.length} 篇，新增请求预留 ${cost(total)} 元`)
   if (paid && jobs.length) {
-    await live(jobs, total)
+    await live(jobs)
     results = compare(input,useGroups)
   }
   for (const s of results) {

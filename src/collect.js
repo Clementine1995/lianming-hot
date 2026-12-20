@@ -6,7 +6,9 @@ import { splitBrandIp, inferBrandBeforeIp, reliablePair, PRODUCT_SUFFIX_RE } fro
 import { canonicalBrand, canonicalIp, mentionsIp } from './dicts.js'
 import { extractPeriod, extractPeriodFromBody, inferPhase } from './period.js'
 import { verifyCollab } from './verify.js'
-import { candidates, gallery, supplement } from './gallery.js'
+import { gallery, supplement } from './gallery.js'
+import { articleGallery, localCoverMaterials } from './cover.js'
+import { publicHtml, publicImage } from './imgcheck.js'
 import { parseDigestIndex, parseDigestSection } from './digest.js'
 import { recallSummary } from './recall.js'
 import { parseNowre } from './nowre.js'
@@ -38,29 +40,10 @@ async function fetchHtml(url) {
   let lastErr
   for (let attempt = 0; attempt <= fetchCfg.retries; attempt++) {
     try {
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), fetchCfg.timeoutMs)
-      const res = await fetch(url, {
-        headers: { 'User-Agent': uaFor(url), Accept: 'text/html,application/xhtml+xml' },
-        signal: controller.signal,
-      })
-      clearTimeout(timer)
-      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`)
-      const buf = await res.arrayBuffer()
-      const ct = res.headers.get('content-type') || ''
-      let charset = (ct.match(/charset=["']?([\w-]+)/i) || [])[1]
-      if (!charset) {
-        const head = Buffer.from(buf.slice(0, 2048)).toString('latin1')
-        charset = (head.match(/charset=["']?([\w-]+)/i) || [])[1]
-      }
-      const enc = /gb2312|gbk|gb18030/i.test(charset || '') ? 'gb18030' : charset || 'utf-8'
-      try {
-        return new TextDecoder(enc).decode(buf)
-      } catch {
-        return new TextDecoder('utf-8').decode(buf)
-      }
+      return await publicHtml(url,{agent:uaFor(url),timeout:fetchCfg.timeoutMs,follow:true})
     } catch (e) {
       lastErr = e
+      if ([400,401,403,404,410,429].includes(e.status) || !publicImage(url)) break
       if (attempt < fetchCfg.retries) {
         await sleep(fetchCfg.retryDelayMs * (attempt + 1))
       }
@@ -87,42 +70,37 @@ function fmtLocal(d) {
   return `${y}-${m}-${day}`
 }
 
-// 把日期文本解析成「YYYY-MM-DD」（本地日期）
+// 确认列表相对时间所属的北京时间自然日，不依赖采集机系统时区。
+const shanghaiDate=ms=>new Date(+ms + 8*3600000).toISOString().slice(0,10)
 function parseDate(raw, now = new Date()) {
-  const s = (raw || '').trim()
+  const s = typeof raw==='string'?raw.trim():''
   if (!s) return null
 
-  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})$/)
-  if (m) return fmtLocal(new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]))
+  const absolute = (y,m,d) => {
+    const value = new Date(+y,+m-1,+d)
+    return value.getFullYear()===+y && value.getMonth()===+m-1 && value.getDate()===+d ? fmtLocal(value) : null
+  }
+  let m = s.match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/)
+  if (m) return absolute(m[1],m[2],m[3])
 
-  m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/)
-  if (m) return fmtLocal(new Date(+m[1], +m[2] - 1, +m[3]))
-
-  m = s.match(/^(昨天|前天)\s+(\d{2}):(\d{2})$/)
+  m = s.match(/^(昨天|前天|今天)\s*(?:\d{1,2}:\d{2}(?::\d{2})?)?$/)
   if (m) {
-    const d = new Date(now)
-    d.setDate(d.getDate() - (m[1] === '昨天' ? 1 : 2))
-    return fmtLocal(d)
+    return shanghaiDate(+now-({昨天:1,前天:2,今天:0})[m[1]]*86400000)
   }
 
-  m = s.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/)
-  if (m) return fmtLocal(new Date(+m[1], +m[2] - 1, +m[3]))
-
   m = s.match(/^(\d{1,2})月(\d{1,2})日$/)
-  if (m) return fmtLocal(new Date(now.getFullYear(), +m[1] - 1, +m[2]))
+  if (m) return absolute(shanghaiDate(now).slice(0,4),m[1],m[2])
 
   // 相对时间（SocialBeta 常见：X分钟前 / X小时前 / X天前 / 刚刚）
-  m = s.match(/^(\d+)\s*分钟前$/)
-  if (m) { const d = new Date(now); d.setMinutes(d.getMinutes() - +m[1]); return fmtLocal(d) }
-  m = s.match(/^(\d+)\s*小时前$/)
-  if (m) { const d = new Date(now); d.setHours(d.getHours() - +m[1]); return fmtLocal(d) }
-  m = s.match(/^(\d+)\s*天前$/)
-  if (m) { const d = new Date(now); d.setDate(d.getDate() - +m[1]); return fmtLocal(d) }
-  m = s.match(/^(\d+)\s*周前$/)
-  if (m) { const d = new Date(now); d.setDate(d.getDate() - +m[1] * 7); return fmtLocal(d) }
-  m = s.match(/^(\d+)\s*个?月前$/)
-  if (m) { const d = new Date(now); d.setMonth(d.getMonth() - +m[1]); return fmtLocal(d) }
-  if (/^(刚刚|今天)$/.test(s)) return fmtLocal(now)
+  m = s.match(/^(\d{1,5})\s*(分钟|小时|天|周)前$/)
+  if (m) return shanghaiDate(+now - +m[1] * ({分钟:60000,小时:3600000,天:86400000,周:604800000})[m[2]])
+  m = s.match(/^(\d{1,3})\s*个?月前$/)
+  if (m) {
+    const d=new Date(+now+8*3600000)
+    d.setUTCMonth(d.getUTCMonth()-Number(m[1]))
+    return d.toISOString().slice(0,10)
+  }
+  if (s==='刚刚') return shanghaiDate(now)
 
   return null
 }
@@ -272,14 +250,14 @@ export function parseSearch(html, source, now) {
   return items
 }
 
-function parseSocialBeta(html, source) {
+function parseSocialBeta(html, source, now) {
   const $ = load(html)
   const items = []
   $('.tit a').each((_, el) => {
     const $a = $(el)
     const title = $a.text().trim()
     const url = $a.attr('href') || ''
-    const $con = $a.closest('.con')
+    const $con = $a.closest('.con').length ? $a.closest('.con') : $a.closest('li')
     const dateRaw = $con.find('.date').text().trim()
     const tags = $con
       .find('.tag a')
@@ -290,7 +268,7 @@ function parseSocialBeta(html, source) {
         title,
         url,
         dateRaw,
-        date: parseDate(dateRaw),
+        date: parseDate(dateRaw,now),
         tags,
         source,
         category: categorize(source, title),
@@ -301,7 +279,7 @@ function parseSocialBeta(html, source) {
   return items
 }
 
-function parseGamersky(html, source) {
+function parseGamersky(html, source, now) {
   const $ = load(html)
   const items = []
   $('.t2').each((_, el) => {
@@ -310,12 +288,12 @@ function parseGamersky(html, source) {
     const title = $a.text().trim()
     const url = $a.attr('href') || ''
     const dateRaw = $t2.closest('li').find('.time').text().trim()
-    if (title && url && /news\//.test(url)) {
+    if (title && url && /\/(?:news|hardware)\//.test(url)) {
       items.push({
         title,
         url,
         dateRaw,
-        date: parseDate(dateRaw),
+        date: parseDate(dateRaw,now),
         tags: [],
         source,
         category: categorize(source, title),
@@ -326,14 +304,21 @@ function parseGamersky(html, source) {
   return items
 }
 
-// 游研社「游研上新」：标题在 a.news-item-text（取第一行），链接 /n/xxx，日期"最新回复：YYYY-MM-DD"
+// 只拼接当前站同源相对路径，避免绝对地址二次拼接、协议相对外链和伪造站点。
+function siteLink(path,origin) {
+  if (!path || /[\\\s#?]|%(?:2e|2f|25|5c)|(?:^|\/)\.{1,2}\//i.test(path) || !URL.canParse(path,origin)) return ''
+  const u=new URL(path,origin)
+  return u.origin===origin && publicImage(u.href) ? u.href : ''
+}
+
+// 游研社列表仅有最新回复日。实际发文日须从正文解析，禁止把回复日期当作报道日期。
 function parseYystv(html, source) {
   const $ = load(html)
   const items = []
   $('a.news-item-text').each((_, el) => {
     const $a = $(el)
     const title = $a.text().trim().split('\n')[0].trim()
-    const url = 'https://www.yystv.cn' + ($a.attr('href') || '')
+    const url = siteLink($a.attr('href'),'https://www.yystv.cn')
     const infoText = $a.closest('.news-item').find('[class*=latest-info]').first().text().trim()
     const dateRaw = (infoText.match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
     if (title && url && /上新|周边|授权|联名|联动/.test(title)) {
@@ -341,7 +326,7 @@ function parseYystv(html, source) {
         title,
         url,
         dateRaw,
-        date: parseDate(dateRaw),
+        date: null,
         tags: [],
         source,
         category: categorize(source, title),
@@ -350,6 +335,28 @@ function parseYystv(html, source) {
     }
   })
   return items
+}
+
+// 游研社单篇页的正文在一行 JSON 常量中。只反序列化当前文章，不执行脚本、不读评论区。
+export function parseYystvArticle(html,url) {
+  const id=new URL(url).pathname.match(/^\/n\/(\d+)$/)?.[1]
+  if (!id) throw Error('主链接不符')
+  const $=load(html)
+  for (const script of $('script').toArray()) {
+    for (const line of $(script).text().split('\n')) {
+      const found=line.match(/^\s*const\s+data\s*=\s*(\{.*\})\s*;?\s*$/)
+      if (!found) continue
+      const data=JSON.parse(found[1])
+      if (String(data.id)!==id || ![0,'0'].includes(data.delflag)) throw Error('主链接不符')
+      if (typeof data.title!=='string' || typeof data.text!=='string') break
+      return {title:data.title.trim(),body:data.text.trim(),date:parseDate(data.createtime)}
+    }
+  }
+  const root=$('.article-section').first()
+  root.find('script,style,iframe,aside,.comment,.recommend').remove()
+  const body=root.find('.news-content').first().text().trim()
+  const date=parseDate(root.find('.news-info-createtime').first().text())
+  return {body:body.includes('{{')?'':body,date}
 }
 
 // 新创华「品牌授权」列表：<a href=".../pageView/catid/18/id/xxx/ip/N.html"> 内
@@ -394,14 +401,14 @@ export function parseScla(html, source, ipName = '', region = 'cn', news = false
       .replace(/^【?\s*(国内消息|海外消息|国内新品|海外新品)\s*】?\s*[丨|｜:：]?\s*/, '')
       .trim()
     const { brand, ip_name } = resolveSclaPair(title, ipName)
-    const url = 'https://www.scla.com.cn' + ($a.attr('href') || '')
+    const url = siteLink($a.attr('href'),'https://www.scla.com.cn')
     const dateRaw = $a.find(news ? '.l_wenb' : '.l_sjzh').first().text().trim()
     // 品牌动态还混有展会、公司新闻。只收本频道明示双方的合作。
     if (news && (!parseDate(dateRaw) || !brand || !mentionsIp(ip_name, ipName)
       || !/×|\s[xX]\s|联名|联动|携手/.test(title))) return
     // 列表项缩略图：img[src*="uploadfile"] 是每条的主图（pindi.png 等是固定装饰图，跳过）
     const imgSrc = $a.find('img[src*="uploadfile"]').first().attr('src') || ''
-    const image_url = imgSrc ? 'https://www.scla.com.cn' + imgSrc : ''
+    const image_url = siteLink(imgSrc,'https://www.scla.com.cn')
     if (title && url) {
       items.push({
         title,
@@ -422,9 +429,9 @@ export function parseScla(html, source, ipName = '', region = 'cn', news = false
 }
 
 // 补充源按入口隔离，避免一个标签或 IP 频道超时丢掉其余结果。
-export async function collectSupplementEntries(source, stat, read = fetchHtml, delayMs = fetchCfg.delayMs) {
+export async function collectSupplementEntries(source, stat, read = fetchHtml, delayMs = fetchCfg.delayMs, now = new Date()) {
   const news = source.type === 'scla-news'
-  const entries = news ? sources.find(s => s.type === 'scla').ips : new Set(source.tags)
+  const entries = news ? source.ips || sources.find(s => s.type === 'scla').ips : new Set(source.tags)
   const items = []
   stat.entries = []
   for (const entry of entries) {
@@ -436,11 +443,11 @@ export async function collectSupplementEntries(source, stat, read = fetchHtml, d
     stat.entries.push(detail)
     try {
       const html = await read(url)
-      const batch = news ? parseScla(html, label, name, 'cn', true) : parseSocialBeta(html, label)
+      const batch = news ? parseScla(html, label, name, 'cn', true) : parseSocialBeta(html, label, now)
       detail.raw = batch.length
       items.push(...batch)
     } catch (e) {
-      detail.error = String(e.message || e)
+      detail.error = /^(?:HTTP \d{3}|超时)$/.test(e.message) ? e.message : '列表读取失败'
     }
     if (delayMs) await sleep(delayMs)
   }
@@ -459,38 +466,58 @@ export function sourceCoverage(stat, result) {
   return summary
 }
 
-async function collectSource(source, now, stat) {
+export async function collectSource(source, now, stat, options={}) {
+  const read=options.read || fetchHtml
+  const page=options.read || getHtml
+  const delay=options.delayMs ?? source.delayMs ?? fetchCfg.delayMs
+  let attempted=0
+  // 单个频道、关键词或周刊失败不抹掉前面已读结果。报告仅保留入口序号及脱敏原因。
+  const entry=async fn=>{
+    const index=++attempted
+    try {return await fn()}
+    catch(e) {
+      const reason=/^HTTP \d{3}$/.test(e.message)?e.message:'读取或解析失败'
+      ;(stat.failures??=[]).push({index,reason})
+      return []
+    } finally {
+      if (delay) await sleep(delay)
+    }
+  }
+  const result=items=>{
+    if (attempted && stat.failures?.length===attempted) throw Error('全部入口抓取失败')
+    return items
+  }
   if (source.type === 'qq-weekly') {
     const items = []
     for (const url of new Set(source.issues)) {
-      const batch = parseQQWeekly(await getHtml(url), url, source.name)
-      if (!batch.length) throw new Error('周刊署名或小节结构不匹配：' + url)
+      const batch = await entry(async()=>{
+        const rows=parseQQWeekly(await page(url), url, source.name)
+        if (!rows.length) throw new Error('周刊署名或小节结构不匹配')
+        return rows
+      })
       items.push(...batch)
     }
-    return items
+    return result(items)
   }
   if (source.type === 'nowre') {
-    return parseNowre(await fetchHtml(source.url), source.name)
+    return parseNowre(await read(source.url), source.name)
   }
   if (source.type === 'scla-news' || source.type === 'socialbeta-scenes') {
-    return collectSupplementEntries(source, stat)
+    return collectSupplementEntries(source,stat,read,delay,now)
   }
   // digest：盘点文，**一篇文章 = N 条联名**（与其它源的「一篇文章 = 一条」根本不同）。
   // 账号页内嵌 JSON 自动发现期次 → 只解析「联名」小节 → 每条走既有 enrich 管线。
   // 治的是信源覆盖缺口：茶咖联名的真实载体是周刊盘点，标题不含「联名」，按标题搜永远搜不到。
   if (source.type === 'digest') {
     const items = []
-    const indexHtml = await fetchHtml(source.url)
+    const indexHtml = await read(source.url)
     const issues = parseDigestIndex(indexHtml, {
       titleRe: new RegExp(source.titlePattern || '联名|大事件'),
       limit: source.maxIssues || 3,
     })
-    if (!issues.length) console.log('    !! 账号页没发现匹配期次（titlePattern 或页面结构变了）')
     const sectionRe = new RegExp(source.sectionPattern || '联名')
     for (const art of issues) {
-      console.log(`    ${art.date || '无日期'} ${art.title.slice(0, 34)} ...`)
-      const html = await getHtml(art.url)
-      const secs = parseDigestSection(html, { sectionRe })
+      const secs = await entry(async()=>parseDigestSection(await page(art.url), { sectionRe }))
       for (const s of secs) {
         items.push({
           title: s.pair,
@@ -507,10 +534,8 @@ async function collectSource(source, now, stat) {
           region: detectRegion(`${s.pair} ${s.desc}`),
         })
       }
-      console.log(`      -> 联名小节 ${secs.length} 条`)
-      await sleep(source.delayMs || fetchCfg.delayMs)
     }
-    return items
+    return result(items)
   }
   // scla：新创华授权动态，遍历所有 IP × tabs（1=国内, 2=海外）× 分页（每页 9 条）
   if (source.type === 'scla') {
@@ -525,16 +550,14 @@ async function collectSource(source, now, stat) {
             .replace('{ip}', ip.id)
             .replace('{tab}', tab)
             .replace('{page}', page)
-          console.log(`    ${ip.name} tab ${tab} 第 ${page} 页 ...`)
-          const html = await fetchHtml(url)
-          const pageItems = parseScla(html, `${source.name}·${ip.name}·${tab === 1 ? '国内' : '海外'}`, ip.name, tab === 1 ? 'cn' : 'overseas')
+          const label=source.name+'·'+ip.name+'·'+(tab===1?'国内':'海外')
+          const pageItems=await entry(async()=>parseScla(await read(url),label,ip.name,tab===1?'cn':'overseas'))
           items.push(...pageItems)
           if (pageItems.length < 9) break // 不足一页说明到底了
-          await sleep(fetchCfg.delayMs)
         }
       }
     }
-    return items
+    return result(items)
   }
   if (source.type === 'gamersky') {
     const items = []
@@ -548,16 +571,13 @@ async function collectSource(source, now, stat) {
             .replace('{channel}', ch)
             .replace('{keyword}', encodeURIComponent(kw))
             .replace('{page}', page)
-          console.log(`    ${ch} ${kw} 第 ${page} 页 ...`)
-          const html = await fetchHtml(url)
-          const pageItems = parseGamersky(html, `${source.name}·${kw}`)
+          const pageItems=await entry(async()=>parseGamersky(await read(url),source.name+'·'+kw,now))
           items.push(...pageItems)
           if (pageItems.length < 30) break // 不足一页说明到底了
-          await sleep(fetchCfg.delayMs)
         }
       }
     }
-    return items
+    return result(items)
   }
   // search：引擎侧时间参数不可靠，时效靠客户端解析 span.time 硬过滤；无时间戳的卡片（广告等）直接丢
   if (source.type === 'search') {
@@ -565,27 +585,25 @@ async function collectSource(source, now, stat) {
     const windowMs = (source.freshnessDays || 7) * 86400000
     for (const kw of source.keywords) {
       const url = source.urlTemplate.replace('{keyword}', encodeURIComponent(kw))
-      console.log(`    ${kw} ...`)
-      const html = await fetchHtml(url)
       // 360 的 pn 分页实测不可靠（pn=2 返回去年旧闻），每词只取时间排序首页 10 条
-      items.push(...parseSearch(html, `${source.name}·${kw}`)
-        .filter((it) => it.date && now - new Date(`${it.date}T00:00:00`) <= windowMs))
-      // 360 资讯连续约 10 次请求后开始返回空页（实测），关键词间隔单独放大
-      await sleep(source.delayMs || fetchCfg.delayMs)
+      const rows=await entry(async()=>parseSearch(await read(url),source.name+'·'+kw,now))
+      items.push(...rows.filter(it=>it.date && it.date<=shanghaiDate(now) &&
+        Date.parse(shanghaiDate(now))-Date.parse(it.date)<=windowMs))
     }
-    return items
+    return result(items)
   }
   // yystv：单页无分页
   if (source.type === 'yystv') {
-    const html = await fetchHtml(source.url)
+    const html = await read(source.url)
     const items = parseYystv(html, source.name)
-    await sleep(fetchCfg.delayMs)
+    if (delay) await sleep(delay)
     return items
   }
+  if (source.type!=='socialbeta') throw Error('未知信源类型')
   // socialbeta：单页无分页（已验证 ?page= / ?p= / /page/N 全部返回同一批，索引页 30 条、标签页 20 条）
-  const html = await fetchHtml(source.url)
-  const items = parseSocialBeta(html, source.name)
-  await sleep(fetchCfg.delayMs)
+  const html = await read(source.url)
+  const items = parseSocialBeta(html, source.name,now)
+  if (delay) await sleep(delay)
   return items
 }
 
@@ -616,6 +634,17 @@ async function main() {
   //                不是品牌合作。它们只当线索，必须抓原文确证（见 verify.js），确证不了进待审队列。
   const typeOf = Object.fromEntries(sources.map((s) => [s.id, s.type]))
   const tierOf = Object.fromEntries(sources.map((s) => [s.id, s.tier || 'trusted']))
+  const yystvBodies=new Map()
+  for (const it of all.filter(x=>typeOf[x.sourceId]==='yystv')) {
+    try {
+      const doc=parseYystvArticle(await getHtml(it.url),it.url)
+      if (!doc.body || !doc.date || doc.date>fmtLocal(now)) continue
+      yystvBodies.set(it.url,doc.body)
+      it.date=doc.date
+      it.title=doc.title || it.title
+    } catch { /* 缺失或文章不符，留待核验 */ }
+    finally { await sleep(fetchCfg.delayMs) }
+  }
 
   // 补活动期 + 阶段 + 品牌赛道（在过滤前做，isFresh 需要活动期）
   for (const it of all) {
@@ -748,6 +777,11 @@ async function main() {
     .sort((a, b) => (a.start_date ? 1 : 0) - (b.start_date ? 1 : 0) || (b.date || '').localeCompare(a.date || ''))
   let bodyFetched = 0
   for (const it of pending) {
+    if (typeOf[it.sourceId]==='yystv') {
+      const body=yystvBodies.get(it.url)
+      if (body) applyBody(it,extractPeriodFromBody(body,it.date,{title:it.title}))
+      continue
+    }
     const cached = periodCache[it.url]
     if (cached) { applyBody(it, cached); continue }
     if (bodyFetched >= BODY_MAX) continue
@@ -798,6 +832,12 @@ async function main() {
     if (!isFresh(it, now)) { counts.stale++; continue }
     if (byUrl.has(it.url)) { counts.dupUrl++; continue }
     byUrl.add(it.url)
+    if (type==='yystv' && !yystvBodies.has(it.url)) {
+      it.verify={score:0,reasons:['游研社主文或发布日期待核']}
+      counts.unverified++
+      queued.push(it)
+      continue
+    }
     if (tierOf[it.sourceId] === 'review') {
       const match = nearbyPair(it, result)
       supplements.leads.push({ title: it.title, url: it.url, possibleMatch: match?.url || null })
@@ -855,6 +895,7 @@ async function main() {
 
   // 主图兼容旧版，图集只用可归属到同一活动的直链。缓存按原文定位，7 天后复测。
   const imgCachePath = new URL('../data/gallery-cache.json', import.meta.url)
+  const materialByArticle = localCoverMaterials()
   let imgCache = {}
   try { imgCache = JSON.parse(readFileSync(imgCachePath, 'utf8')) } catch { /* 首轮 */ }
   let imgFetched = 0
@@ -868,28 +909,22 @@ async function main() {
       it.images = []
       it.image_url = ''
       if (type === 'digest') continue
-      if (cached?.images.length && cached.title === it.title && now - Date.parse(cached.at) < 7 * 86400000) {
+      const material = materialByArticle.get(it.url)
+      if (!material && cached?.images?.length && cached.images.every(publicImage) &&
+          cached.title === it.title && now - Date.parse(cached.at) < 7 * 86400000) {
         it.images = cached.images
+        if (cached.source) it.image_source = cached.source
       } else if (imgFetched < 400) {
         imgFetched++
         if (imgFetched % 25 === 0) console.log('    图集实测 ' + imgFetched)
-        let rows = []
-        try {
-          const html = await getHtml(it.url)
-          rows = candidates(html, type, it.url)
-          if (type === 'gamersky' && !rows.length) {
-            const link = load(html)('[data-link]').first().attr('data-link')
-            if (/^https:\/\/club\.gamersky\.com\/activity\//i.test(link || '')) {
-              rows = candidates(await getHtml(link), 'club', link)
-            }
-          }
-        } catch (e) {
-          console.warn('    图片详情抓取失败', it.url, e.message)
-        }
-        if (preset) rows.unshift([preset])
-        it.images = await gallery(rows)
+        const report = await articleGallery({url:it.url,preset,...material},{type,fetchHtml:getHtml})
+        const best = report.candidates[0]
+        // 同一个图集只使用同一来源，官方备用不与媒体正文图混写。
+        it.images = report.candidates.filter(p=>p.source===best?.source).map(p=>p.url)
+        if (best && best.source!==it.url) it.image_source = best.source
         if (it.images.length) imgOk++
-        imgCache[it.url] = { at: today, title: it.title, images: it.images }
+        imgCache[it.url] = { at: today, title: it.title, images: it.images, source:it.image_source,
+          failure:!best ? report.reason : undefined }
         await sleep(fetchCfg.delayMs)
       }
       it.image_url = it.images[0] || ''
@@ -925,7 +960,7 @@ async function main() {
       const other = mergedReports.get(url)
       const sel = other && BODY_SEL[typeOf[other.sourceId]]
       if (!sel || !htmlCache.has(url)) continue
-      const raw = articleText(htmlCache.get(url),sel)
+      const raw = yystvBodies.get(url) || articleText(htmlCache.get(url),sel)
       const facts = extractGuide(other,raw,typeOf[other.sourceId])
       const dateContext = pickDateContext(other,raw)
       const withdrawn = dateWithdrawn(other,raw)
@@ -948,7 +983,7 @@ async function main() {
           await sleep(fetchCfg.delayMs)
         }
         try {
-          body = articleText(await getHtml(it.url),selector)
+          body = yystvBodies.get(it.url) || articleText(await getHtml(it.url),selector)
           if (body) bodies[it.url] = { at: today, text: body }
           else guide.empty++
         } catch { guide.failed++ }

@@ -45,12 +45,26 @@ const MIME = {
   '.ico': 'image/x-icon',
 }
 
-createServer(async (req, res) => {
+export async function previewHandler(req, res) {
   let p
-  try { p = decodeURIComponent(req.url.split('?')[0]) }
+  const [path] = req.url.split('?')
+  try { p = decodeURIComponent(path) }
   catch { res.writeHead(400).end(); return }
-  if (p === '/') p = '/index.html'
-  else if (p.endsWith('/')) p += 'index.html'
+  // Guide 的脚本、样式和图片使用相对路径。切换目录时保留分享、日历和预览参数。
+  if (['/', '/index.html', '/guide', '/legacy'].includes(p)) {
+    const target = p === '/legacy' ? '/legacy/' : '/guide/'
+    const query = req.url.slice(path.length) || (pilot && target === '/guide/' ? '?pilot=all' : '')
+    return res.writeHead(302, { Location: target + query, 'Cache-Control': 'no-store' }).end()
+  }
+  if (p.endsWith('/')) p += 'index.html'
+  if (replay && p === '/guide/index.html') {
+    const params = new URLSearchParams(req.url.slice(path.length))
+    if (!params.has('local') && !params.has('id') && params.get('cloud') !== '1') {
+      params.set('local','1')
+      return res.writeHead(302, { Location:'/guide/?'+params, 'Cache-Control':'no-store' }).end()
+    }
+  }
+  if (p === '/legacy/index.html' || p.startsWith('/legacy/assets/')) p = p.slice('/legacy'.length)
   if (pilot && p==='/data/pilot.json') {
     const view=new URLSearchParams(req.url.split('?')[1]).get('view')
     if (!['all','new','compare','ready'].includes(view)) return res.writeHead(400).end()
@@ -70,12 +84,16 @@ createServer(async (req, res) => {
   }
   try {
     const body = p.startsWith('/data/') ? await previewData(p) : await readFile(file)
-    res.writeHead(200, { 'Content-Type': (MIME[extname(file)] || 'application/octet-stream') + '; charset=utf-8' })
+    res.writeHead(200, { 'Content-Type': (MIME[extname(file)] || 'application/octet-stream') + '; charset=utf-8', 'Cache-Control':'no-store' })
     res.end(body)
   } catch {
     res.writeHead(404)
     res.end('not found')
   }
-}).listen(port, '127.0.0.1', () => {
-  console.log(`preview: http://127.0.0.1:${port}/${pilot?'guide/?pilot=all':'index.html?preview=1'}`)
-})
+}
+
+if (fileURLToPath(import.meta.url) === process.argv[1]) {
+  createServer(previewHandler).listen(port, '127.0.0.1', () => {
+    console.log(`Guide 2.0  http://127.0.0.1:${port}/guide/${pilot?'?pilot=all':replay?'?local=1':''}`)
+  })
+}

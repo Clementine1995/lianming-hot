@@ -9,7 +9,7 @@ const host = '127.0.0.1', port = 8323
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2',
+  '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2',
 }
 
 // 只使用 live 清单。校验所有文件后再导入对应版本的云端读取模块。
@@ -33,7 +33,7 @@ export async function releaseFiles() {
     if (createHash('sha256').update(body).digest('hex') !== hash) throw Error('发布文件摘要不符 '+key)
     assets.set('/'+key,{type,body})
   }
-  const modulePath = '/v-'+revision+'/cloud.js'
+  const modulePath = assets.has('/static/cloud.js') ? '/static/cloud.js' : '/v-'+revision+'/cloud.js'
   if (assets.size !== expected.length || !assets.has('/index.html') || !assets.has(modulePath))
     throw Error('发布包不完整')
   const { cloudSnapshot } = await import(new URL(modulePath.slice(1),base))

@@ -120,7 +120,7 @@ test('预算跨次累计，缓存命中不读密钥，超时不得重试',async(
   assert.equal((await complete([job,job],true,ledger,options)).calls,1)
   assert.equal((await complete([job],true,ledger,{key:()=>assert.fail()})).cached,1)
   assert.equal(totals(ledger).estimate,360)
-  const full = {a:{usage:{input:1,hit:0,output:1},reserved:cap}}
+  const full = {a:{at:new Date().toISOString(),usage:{input:cap/2,hit:0,output:0},reserved:cap}}
   assert.equal((await complete([job],true,full,{key:()=>assert.fail()})).calls,0)
   const pending = {}
   await complete([job],true,pending,{...options,send:async(_,p)=>{if (p) throw Error('超时'); return 5e6}})
@@ -129,7 +129,7 @@ test('预算跨次累计，缓存命中不读密钥，超时不得重试',async(
   assert.equal(paid,1)
 })
 
-test('恢复的历史预留计入上限但不伪造未结算请求',async()=>{
+test('恢复的历史预留只计入累计统计，真实请求缺日期时停止付费',async()=>{
   const ledger = {_meta:{historicalReserved:488440}}
   let calls = 0
   const result = await complete([job],true,ledger,{
@@ -149,9 +149,7 @@ test('恢复的历史预留计入上限但不伪造未结算请求',async()=>{
   for (const invalid of [null,{},[],{_meta:{historicalReserved:-1}},{...ledger,bad:{}},
     {...ledger,bad:{reserved:-3}}, {...ledger,bad:null}]) assert.throws(()=>loadLedger(true,invalid))
   const full={_meta:{historicalReserved:488440},prev:{reserved:cap-488440,usage:{input:3,hit:0,output:1}}}
-  const blocked=await complete([job],true,full,{key:()=>assert.fail('不得重新读密钥')})
-  assert.equal(blocked.calls,0)
-  assert.equal(blocked.stopped,'累计预留不足')
+  await assert.rejects(complete([job],true,full,{key:()=>assert.fail('不得重新读密钥')}),/账本时间/)
 })
 
 test('本地报告转义外部文字',()=>{

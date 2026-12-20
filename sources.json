@@ -7,6 +7,17 @@
     "delayMs": 400,
     "maxPages": 3
   },
+  "publishers": [
+    {
+      "origin": "https://www.mcdonalds.com.cn",
+      "path": "/news/",
+      "imageHost": "officiaweb-afd.mcdonalds.com.cn",
+      "brand": "麦当劳",
+      "region": "cn",
+      "body": "section.news-detail .cmsPage",
+      "published": "section.news-detail .title-box time"
+    }
+  ],
   "sources": [
     {
       "id": "socialbeta-index",

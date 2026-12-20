@@ -15,5 +15,5 @@ export function article(html) {
   body.find('br').replaceWith('\n')
   return { title:$('title').text().split('｜SocialBeta')[0].trim(),date:$('.info_cam').text().match(/\d{4}-\d\d-\d\d/)?.[0],
     body:body.text().replace(/\[SocialBeta\]/g,'').replace(/\n+/g,'\n').trim(),
-    links:sourceLinks('', $('.info_cam').html()),images }
+    links:sourceLinks('', $('.info_cam').html()??''),images }
 }

@@ -2,14 +2,13 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { analyze, plan } from './analyze.mjs'
-import { complete, loadLedger, totals, yuan } from './ledger.mjs'
+import { callLimit, complete, loadLedger, totals, yuan } from './ledger.mjs'
 import { marketOf, marketOrder } from './market.mjs'
 import { clippings, hasExcerpt } from './review.mjs'
-import { articleURL } from './scan.mjs'
+import { allowed as publicArticle, sensitive } from './intake.mjs'
 import { day, locked, read, revision, save, shanghai } from './store.mjs'
 
-const publicArticle = url => articleURL(url) ||
-  /^https:\/\/(?:(?:www|shouyou|ol)\.gamersky\.com\/news\/\d{6}\/\d+\.shtml|www\.scla\.com\.cn\/Cn\/Index\/pageView\/catid\/18\/id\/\d+\/ip\/\d+\.html)$/.test(url)
+export { publicArticle }
 const compact = text => text.replace(/\s+/g,'')
 
 export function collectedJobs(items,bodies,state,today) {
@@ -20,6 +19,7 @@ export function collectedJobs(items,bodies,state,today) {
     const raw=bodies[url]
     if (!publicArticle(url) || !day(date) || date<since || date>today || !title ||
         !day(raw?.at) || raw.at<since || raw.at>today || !raw.text?.trim() ||
+        sensitive.test((title+'\n'+raw.text).normalize('NFKC')) ||
         item.dateWithdrawn || item.dateConflict || item.guideProblem || item.guide?.length) continue
     if (/DLC|游戏内联动/i.test(title) && !/周边|联名款|赠品|快闪|主题店|套餐|实物/.test(raw.text)) continue
     // 增量解析器已剔除署名和站点尾注。沿用相同版本的正文、标题与分句编号。
@@ -29,6 +29,7 @@ export function collectedJobs(items,bodies,state,today) {
       compact(raw.text).startsWith(compact(old.body)) &&
       /^(?:来源[^。！？]*|\[SocialBeta\])?$/.test(compact(raw.text).slice(compact(old.body).length))
     const doc=same ? old : {url,title,date,source,body:raw.text}
+    if (same && sensitive.test((doc.title+'\n'+doc.body).normalize('NFKC'))) continue
     const job=plan(doc)
     if (job.id) tasks.push({doc,job,articleId:revision(doc),...marketOf(doc)})
   }
@@ -54,18 +55,19 @@ export async function reviewCollected(tasks,ledger,excerpts,live,options) {
 }
 
 async function run() {
-  const config=read('deepseek.json',{})
-  const live=config.collect===true
-  const maxCalls=config.maxCalls??4
-  if (!Number.isInteger(maxCalls) || maxCalls<1 || maxCalls>24) throw Error('常规采集模型请求上限需在 1–24 之间')
+  if (process.argv.slice(2).some(x=>x!=='--offline')) throw Error('旧采集只作离线回放。付费补缺请走 daily.mjs 的已核批次')
+  const live=false
+  const maxCalls=callLimit({})
   const json=name=>JSON.parse(readFileSync(new URL('../data/'+name+'.json',import.meta.url),'utf8'))
   const {items,collectedAt}=json('lianming')
   const today=shanghai(Date.now())
   const tasks=collectedJobs(items,json('guide-cache'),read('state.json',{}),today)
-  const report=await reviewCollected(tasks,loadLedger(live),read('excerpts.json',{}),live,{maxCalls})
+  const report=await reviewCollected(tasks,loadLedger(live),read('excerpts.json',{}),live,{maxCalls,day:today})
   save('collected-review.json',{collectedAt,at:new Date().toISOString(),live,...report})
-  console.log('攻略补缺',live?'DeepSeek 已开启':'离线',report.budget,'累计预留',yuan(report.totals.reserved),
-    '元，待核原句',report.items.reduce((n,x)=>n+x.guide.length,0),'见 pilot/local/collected-review.json')
+  const {daily}=report.totals
+  console.log('攻略补缺',live?'DeepSeek 已开启':'离线',report.budget,'上海日',daily.date,
+    '高峰估算',yuan(daily.estimate),'元，累计请求前预留',yuan(daily.reserved),'元，剩余预算',yuan(daily.remaining),
+    '元。实扣以官方账单为准。待核原句',report.items.reduce((n,x)=>n+x.guide.length,0),'见 pilot/local/collected-review.json')
   if (live && report.budget.stopped) process.exitCode=1
 }
 

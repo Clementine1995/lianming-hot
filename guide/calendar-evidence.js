@@ -7,6 +7,57 @@ const event = (date,label,kind,scope,quote,...sources) => ({date,label,kind,scop
 
 const bindings = [
   {
+    row: {id:586, url:'https://www.163.com/dy/article/LEETLOES0526D8LR.html',
+      title:'《少女前线 2：追放》携手上海兴国宾馆 解锁游戏 × 城市人文跨界新叙事',
+      brand:'上海兴国宾馆', ip_name:'少女前线2:追放', product:null, source:'网易新闻',
+      category:'game', region:'cn', collab_type:'collab', tier:'archive',
+      pub_date:'2026-12-18', start_date:'2026-12-19', end_date:'2027-01-10', date_source:'正文日期区间'},
+    checkedAt:'2026-12-20',
+    events: [
+      event('2026-12-19', '快闪开始', 'start', '上海兴国宾馆 7 号楼 · 需提前购票', '2026.12.19—2027.01.10',
+        source('ACG 地图 · 鎏金会宴', 'https://acgland.cn/events/1881f3d1-eed6-5463-b909-0648df959784')),
+      event('2027-01-10', '快闪结束', 'final', '上海兴国宾馆 7 号楼 · 需提前购票', '2026.12.19—2027.01.10',
+        source('ACG 地图 · 鎏金会宴', 'https://acgland.cn/events/1881f3d1-eed6-5463-b909-0648df959784'))
+    ]
+  },
+  {
+    row: {id:578, url:'https://news.qq.com/rain/a/20261216A0F6OP00',
+      title:'阴阳师 × 魔卡少女樱联动第二弹「倚梦飞行」', brand:'阴阳师', ip_name:'魔卡少女樱',
+      product:null, source:'搜索兜底·腾讯新闻', category:'game', region:'cn', collab_type:'collab', tier:'archive',
+      pub_date:'2026-12-16', start_date:'2026-12-30', end_date:null, date_source:'标题日期'},
+    checkedAt:'2026-12-20',
+    events: [
+      event('2026-12-30', '第二弹开启', 'start', '魔卡少女樱 · 倚梦飞行', '「倚梦飞行」12月30日开启',
+        source('网易阴阳师手游官方微博','https://www.sina.cn/news/detail/5376751033126733.html'))
+    ]
+  },
+  {
+    row: {id:523, url:'https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4939/ip/26.html',
+      title:'来福士美陈展活动', brand:null, ip_name:'面包超人', product:null, source:'新创华授权·面包超人·国内',
+      category:'anime', region:'cn', collab_type:'licensing', tier:'archive',
+      pub_date:'2026-12-11', start_date:null, end_date:null, date_source:null},
+    checkedAt:'2026-12-20',
+    detail:{state:'published',revision:1,updated_at:'2026-12-19T10:39:39.123333+08:00'},
+    events: [
+      event('2026-12-11', '杭州首展开幕', 'start', '杭州来福士中心 · 冬日奇遇记', '2026.12.11—2027.02.20',
+        source('新创华官方微博','https://www.sina.cn/news/detail/5375056692904896.html')),
+      event('2027-02-20', '展览结束', 'final', '杭州来福士中心 · 冬日奇遇记', '2026.12.11—2027.02.20',
+        source('新创华官方微博','https://www.sina.cn/news/detail/5375056692904896.html'))
+    ]
+  },
+  {
+    row: {id:397, url:'https://www.163.com/dy/article/LD33VB9I05567CI0.html#d11',
+      title:'优衣库 × 哈利·波特 联名', brand:'优衣库', ip_name:'哈利·波特',
+      product:'霍格沃茨四学院UT联名T恤(5款成人+4款童装)', source:'角研社周刊第72期',
+      category:'culture', region:'cn', collab_type:'collab', tier:'archive',
+      pub_date:'2027-01-04', start_date:'2027-01-04', end_date:null, date_source:'角研社周刊（上线日）'},
+    reportedOn:'2026-11-17', checkedAt:'2026-12-20',
+    events: [
+      event('2027-01-04', 'UT 系列上市', 'start', '霍格沃茨四学院主题 T 恤', '1月4日火热上市',
+        source('优衣库官方微博','https://www.sina.cn/news/detail/5366294615953802.html'))
+    ]
+  },
+  {
     row: {id:70, url:'https://www.gamersky.com/news/202611/2255344.shtml',
       title:'必胜客联动国产二游大作《鸣潮》！限量周边活动公布', brand:'必胜客', ip_name:'鸣潮',
       product:'', source:'游民星空·联动', category:'game', region:'overseas', collab_type:'collab', tier:'featured',
@@ -320,7 +371,7 @@ export function applyCalendarEvidence(items,{preview=false,detailsAvailable,pilo
     const b=byId.get(x.id)
     if (!b || b.related && urls.has(b.related) || !canAppend(x,b,preview)) return x
     const events=[...(x.verification?.events||[]),...b.events].sort((a,b)=>a.date.localeCompare(b.date))
-    return {...x,verification:{checkedAt,events}}
+    return {...x,...(b.reportedOn ? {reportedOn:b.reportedOn} : {}),verification:{checkedAt:b.checkedAt || checkedAt,events}}
   })
   for (const {row,events} of standalone) {
     // 同场进入主表、关联来源或审核记录后，不再生成单独的日历入口。

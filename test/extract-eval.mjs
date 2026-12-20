@@ -8,7 +8,7 @@
 // 模型通道走 OpenAI 兼容接口，从环境变量读（不要把 key 贴到对话里）：
 //   LLM_BASE_URL  例如 https://api.openai.com/v1
 //   LLM_API_KEY
-//   LLM_MODEL     例如 gpt-4o-mini / deepseek-chat / qwen-plus
+//   LLM_MODEL     例如 gpt-4o-mini / deepseek-flash / qwen-plus。DeepSeek 固定走项目共用额度和官方接口。
 //
 // 评分口径（两层，避免「在售措辞兜底」冒充抽取）：
 //   抽取层：模型原样输出。explicit/rel 要日期对；onsale 要 start=null 且 basis=onsale；none 要全空。
@@ -19,6 +19,9 @@ import { fileURLToPath } from 'node:url'
 import { extractPeriod, extractPeriodFromBody, inferPhase } from '../src/period.js'
 import { splitBrandIp, reliablePair } from '../src/split.js'
 import { resolveSclaPair } from '../src/collect.js'
+import { complete, loadLedger } from '../pilot/ledger.mjs'
+import { hash, locked, shanghai } from '../pilot/store.mjs'
+import { officialKey, request } from './deepseek-guide/model.mjs'
 
 const arg = (k) => {
   const a = process.argv.find((x) => x.startsWith(`--${k}`))
@@ -76,9 +79,12 @@ function buildPrompt({ item, label }) {
 const BASE = (process.env.LLM_BASE_URL || '').trim()
 const KEY = (process.env.LLM_API_KEY || '').trim()
 const MODEL = (process.env.LLM_MODEL || '').trim()
-const PROTOCOL = (process.env.LLM_PROTOCOL || '').trim().toLowerCase() || (/\/anthropic(\/|$)/.test(BASE) ? 'anthropic' : 'openai')
+const DEEPSEEK = /deepseek/i.test(MODEL) || (URL.canParse(BASE) && /deepseek/i.test(new URL(BASE).hostname))
+const PROTOCOL = DEEPSEEK ? 'openai' : (process.env.LLM_PROTOCOL || '').trim().toLowerCase() || (/\/anthropic(\/|$)/.test(BASE) ? 'anthropic' : 'openai')
+const budgetDay=shanghai(Date.now())
 
 function endpoint() {
+  if (DEEPSEEK) return 'https://api.deepseek.com/chat/completions'
   const b = BASE.replace(/\/+$/, '')
   if (PROTOCOL === 'anthropic') {
     if (/\/messages$/.test(b)) return b
@@ -88,6 +94,19 @@ function endpoint() {
 }
 
 async function callModel(prompt) {
+  if (DEEPSEEK) return locked(async()=>{
+    const key=()=>officialKey({LLM_MODEL:MODEL,LLM_BASE_URL:BASE,LLM_API_KEY:KEY})
+    const payload=JSON.stringify({model:MODEL,thinking:{type:'disabled'},max_tokens:1100,temperature:0,
+      response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM},{role:'user',content:prompt}]})
+    const id=hash(['extract-eval',payload])
+    const ledger=loadLedger(true)
+    const budget=await complete([{id,payload}],true,ledger,{key,day:budgetDay,
+      send:(token,body)=>request(token,body,true)})
+    if (budget.stopped) throw Error(budget.stopped)
+    const parsed=ledger[id]?.rows?.[0]
+    if (!parsed) throw Error('已计量但输出无效，不重复调用')
+    return {raw:JSON.stringify(parsed),parsed,usage:ledger[id].usage,cached:!!budget.cached}
+  })
   let lastErr
   for (let attempt = 0; attempt < 3; attempt++) {
     const ctrl = new AbortController()
@@ -96,6 +115,7 @@ async function callModel(prompt) {
       const isAnth = PROTOCOL === 'anthropic'
       const res = await fetch(endpoint(), {
         method: 'POST',
+        redirect: 'error',
         signal: ctrl.signal,
         headers: isAnth
           ? { 'content-type': 'application/json', 'x-api-key': KEY, 'anthropic-version': '2023-06-01' }
@@ -306,7 +326,7 @@ if (arg('probe')) {
   console.log(`协议 ${PROTOCOL}｜端点 ${endpoint()}｜模型 ${MODEL || '（未设置）'}｜密钥 ${KEY ? '已设置' : '未设置'}`)
   try {
     const r = await callModel('只输出 JSON：{"ok": true, "start_basis": "none", "start_date": null}')
-    console.log('连通正常。模型返回：', String(r.raw).slice(0, 200).replace(/\s+/g, ' '))
+    console.log(r.cached?'命中缓存，未验证连通性。':'连通正常。',String(r.raw).slice(0, 200).replace(/\s+/g, ' '))
   } catch (err) {
     console.log('调用失败：', String(err.message || err).slice(0, 300))
     process.exit(1)

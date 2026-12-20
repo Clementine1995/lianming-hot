@@ -95,8 +95,7 @@ export function reserve(payload) {
   return (Buffer.byteLength(JSON.stringify(params)) + 512 + images * 1152) * 2 + params.max_tokens * 8
 }
 
-export function officialKey() {
-  const env = parseEnv(readFileSync(new URL('../../.env', import.meta.url), 'utf8'))
+export function officialKey(env=parseEnv(readFileSync(new URL('../../.env', import.meta.url), 'utf8'))) {
   if (env.LLM_MODEL !== model || !env.LLM_API_KEY ||
       !/^https:\/\/api\.deepseek\.com(?:\/anthropic|\/v1)?\/?$/.test(env.LLM_BASE_URL)) {
     throw Error('仅允许官方 deepseek-flash 配置')
@@ -105,7 +104,7 @@ export function officialKey() {
 }
 
 // 固定官方同域 Chat Completions，便于核算缓存和约束 JSON。无联网工具、无重试。
-export async function request(key, payload) {
+export async function request(key, payload, objectMode=false) {
   if (payload) {
     const params = JSON.parse(payload)
     if (params.model !== model || params.max_tokens !== 1100 || params.tools ||
@@ -120,7 +119,7 @@ export async function request(key, payload) {
   if (!payload) {
     const balance = Number(data.balance_infos?.find(b => b.currency === 'CNY')?.total_balance)
     if (!data.is_available || !Number.isFinite(balance) || balance <= 0) throw Error('人民币余额不可用')
-    return Math.round(balance * 1e6)
+    return Math.floor(balance * 1e6)
   }
   const { prompt_tokens: input, completion_tokens: output, prompt_cache_hit_tokens: hit,
     prompt_cache_miss_tokens: miss, total_tokens: total, server_tool_use: tools } = data.usage || {}
@@ -131,8 +130,9 @@ export async function request(key, payload) {
   const choice = data.choices?.[0]
   let result
   try { result = JSON.parse(choice?.message?.content) } catch {}
-  if (choice?.finish_reason !== 'stop' || !Array.isArray(result?.facts)) {
+  if (choice?.finish_reason !== 'stop' || !result || typeof result!=='object' || Array.isArray(result) ||
+      (!objectMode && !Array.isArray(result.facts))) {
     throw Error(`响应结构无效或被截断，已用输入 ${input}、输出 ${output}、命中 ${hit}`)
   }
-  return { usage, rows: result.facts }
+  return { usage, rows: objectMode ? [result] : result.facts }
 }

@@ -1,10 +1,20 @@
 import { officialKey, request, reserve } from '../test/deepseek-guide/model.mjs'
-import { read, save } from './store.mjs'
+import { day as validDay, read, save, shanghai } from './store.mjs'
 
-export const cap = 1000000 // 整个独立试运行共用，单位微元（2026-12-19 放宽至 1 元，保留历史账本）
+export const cap = 1000000 // 北京时间自然日，全项目共用，单位微元
 export const sum = (list,fn) => list.reduce((n,v)=>n+fn(v),0)
-export const estimate = ({input,hit,output}) => (input-hit)*2+hit*0.04+output*8
-export const yuan = n => +(n/1e6).toFixed(7)
+// deepseek-flash 高峰价。额度占用逐笔向上取整，不把余额变化或估算写成实扣。
+export const estimate = ({input,hit,output}) => (input-hit)*2+hit/25+output*8
+export const yuan = n => +(n/1e6).toFixed(8)
+const committed = row => row.usage ? Math.ceil(estimate(row.usage)) : row.reserved
+
+// 原有配置中的 4 是已退役的默认次数，显式试跑仍可用 --max-calls 4。
+export function callLimit(config,limit=100) {
+  const configured = config.perRunLimit ?? (config.maxCalls===4 ? 100 : config.maxCalls ?? 100)
+  if ([configured,limit].some(n=>!Number.isInteger(n) || n<1 || n>100))
+    throw Error('本轮模型调用上限须在 1–100 之间')
+  return Math.min(configured,limit)
+}
 
 // 换机只有旧预留汇总，不伪造请求、用量或实际扣费。已有完整旧账本无需额外结转。
 export function loadLedger(live,ledger=read('ledger.json',live ? null : {})) {
@@ -13,7 +23,19 @@ export function loadLedger(live,ledger=read('ledger.json',live ? null : {})) {
   return ledger
 }
 
-export function totals(ledger) {
+function timestamp(at) {
+  return typeof at==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(at) &&
+    validDay(at.slice(0,10)) && Number.isFinite(Date.parse(at))
+}
+
+// 损坏的旧记录不能被当作零费用。缺失用量的请求即使来自上一个自然日也阻断付费。
+function validUsage(usage,reserved) {
+  const {input,hit,output}=usage||{}
+  return [input,hit,output].every(n=>Number.isSafeInteger(n) && n>=0) &&
+    input>0 && hit<=input && output<=1100 && input*2+output*8<=reserved
+}
+
+export function totals(ledger,now=Date.now()) {
   if (!ledger || typeof ledger!=='object' || Array.isArray(ledger)) throw Error('模型账本缺失或格式异常')
   const {_meta, ...entries} = ledger
   const rows = Object.values(entries)
@@ -21,8 +43,27 @@ export function totals(ledger) {
   if (!Number.isSafeInteger(historical) || historical<0 ||
       rows.some(r=>!Number.isSafeInteger(r?.reserved) || r.reserved<=0))
     throw Error('模型账本预留异常，停止付费')
+  const date=shanghai(now)
+  const daily={date,cap,paid:0,pending:0,reserved:0,estimate:0,committed:0,actual:null}
+  for (const row of rows) {
+    if (!timestamp(row.at) || (row.settledAt!==undefined && (!timestamp(row.settledAt) ||
+        Date.parse(row.settledAt)<Date.parse(row.at))) ||
+        (row.usage!=null && !validUsage(row.usage,row.reserved)))
+      throw Error('模型账本时间或用量异常，停止付费')
+    // 跨午夜的请求在两日均占额度，完整历史仍只有一条。没有请求日期的旧机结转只进入历史。
+    if (shanghai(row.at)!==date && (!row.settledAt || shanghai(row.settledAt)!==date)) continue
+    daily.reserved+=row.reserved
+    daily.committed+=committed(row)
+    if (row.usage) {
+      daily.estimate+=estimate(row.usage)
+      daily.paid++
+    } else daily.pending++
+  }
+  daily.estimate=+daily.estimate.toFixed(2)
+  daily.remaining=Math.max(0,cap-daily.committed)
   const done = rows.filter(r=>r.usage)
   return {
+    daily,
     paid:done.length, failed:done.filter(r=>r.error).length, pending:rows.length-done.length,
     reserved:historical+sum(rows,r=>r.reserved), historical,
     estimate:sum(done,r=>estimate(r.usage)),
@@ -30,25 +71,38 @@ export function totals(ledger) {
   }
 }
 
-// 调用者独占整个运行目录。先落盘再发出请求，网络异常时保留预留且阻止重试。
-export async function complete(jobs, live, ledger, {
-  key=officialKey, send=request, persist=()=>save('ledger.json',ledger), maxCalls=Infinity
+// CLI 从读取账本到写回共用 run.lock。进程内也禁止对同一份内存账本并行结算。
+const active = new WeakSet()
+export async function complete(jobs,live,ledger,options={}) {
+  if (active.has(ledger)) throw Error('同一账本正在结算，请勿并发')
+  active.add(ledger)
+  try { return await processJobs(jobs,live,ledger,options) }
+  finally { active.delete(ledger) }
+}
+
+async function processJobs(jobs, live, ledger, {
+  key=officialKey, send=request, persist=()=>save('ledger.json',ledger), maxCalls=Infinity,
+  clock=Date.now, day
 }={}) {
-  const before = totals(ledger)
+  const before = totals(ledger,clock())
+  day ??= before.daily.date
   const due = [...new Map(jobs.filter(j=>j.id && !ledger[j.id]).map(j=>[j.id,j])).values()]
   const budget = {due:due.length, calls:0, cached:jobs.filter(j=>ledger[j.id]?.rows).length,
-    need:sum(due,j=>reserve(j.payload)), stopped:'', delta:null}
-  let available = cap-before.reserved
+    need:sum(due,j=>reserve(j.payload)), day, stopped:'', delta:null}
+  let available = before.daily.remaining
+  const changed='上海日期已变，请按新日期重新核读'
   if (before.pending) budget.stopped='上次请求未结算，暂停付费'
+  else if (live && before.daily.date!==day) budget.stopped=changed
   if (!due.length || !live || budget.stopped || maxCalls===0) return budget
   if (available < Math.min(...due.map(j=>reserve(j.payload)))) {
-    budget.stopped='累计预留不足'
+    budget.stopped='当日剩余额度不足以预留'
     return budget
   }
   let token, start
   try {
     token = key()
     start = await send(token)
+    if (!Number.isSafeInteger(start) || start<=0) throw Error('余额异常')
   } catch {
     budget.stopped='DeepSeek 配置或余额检查失败，未发送正文'
     return budget
@@ -57,27 +111,44 @@ export async function complete(jobs, live, ledger, {
   for (const {id,payload} of due) {
     if (budget.calls>=maxCalls) break
     const reserved = reserve(payload)
-    if (available < reserved) { budget.stopped='累计预留或余额不足'; continue }
-    available -= reserved
-    ledger[id] = { reserved, at:new Date().toISOString() }
+    if (!Number.isSafeInteger(reserved) || reserved<=0 || reserved>200000) throw Error('单次预留超出范围')
+    if (available < reserved) { budget.stopped='当日剩余额度或余额不足以预留'; continue }
+    const at=new Date(clock()).toISOString()
+    if (shanghai(at)!==day) { budget.stopped=changed; break }
+    ledger[id] = { reserved, at }
     persist()
-    budget.calls++
-    try {
-      const result = await send(token,payload)
-      Object.assign(ledger[id],result)
+    // 慢磁盘或系统休眠也可能跨日。此处尚未发出请求，只有这笔占位可安全撤销。
+    if (shanghai(clock())!==day) {
+      delete ledger[id]
       persist()
-    } catch(e) {
-      // 旧客户端已核验用量才报告这条错误。记录有消耗的无效输出，永不自动重发。
-      const used = e.message.match(/^响应结构无效或被截断，已用输入 (\d+)、输出 (\d+)、命中 (\d+)$/)
-      if (used) {
-        const [,input,output,hit] = used.map(Number)
-        Object.assign(ledger[id],{usage:{input,output,hit},error:'响应结构无效或被截断'})
-        persist()
-        continue
-      }
-      budget.stopped='请求未结算，已暂停付费。'+(/^DeepSeek HTTP \d+$/.test(e.message)?e.message:'请核查本轮请求')
+      budget.stopped=changed
       break
     }
+    budget.calls++
+    let result
+    try {
+      result = await send(token,payload)
+    } catch(e) {
+      // 旧客户端已核验用量才报告这条错误。记录有消耗的无效输出，永不自动重发。
+      const message=String(e?.message||'')
+      const used = message.match(/^响应结构无效或被截断，已用输入 (\d+)、输出 (\d+)、命中 (\d+)$/)
+      if (used) {
+        const [,input,output,hit] = used.map(Number)
+        result={usage:{input,output,hit},error:'响应结构无效或被截断'}
+      } else {
+        budget.stopped='请求未结算，已暂停付费。'+(/^DeepSeek HTTP \d+$/.test(message)?message:'请核查本轮请求')
+        break
+      }
+    }
+    const settledAt=new Date(clock()).toISOString()
+    if (!validUsage(result?.usage,reserved) || settledAt<at) {
+      budget.stopped='请求时间或用量异常，未结算，已暂停付费'
+      break
+    }
+    Object.assign(ledger[id],result,{reserved,at,settledAt})
+    persist()
+    available-=committed(ledger[id])
+    if (shanghai(settledAt)!==day) { budget.stopped=changed; break }
   }
   try { budget.delta=start-await send(token) } catch { budget.delta=null }
   return budget

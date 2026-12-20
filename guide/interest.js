@@ -31,7 +31,7 @@ function coverage(rows, now) {
       r && x.also_urls.includes(r.url) && !urls.has(r.url) && !r.changedAt && !r.dateWithdrawn && !r.error &&
       norm(r.brand)===brand && ipOf(r)===ip && r.region===x.region) : []
     for (const r of [x,...extra]) {
-      const age = now - day(r.date || r.pub_date)
+      const age = now - day(r.reportedOn || r.date || r.pub_date)
       if (!(age>=0 && age<14) || copied(r)) continue
       const host = publisher(r.url), title = norm(r.title)
       if (!host || !title) continue
@@ -79,7 +79,7 @@ export function buildInterest(items, today, state = {}, curated = []) {
   const picks = new Map(curated.map((x,i)=>[x.url, 12 - 6*i/curated.length]))
   const result = new Map()
   for (const {item:x,ip,brand,pair,status,pending} of rows) {
-    const age = now - day(x.date || x.pub_date)
+    const age = now - day(x.reportedOn || x.date || x.pub_date)
     const group = groups.get(pair)
     const sources = group?.sources || 0, growth = group?.growth || 0
     const ipPartners = ips.get(ip)?.size || 0, brandPartners = brands.get(brand)?.size || 0
@@ -111,13 +111,19 @@ export function buildInterest(items, today, state = {}, curated = []) {
 export function recommendations(items, interest, domesticFirst=false) {
   const get = x => interest.get(x.url)
   const penalties = new Map()
-  const score = x => get(x).score - (penalties.get(x)||0)
+  // 首页在时效和个人偏好相近时优先有实用信息的条目。纯预告、回顾仍可查。
+  const offset = x => {
+    if (!domesticFirst || get(x).soon) return 0
+    if (x.shopping?.recap) return 24
+    return x.shopping?.previewOnly || (!x.shopping && !x.facts?.length && !x.product) ? 10 : 0
+  }
+  const score = x => get(x).score - (penalties.get(x)||0) - offset(x)
   const region = x => x.region==='cn' ? 0 : x.region==='overseas' ? 2 : 1
   const compare = (a,b) => Number(a.status.ended)-Number(b.status.ended) ||
     Number(a.status.old)-Number(b.status.old) || (domesticFirst && region(a)-region(b)) ||
     Number(get(b).soon)-Number(get(a).soon) ||
     score(b)-score(a) || (a.status.next?.date||'9999').localeCompare(b.status.next?.date||'9999') ||
-    (b.date||'').localeCompare(a.date||'') || a.url.localeCompare(b.url)
+    (b.reportedOn||b.date||'').localeCompare(a.reportedOn||a.date||'') || a.url.localeCompare(b.url)
   const ranked = [...items].sort(compare)
   const pairs = new Set(), ips = new Map()
   for (const x of ranked) {

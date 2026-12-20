@@ -2,6 +2,8 @@
 
 这是给在这个项目里工作的 AI（包括每日定时采集的 Agent、以及后续接手维护的会话）看的手册。动手前先读这份文件，再读对应代码。
 
+**Guide 2.0 入口更新**　用户首页、发现、最新、日历和详情由 `guide/index.html`、`guide/app.js`、`guide/feed.js` 和 `guide/style.css` 实现。先核对 `src/serve.js` 的开发入口与 `src/release.js` 的 `live` 映射。仓库根 `index.html` 和 `assets/app.js` 仅用于本机旧管理页。正式包只生成 `live/`，首页和 `/guide/` 共用 `static/`，不再发布 `/legacy/`。下文涉及五视图的说明均为旧版。日常发版遵循 README 的一键打包流程。
+
 ## 一、这个项目是什么
 
 一个**轻量的「品牌 × IP 联名/周边」信息采集站**。每天自动收集最新的联名信息（茶饮咖啡、游戏、动漫、潮玩卡通等年轻人喜欢的 IP），过滤掉"传闻/未定"和过期旧文，写进云数据库，通过一个静态网页展示，按 IP 类型分类 + 国内/海外分区。
@@ -16,7 +18,7 @@
 ## 二、架构一览
 
 ```
-每天早 8 点（定时自动化，Agent 用 WebFetch/WebSearch 抓）
+北京时间每天 21:00（WorkBuddy 调用 workbuddy-daily.cmd → pilot/daily.mjs）
         │                     或本地 `npm run collect`
         ▼
 采集：SocialBeta 8 入口（总索引+7 标签）+ 游民星空搜索（all+shouyou 双频道）
@@ -35,15 +37,16 @@
       本地另写 data/lianming.json + data/coverage.json（覆盖度报告）
         │
         ▼
-展示：index.html + assets/app.js 全量分页读 collabs → 客户端筛选
-      五视图：雷达 / 日历 / IP 图谱 / 采集台 / 收藏夹（本地预览用 assets/preview-data.js）
+展示：Guide 2.0 → 发现（推荐 / 最新）、关注、上新日历、心愿单
+      旧管理页 /legacy/ → 雷达 / 日历 / IP 图谱 / 采集台 / 收藏夹
 ```
 
 ## 三、目录结构
 
 ```
 lianming-hot/
-├── index.html             # 展示网页骨架（五视图容器，逻辑在 assets/app.js）
+├── guide/                 # Guide 2.0 正式前端与上线手册
+├── index.html             # 旧管理页（五视图容器，逻辑在 assets/app.js）
 ├── assets/
 │   ├── app.js             # ★ 前端逻辑（全量拉取+客户端筛选/排序/搜索/收藏/日历/采集台）
 │   ├── app.css            # 样式（含响应式；窄屏 toolbar 不 sticky，见约定 17）
@@ -269,8 +272,9 @@ lianming-hot/
 
 ## 七、定时自动化
 
-- id：`<本地文件 .workbuddy/local-secrets.md>`，名称「联名速递每日采集」
-- 调度：`FREQ=DAILY;BYHOUR=8;BYMINUTE=0`（每天早 8 点）
+「联名速递每日采集」任务 ID 为 `5095a1e4-e5e8-44d7-a440-0f991cb59eb4`，北京时间 21:00。WorkBuddy 启动 `workbuddy-daily.cmd`，由 `pilot/daily.mjs` 负责采集、核验、查重和规划。当前保存的模式以平台回读为准。只读试跑见 `pilot/WORKBUDDY-TRIAL.md`，获基础新增授权后按 `pilot/WORKBUDDY-PATCH.md` 切换同一任务为 `pilot/WORKBUDDY-ACTIVE.md`。仅执行程序核实后生成的计划，以真实回执及回读验收。基础新增、付费模型与攻略扩展分别授权。不得把旧版采集方式追加到现有任务。
+
+### 历史自动化方案（仅供追溯，不执行）
 - **重要**：自动化的 Agent **不跑 `collect.js`**，而是自己用 WebFetch 抓 SocialBeta 8 入口 + 游民星空搜索（all+shouyou）+ 游研社上新 + 新创华「品牌授权」（**遍历 15 个 IP × 2 tab × 3 页**），再用 WebSearch 兜底，再调 `exec_sql` 写库。搜索兜底**核心是品类词扫描、不靠枚举 IP 名单**：①**动态时间扫**（治本主力，用 freshness=d1/d2 搜「联名 官宣」「国漫 联名」「日漫 联名」「动漫 周边 上新」等品类词，扫最近 1~2 天所有新联名，清单外的新 IP/品牌自动浮出）；②头部 IP/品牌必搜（兜底，防品类词漏掉的跨品类联名：宝可梦/三丽鸥/chiikawa/海绵宝宝/泡泡玛特/原神/鸣潮 + 国漫一人之下/非人哉/时光代理人/天官赐福/狐妖小红娘/魔道祖师/斩神 + 茶饮餐饮品牌星巴克/瑞幸/库迪/喜茶/奈雪/蜜雪/霸王茶姬/MANNER/肯德基/麦当劳）。**教训**：曾漏过"星巴克×宝可梦"、柯南和国漫——根因是"靠枚举 IP 名单 + 随机挑词"，所以现在改成品类词扫描为主、名单只是兜底，且新创华遍历 IP 覆盖了日漫。改采集逻辑时，**两处要同步**：`collect.js`/`sources.json`（本地脚本）和自动化的 prompt（定时任务）。
 - **以下 ①~⑬ 口径均已同步到自动化 prompt**：
   - **2026-12-03 升级口径**：①传闻词 + 评论噪声两层剔除（约定 2）；②写库带新列 `start_date/end_date/date_source/phase/brand_track/fingerprint/also_urls/also_sources`（活动期只认标题明写日期，约定 3）；③时效放行活动未结束/未开始条目；④跨源同标题合并挂 also_*；⑤单源失败不拖垮整轮；⑥缺开售日条目抓原文正文补抽活动期（容器选择器与上下文词见约定 19，正文在售措辞→官宣日下界）。
@@ -292,7 +296,7 @@ lianming-hot/
 
 - ESM（`package.json` 已 `"type": "module"`），Node 22 原生 fetch + cheerio，无构建步骤。
 - 简单方案优先：本项目规模小，能用 30 行 cheerio 解决的问题不要上框架/依赖。
-- 改动采集、分类、时效逻辑后，**跑一次 `npm run collect` 实抓验证**，看结果是否符合预期；改前端后本地起静态服务开 `index.html?preview=1` 实测（先 `node src/make-preview.js` 刷新预览数据）。
+- 改动采集、分类、时效逻辑后，**跑一次 `npm run collect` 实抓验证**，看结果是否符合预期；改 Guide 前端后用开发服务的 `/guide/` 实测，旧管理页单独访问 `/legacy/index.html?preview=1`。
 - **改任何过滤规则（`isCollab`/`isRumor`/`isNoise`/`isNewsStory`/`verify.js`/`split.js` 的实体质量闸）之前先跑 `npm test`**（`node test/run.mjs`，46 条 fixtures，报误杀/漏放）。这是「不来回补词」的关键：不再靠线上肉眼看到噪声再补黑名单，新增用例往 `test/fixtures.json` 加一条、跑 `node test/refresh-fixtures.mjs` 抓正文。详见约定 27。
 - 前端交互改动要真点一遍：抽屉内收藏/提醒/补全、弹窗输入、视图保存这几个路径曾整体失效（约定 15），只看不点发现不了。
 - 不要提交 `.env`、密钥；publishableKey 是公开的（网页里就有），不算密钥。

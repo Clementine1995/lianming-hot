@@ -166,7 +166,7 @@ export function statusFor(x,today,records=checkedEvents(x)){
   const next=events.find(e=>e.date>=today)
   const last=events.at(-1)
   const ended=!!last?.final && last.date<today
-  const ref=[x.date,last?.date].filter(Boolean).sort().at(-1)
+  const ref=[x.reportedOn || x.date,last?.date].filter(Boolean).sort().at(-1)
   const old=!!ref && (Date.parse(today)-Date.parse(ref))/86400000>45
   const short=d=>d.slice(d.slice(0,4)===today.slice(0,4)?5:0).replaceAll('-','.')
   const focus=next||last
@@ -179,6 +179,7 @@ export function statusFor(x,today,records=checkedEvents(x)){
     return {events,timeline,next,ended,old,text,waveCaption}
   }
   const text=focus?(focus.date===today?'今日':short(focus.date))+' '+focus.label:
+    x.reportedOn?short(x.reportedOn)+' 官宣':
     x.date?short(x.date)+(/周刊.*上线日/.test(x.date_source)?' 周刊标注上线':' 报道'):x.source
   return {events,timeline,next,ended,old,text}
 }

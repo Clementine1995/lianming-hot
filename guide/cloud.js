@@ -1,7 +1,8 @@
 // WorkBuddy 公开只读接口。管理写入只走受信工具。
-import { validGuideFact, validPhoto } from './info.js'
+import { linkedPurchase, validGuideFact, validPhoto } from './info.js'
 import { withPublished, scopedGuide, sourcedEvent } from './published.js'
 import { applyCampaigns } from './campaigns.js'
+import { applyReviewedImages, applyProductNotes } from './quality.js'
 
 const endpoint='https://lianming.app.workbuddy.host/.cloud/database/rest/'
 const headers={'x-wb-webapp-access-key':'wbpk_xJcfplAzA3ksc3kOcjhCiz_skTBoN3RjKP4OxECxFEmspRn7G2wpQSF',Prefer:'count=exact'}
@@ -70,12 +71,20 @@ export function publicData({items,details,detailsAvailable,readAt}){
     const images=Array.isArray(d?.images)?d.images.filter(validPhoto).slice(0,6):[]
     const cover=validPhoto(x.image_url)?x.image_url:''
     return {...x,cloudId:x.id,date:x.pub_date,calendarDetail,guide,image_url:cover,omit:d?.omit===true,
-      purchase:undefined,campaignLaunch:undefined,
+      purchase:detailsAvailable===true && !d?.omit ? linkedPurchase(x,raw) : undefined,campaignLaunch:undefined,
       images:[...new Set([cover,...images].filter(Boolean))].slice(0,6),
       image_source:web(d?.image_source)?d.image_source:null,
       verification:d?{checkedAt:d.checked_at,events}:undefined}
   })
-  return {readAt,detailsAvailable,items:applyCampaigns(rows,{byId,detailsAvailable})}
+  const context={byId,detailsAvailable}
+  const campaigns=applyCampaigns(applyReviewedImages(rows,context),context)
+  return {readAt,detailsAvailable,items:applyProductNotes(campaigns,context)}
+}
+
+// 正常浏览与正式站共用公开数据。只有明确的本机调试入口才能读取采集文件。
+export function useLocalPreview(localHost,params){
+  return localHost && !params.has('id') && params.get('cloud')!=='1' &&
+    (params.get('local')==='1' || params.has('pilot') || params.get('admin')==='1')
 }
 
 export async function readCloud(){

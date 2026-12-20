@@ -1,0 +1,296 @@
+// 命令行调度、文件适配器和运行期间的保护。所有筛选和审批判断均可脱离调度器调用。
+import { randomUUID } from 'node:crypto'
+import { readFileSync,lstatSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { hash,locked,read,save,shanghai } from './store.mjs'
+import { loadLedger,totals,callLimit,yuan } from './ledger.mjs'
+import { assemble,discover } from './discover.mjs'
+import {prepareCovers} from './covers.mjs'
+import { checkId,dailyBatch,historyIndex } from './batch.mjs'
+import { checkedSnapshot,planDelivery } from './delivery.mjs'
+import { reconcileRun } from './reconcile.mjs'
+import { applyLocalBase,applyLocalDetails,makeEvidence,prepareRun,qualify } from './pipeline.mjs'
+
+const actions=['check','init-local','scan','local-run','inspect','plan','live','apply-local','restore-local','reconcile','details','verify-details']
+const strings=['batch','from','managed','sources','limit','max-calls']
+const file=name=>{
+  const stat=lstatSync(name)
+  if (!stat.isFile() || stat.size>50000000) throw Error('仅可导入 50MB 内的普通 JSON 文件')
+  return JSON.parse(readFileSync(name,'utf8').replace(/^\uFEFF/,''))
+}
+const same=(a,b)=>hash(a??null)===hash(b??null)
+const site='site.json'
+const iso=ms=>new Date(ms).toISOString()
+const localSnapshot=(current,now)=>{
+  if (current===undefined) return {local:true,readAt:iso(now),items:[],detailsAvailable:true,details:[]}
+  if (current?.local!==true || !Number.isFinite(Date.parse(current.readAt)) || Date.parse(current.readAt)>now)
+    throw Error('本地站点标记或时间异常，不覆盖')
+  return {...current,readAt:iso(now)}
+}
+function usage(ledger,now) {
+  const {daily,pending}=totals(ledger,now)
+  return {date:daily.date,pending,estimatedYuan:yuan(daily.estimate),reservedYuan:yuan(daily.reserved),
+    remainingYuan:yuan(daily.remaining),actualYuan:null}
+}
+function offlineLedger(storage) {
+  try {
+    const ledger=storage.read('ledger.json')
+    if (ledger) return {ledger:loadLedger(false,ledger)}
+  } catch {return {ledger:{},notice:'账本不可用，仅离线处理。请核查原账本，禁止付费'}}
+  return {ledger:{},notice:'未配置模型账本，仅离线处理'}
+}
+
+export async function execute(args,{storage={read,save},clock=Date.now,load=file,collect=discover,
+  model,images={}}={}) {
+  const {values:v}=parseArgs({args,options:Object.fromEntries([['no-images',{type:'boolean'}],...actions.map(k=>[k,{type:'boolean'}]),
+    ...strings.map(k=>[k,{type:'string'}])])})
+  const modes=actions.filter(k=>v[k])
+  if (modes.length!==1) throw Error('一次请选择一个操作 --'+actions.join(' / --'))
+  const [mode]=modes
+  const scan=mode==='scan'||mode==='local-run'
+  const allowed=scan?['batch','from','sources','limit',...(v.scan?['managed']:[])]:
+    v['init-local']?['from']:v.check?[]:v.live?['batch','max-calls']:['batch']
+  if (v['no-images'] && !(v.plan || v['local-run']) || strings.some(k=>v[k]!==undefined && (!allowed.includes(k)||!v[k].trim())) ||
+      v.from && (v.sources||v.limit)) throw Error('操作与参数不匹配')
+  const today=shanghai(clock())
+  const current=()=>{const n=clock(); if(shanghai(n)!==today) throw Error('运行跨日，须重新核读'); return n}
+  const status={mode,day:today,calls:0,cloudWrites:0}
+  if (v.check) {
+    const snapshot=localSnapshot(storage.read(site),current())
+    checkedSnapshot(snapshot,current())
+    const {ledger,notice}=offlineLedger(storage)
+    return {...status,localRows:snapshot.items.length,notice,usage:notice?null:usage(ledger,current())}
+  }
+  if (v['init-local']) {
+    if (!v.from || storage.read(site)!==undefined) throw Error('初始化需要完整快照，且不能覆盖站点')
+    const source=load(v.from)
+    checkedSnapshot(source,current())
+    if (!source.items.length || source.items.some(row=>!Object.hasOwn(row,'tier')))
+      throw Error('请确认主记录非空且包含分级')
+    const copy={readAt:source.readAt,local:true,items:source.items,detailsAvailable:true,details:source.details}
+    if (storage.read(site)!==undefined) throw Error('站点已经初始化')
+    storage.save(site,copy)
+    if (!same(storage.read(site),copy)) throw Error('本地初始化回读不符')
+    return {...status,localRows:copy.items.length,details:copy.details.length}
+  }
+  const imported=v.from?load(v.from):null
+  const batch=v.batch??(v.from?imported?.batch:scan?today+'-'+randomUUID():null)
+  checkId(batch,v['restore-local'] && typeof batch==='string'?batch.slice(0,10):today)
+  const path='daily/'+batch+'/'
+  Object.assign(status,{batch,folder:'pilot/local/'+path})
+  const get=k=>storage.read(path+k+'.json')
+  const put=(k,x)=>storage.save(path+k+'.json',x)
+  const need=k=>{const x=get(k);if(x==null) throw Error('缺少本批 '+k+'.json');return x}
+  const unchanged=(k,x)=>{if(!same(get(k),x)) throw Error(k+'.json 与批次不符或已变动')}
+  const freeze=(k,x)=>{
+    if (get(k)===undefined) put(k,x)
+    else unchanged(k,x)
+  }
+  // 回退只认本机保存前后两份快照的摘要。撤回决定、隔日、外部服务失败均不能阻止复原。
+  if (v['restore-local']) {
+    const pin=need('local-commit'), before=need('before'), meta=need('scan')
+    const old=meta.originalAt?{...before,readAt:meta.originalAt}:before
+    const stored=storage.read(site)
+    if (!meta.local || !before.local || !stored?.local || pin.batch!==batch || pin.prior!==hash(old) ||
+        !pin.applied.includes(hash(stored)) || get('restored')) throw Error('缺本地写入记录或站点已变，禁止回退')
+    storage.save(site,old)
+    if (!same(storage.read(site),old)) throw Error('回退核对失败')
+    put('restored',{at:iso(current()),from:hash(stored),to:hash(old)})
+    return {...status,restored:true}
+  }
+  let pages
+  if (scan) {
+    if (get('raw')!==undefined || get('scan')!==undefined || get('before')!==undefined)
+      throw Error('批次已存在，不覆盖原稿')
+    const old=v.managed?undefined:storage.read(site)
+    const before=v.managed?load(v.managed):localSnapshot(old,current())
+    if (v.managed && before?.local!==undefined) throw Error('管理快照不能使用本地标记')
+    checkedSnapshot(before,current())
+    if (before.items.some(row=>!Object.hasOwn(row,'tier'))) throw Error('主记录缺少分级')
+    const native=!v.from
+    // 试跑读过的文章仍须在正式任务中重新核读。旧 managed 游标未区分两种用途，保留但不沿用。
+    const trial=/^\d{4}-\d\d-\d\d-trial/i.test(batch)
+    const rotation='rotation-'+(v.managed?(trial?'managed-trial':'managed-active'):'local')+'.json'
+    const last=storage.read(rotation)
+    const recent=last?.day===today?last.urls:[]
+    const result=native?await collect({batch,before,now:current(),clock,recent,sourceIds:v.sources?.split(','),
+      limit:Number(v.limit??100)}):{raw:imported,coverage:{imported:true,received:imported?.items?.length}}
+    const {raw,coverage}=result
+    pages=result.pages
+    if (raw?.batch!==batch) throw Error('导入的批次号不符')
+    const {queue}=assemble(raw,before,null,current(),{native})
+    const meta={batch,native,local:!v.managed,original:hash(old??null),originalAt:old?.readAt,source:hash({before,raw})}
+    for(const [name,data] of Object.entries({before,raw,queue,discovery:coverage,scan:meta})) freeze(name,data)
+    if (native) storage.save(rotation,{day:today,urls:[...new Set([...recent,...raw.items.map(x=>x.url)])]})
+    const failed=coverage.stats?.filter(s=>s.error || s.empty).map(s=>s.id)??[]
+    Object.assign(status,{received:raw.items.length,complete:coverage.complete,pending:coverage.pending?.length,
+      deferred:coverage.pending?.filter(x=>x.reason==='超出本批，待续读').length,posters:coverage.posters,
+      failedOrEmpty:failed,needsCheck:queue.filter(x=>x.reason).length})
+    const unreadable=native && !coverage.complete && !coverage.posters
+    if (v.scan || unreadable) return {...status,stopped:unreadable?'无可核读正文，请查 discovery.json':undefined}
+  }
+
+  const meta=need('scan'),raw=need('raw'),before=need('before')
+  const now=current()
+  checkedSnapshot(before,now)
+  if (meta.source!==hash({before,raw}) || raw.batch!==batch || meta.batch!==batch ||
+      meta.local!==(before.local===true)) throw Error('批次原稿、基线或存储类型已变')
+  const local=meta.local
+  const writeLocal=v['apply-local']||v['local-run']
+  if (!local && writeLocal) throw Error('禁止把管理快照写入本地站点')
+  const checks=get('checks'),materials=get('materials')
+  if (materials!==undefined && (materials?.batch!==batch || !Array.isArray(materials.items) ||
+      materials.items.some(x=>!raw.items.some(d=>d.url===x.url)))) throw Error('封面材料须与原稿同批同链接')
+  const shared=storage.read('excerpts.json',{}),notes=get('excerpts')
+  const excerpts={...shared,...notes}
+  const decisions=get('decisions')
+  const sources={meta,checks,materials}
+  function checkFiles(){
+    current()
+    for(const [k,x] of Object.entries({scan:meta,before,raw,checks,materials,decisions,excerpts:notes})) unchanged(k,x)
+    if (!same(storage.read('excerpts.json',{}),shared)) throw Error('编号摘录已改变')
+  }
+  const initial=get('manifest')===undefined
+  if (v.inspect) {
+    if (!initial) throw Error('计划已冻结，请查看 covers.json')
+    const {pool,queue}=assemble(raw,before,checks,now,{native:meta.native})
+    const {results}=await prepareCovers(pool,before,now,{...images,materials,offline:false})
+    checkFiles()
+    put('candidates',{batch,queue,results})
+    return {...status,articles:queue.length,withCandidates:results.filter(r=>r.candidates.length).length}
+  }
+  if (initial && !(v.plan || v['local-run'])) throw Error('请先用 --plan 冻结本批计划')
+  const {ledger,notice}=v.live ? {ledger:loadLedger(true,storage.read('ledger.json',null))}:offlineLedger(storage)
+  if (decisions && (initial || v.live)) throw Error('请在计划生成及模型审核后单独核对 decisions.json')
+  let pool,admission,input,calendar,review,covers
+  if (initial) {
+    const opts=v['no-images']?{fetchHtml:async()=>'',imageDigest:async()=>null,retries:0,offline:false}:
+      {...images,materials,offline:false}
+    if (pages?.size && !v['no-images']) {
+      const {publicHtml}=await import('../src/imgcheck.js')
+      opts.fetchHtml=url=>pages.get(url)??publicHtml(url)
+    }
+    const plan=await prepareRun({raw,before,checks,now,native:meta.native,ledger,excerpts,covers:opts})
+    ;({pool,admission,input,calendar,review,covers}=plan)
+    checkFiles()
+    const manifest={batch,images:!v['no-images'],materials:hash(sources),reports:hash({pool,admission,input,covers})}
+    for(const [k,x] of Object.entries({pool,input,covers,admission,manifest})) freeze(k,x)
+  } else {
+    const manifest=need('manifest')
+    pool=need('pool')
+    covers=need('covers')
+    const original=assemble(raw,before,checks,now,{native:meta.native}).pool
+    for (const row of original.proposed) {
+      const proof=covers.find(c=>c.stage==='new' && c.url===row.url)
+      if (proof?.offline || proof?.cover?.offline) throw Error('离线封面不能签发计划')
+      if (proof?.articleChanged) row.conflict=true
+      row.cover=proof?.cover??null
+    }
+    if (!same(original,pool)) throw Error('规则或原稿已变，须重新核实')
+    ;({admission,input,calendar}=qualify(pool,before,now,decisions))
+    unchanged('admission',admission)
+    unchanged('input',input)
+    if (v['no-images'] && manifest.images) throw Error('此批已核图，请另开批次')
+    if (!same(manifest,{batch,images:manifest.images,materials:hash(sources),reports:hash({pool,admission,input,covers})}))
+      throw Error('已核计划或证据变动，请另开批次')
+    let maxCalls=100
+    if (v.live) {
+      const config=storage.read('deepseek.json',{})
+      if (config.collect!==true) throw Error('本机付费开关未开启')
+      if (get('receipts') || get('after') || get('delivery') || get('a6')) throw Error('已进入交付阶段，禁止同批再付费')
+      if (local && hash(storage.read(site)??null)!==meta.original) throw Error('站点已变，禁止按旧计划付费')
+      maxCalls=callLimit(config,Number(v['max-calls']??100))
+      checkFiles()
+    }
+    review=await dailyBatch(input,{batch,now,base:historyIndex(before),live:!!v.live,
+      ledger,excerpts,decisions,maxCalls,model:{...model,clock}},storage)
+    checkFiles()
+    unchanged('input',input)
+    unchanged('decisions',decisions)
+  }
+  const evidence=makeEvidence({input,review,calendar},ledger,now)
+  put('review',review)
+  put('evidence',evidence)
+  const {budget,coverage}=review
+  Object.assign(status,{local,notice,usage:notice?null:usage(ledger,now),calls:budget.calls,cached:budget.cached,
+    stopped:budget.stopped||undefined,inputHash:review.inputHash,targets:coverage.targets,selected:coverage.selected,
+    reviewed:coverage.reviewed,calendar:calendar.items.length,planned:admission.items.length,
+    skipped:admission.skipped.length,provenCovers:covers.filter(x=>x.cover).length})
+  if (v.plan || v.live) return status
+
+  const targets=coverage.results
+  const reconcile=(after,receipts,delivery)=>reconcileRun({before,admission,receipts,after,delivery,now,targets})
+  const commit=(from,to)=>{
+    checkFiles()
+    if (hash(storage.read(site)??null)!==from) throw Error('站点已更新，禁止覆盖')
+    for(const [k,data] of Object.entries({pool,input,admission,covers})) unchanged(k,data)
+    const prior=hash(meta.originalAt?{...before,readAt:meta.originalAt}:before)
+    const applied=[...new Set([hash(need('after')),hash(to)])]
+    put('local-commit',{batch,prior,applied})
+    storage.save(site,to)
+    if (!same(storage.read(site),to)) throw Error('本地写后回读不符')
+  }
+  if (get('restored')) throw Error('该批已回退，须另开批次')
+  if (writeLocal && !get('after')) {
+    const planned=applyLocalBase(before,admission,now)
+    freeze('receipts',planned.receipts)
+    freeze('after',planned.after)
+  }
+  const receipts=need('receipts'),after=need('after')
+  if (local) {
+    const expected=applyLocalBase(before,admission,Date.parse(after.readAt))
+    if (!same(expected.after,after) || !same(expected.receipts,receipts)) throw Error('本地主表或回执与程序重算不符')
+  }
+  const baseCheck=reconcile(after,receipts)
+  const expected=hash(after)
+  if (writeLocal && !get('a6') && hash(storage.read(site)??null)!==expected)
+    commit(meta.original,after)
+  put('base-check',baseCheck)
+  if (v.reconcile || writeLocal && !get('a6')) {
+    if (local && !same(storage.read(site),after)) throw Error('本地当前站点与回执不符')
+    return {...status,actual:baseCheck.actual,latest:baseCheck.latest,complete:baseCheck.complete,displayMatches:baseCheck.displayMatches}
+  }
+  if (!baseCheck.complete) throw Error('主表回执不完整，暂停扩展')
+  const approval=need('delivery')
+  if (approval.receipts && !same(approval.receipts,receipts)) throw Error('审批包含不符的回执')
+  const a6=planDelivery(after,review,{...approval,receipts},now,{pool,before,decisions})
+  checkFiles()
+  unchanged('delivery',approval)
+  unchanged('after',after)
+  unchanged('receipts',receipts)
+  if (v.details) {
+    if (local && !same(storage.read(site),after)) throw Error('扩展前站点已变')
+    if (a6.items.length) freeze('a6',a6)
+    else put('a6-skipped',a6)
+    return {...status,details:a6.items.length,held:a6.skipped.length,digest:a6.digest}
+  }
+  if (!a6.items.length) throw Error('无可核实的扩展计划')
+  unchanged('a6',a6)
+  if (writeLocal && !get('final')) freeze('final',applyLocalDetails(after,a6,now))
+  const final=need('final')
+  if (local && !same(final,applyLocalDetails(after,a6,Date.parse(final.readAt))))
+    throw Error('本地扩展与程序重算不符')
+  const report=reconcile(final,receipts,a6)
+  if (writeLocal && !same(storage.read(site),final)) commit(expected,final)
+  if (local && !same(storage.read(site),final)) throw Error('本地站点与扩展回执不符')
+  put('final-check',report)
+  return {...status,actual:report.actual,complete:report.complete,displayMatches:report.displayMatches}
+}
+
+export async function main(args=process.argv.slice(2)) {
+  try {
+    if (+process.versions.node.split('.')[0]<24) throw Error('请使用 Node.js 24 或更高版本')
+    const result=await locked(()=>execute(args))
+    console.log(JSON.stringify(result,null,2))
+    if (result.stopped && result.mode==='live' || result.received===0 || result.complete===0 && !result.posters || result.complete===false || result.displayMatches===false ||
+        result.held || result.mode==='details' && !result.details) process.exitCode=2
+  } catch(e) {
+    // 不打印正文、凭据、响应、SQL 或解析器回显的 JSON。
+    const reason=e instanceof SyntaxError?'JSON 解析失败':e.code==='EEXIST'?'采集锁已存在':
+      e.code==='ENOENT'?'缺少文件':e.code||(/^[^\r\n]{1,100}$/.test(e.message) && !/[{}@:/\\]/.test(e.message)?e.message:'输入或运行环境异常')
+    console.error('本轮停止，勿用旧报告。'+reason)
+    process.exitCode=1
+  }
+}
+if (fileURLToPath(import.meta.url)===process.argv[1]) await main()

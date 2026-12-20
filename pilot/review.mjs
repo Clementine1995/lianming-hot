@@ -20,6 +20,11 @@ export function prepareWindow(state,base,since,today) {
     .sort((a,b)=>a.firstSeen.localeCompare(b.firstSeen))
   if (docs.some(doc=>state[doc.url]!==doc || !articleURL(doc.url) || revision(doc)!==doc.id))
     throw Error('本地正文或网址指纹不一致，请先核查')
+  return prepareArticles(docs,base)
+}
+
+// 两个入口分别确定允许处理的正文。WorkBuddy 同批补缺需保留已有网址，仅供对照。
+export function prepareArticles(docs,base) {
   const jobs = docs.map(doc=>({...plan(doc),...marketOf(doc),articleId:doc.id}))
   function resolve(ledger,excerpts={}) {
     const batch=index([])
@@ -48,10 +53,10 @@ export function prepareWindow(state,base,since,today) {
   return {jobs,resolve}
 }
 
-function publicLink(url) {
+export function publicLink(url) {
   if (typeof url!=='string' || !/^https:\/\/[^\s?\\]+$/.test(url) || !URL.canParse(url)) return false
   const u=new URL(url)
-  return !u.username && !u.password && (!u.hash || /^#(?:d\d+|pair-[\w-]+)$/.test(u.hash))
+  return !u.username && !u.password && !u.port && /^[a-z0-9.-]+\.[a-z]{2,}\.?$/i.test(u.hostname) && !/\.(?:local|internal|localhost)\.?$/i.test(u.hostname) && (!u.hash || /^#(?:d\d+|pair-[\w-]+)$/.test(u.hash))
 }
 
 const fields={单品价:'价格',套餐价:'价格',起售价:'价格',限制:'限定',时间:'活动时间',抽选:'获取方式',加价购:'获取方式',兑换:'获取方式'}
@@ -87,7 +92,7 @@ export function clippings(row) {
 }
 
 const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
-function approved(item,d,now) {
+export function approved(item,d,now) {
   const {brand,ip_name,region,checkedAt,official,guide}=d
   const {url,version,names,source,date,title,market}=item
   if (names.length!==2 || brand===ip_name || !names.includes(brand) || !names.includes(ip_name))
@@ -112,21 +117,21 @@ function approved(item,d,now) {
       ![...item.evidence,...item.guide.filter(g=>g.fields.includes('商品')).map(g=>g.text)].some(t=>norm(t).includes(norm(official.product))))
     return '公告与本篇报道需指向同款商品'
   if (item.dateNote?.includes('推定') && d.reportDate!==date) return '需确认报道年份'
+  if (!Array.isArray(guide) || new Set(guide).size!==guide.length ||
+      guide.some(i=>!Number.isInteger(i) || !item.guide[i-1])) return '请核对购买原句序号'
   const waves=s=>new Set([...s.matchAll(/(?:第[一二三四五六七八九十\d]+|首)[弹波批期]/g)]
     .map(([w])=>w.slice(0,-1).replace(/首|第一/,'第1').replace('第二','第2')))
-  const reported=waves([title,...item.evidence].join(' '))
+  const reported=waves([title,...item.evidence,...guide.map(i=>item.guide[i-1].text)].join(' '))
   const announced=waves(official.quote)
   if ((reported.size || announced.size) && (reported.size!==1 || announced.size!==1 || !announced.has([...reported][0])))
     return '公告与报道波次待核'
-  const host=new URL(official.url).hostname
-  if (/(^|\.)(socialbeta\.com|nowre\.com)$/.test(host) ||
+  const host=new URL(official.url).hostname.replace(/\.+$/,'')
+  if (/(^|\.)(socialbeta\.com|nowre\.com|gamersky\.com|yystv\.cn|bjnews\.com\.cn|163\.com|jjckb\.cn|esportstw\.com|dongman\.la|zol\.com\.cn|itbear\.com\.cn|smzdm\.com|juksy\.com|news\.qq\.com)$/.test(host) ||
       /(^|\.)prtimes\.com$/.test(host) && (url!==official.url || item.issuer!==official.name || !item.evidence.includes(official.quote)))
     return '媒体不能替代一手公告，企业稿须核实发布方和原句'
   const scope=marketOf({body:official.quote,feed:url===official.url && item.issuer?'jp':undefined})
   if (scope.marketNote || (scope.market==='unknown' ? market==='unknown' : scope.market!==region))
     return '公告与报道地区不一致或缺市场依据'
-  if (!Array.isArray(guide) || new Set(guide).size!==guide.length ||
-      guide.some(i=>!Number.isInteger(i) || !item.guide[i-1])) return '请核对购买原句序号'
   if (guide.length && item.restrictions.some(s=>!guide.some(i=>s.includes(item.guide[i-1].text))))
     return '所选攻略遗漏排除条件，请保留完整限制或仅交基础信息'
   const base={title,brand,ip_name,url,source,pub_date:date,region,
@@ -135,11 +140,11 @@ function approved(item,d,now) {
   return {base,guide:guide.map(i=>item.guide[i-1]),proof:{version,checkedAt,official,revision:item.id}}
 }
 
-export function buildReview(rows,decisions={items:[]},now=Date.now()) {
+export function buildReview(rows,decisions={items:[]},now=Date.now(),acceptURL=articleURL) {
   if (!Array.isArray(decisions.items)) throw Error('审核记录需要 items 数组')
   const byUrl=new Map()
   for (const d of decisions.items) {
-    if (!articleURL(d?.url) || byUrl.has(d.url)) throw Error('审核记录网址无效或重复')
+    if (!acceptURL(d?.url) || byUrl.has(d.url)) throw Error('审核记录网址无效或重复')
     byUrl.set(d.url,d)
   }
   const ready=[],items=[],paused=[]

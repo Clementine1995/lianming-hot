@@ -72,6 +72,7 @@ article{background:#fff;padding:20px 25px;margin:0 0 16px;border-radius:16px;bor
 <header>${parts.map(([t,n])=>'<div><em>'+n+'</em>'+t+'</div>').join('')}</header>
 <p>候选中有 ${s.unmatched} 篇未匹配到同题或同组合，${s.triplet} 篇同时提到商品、时间和渠道，${s.pricedPath} 篇同时提到商品、渠道和售价。按报道计数，同文出现三项仍需核对是否对应同一款。</p>
 <small>商品包括套餐内容和周边。渠道按原文提及的获取入口计，不能据此判断现货。官方身份及适用范围待核。核读时间采用 UTC。累计模型 ${s.totals.paid} 次有用量，其中 ${s.totals.failed} 次输出无效，高峰估算 ¥${yuan(s.totals.estimate)}，预留 ¥${yuan(s.totals.reserved)}。</small>
+${s.totals.daily?`<p>北京时间 ${esc(s.totals.daily.date)} · 高峰估算 ¥${yuan(s.totals.daily.estimate)}，逐次请求前预留合计 ¥${yuan(s.totals.daily.reserved)}，剩余预算 ¥${yuan(s.totals.daily.remaining)}。实扣以官方账单为准。</p>`:''}
 ${s.stopped?'<p class="warn">'+esc(s.stopped)+'</p>':''}
 ${batch?'<p>最近一轮　'+esc(Object.entries(batch.feeds).map(([name,n])=>name+' '+n).join(' · '))+'　未排入 '+batch.deferred+'　失败 '+batch.errors.length+'</p><small>本轮读到 '+batch.entries.length+' 篇，其余沿用窗口内历史记录。列表读取失败不能证明没有新增。单篇复读失败将暂停采用旧摘录。</small>'+batch.errors.map(e=>'<p class="warn">'+link(e.url,e.feed)+' '+esc(e.reason)+'</p>').join(''):''}
 ${details('历次扫描与模型用量',history.map(h=>'<p>'+esc(h.at+' '+h.mode+'　'+(h.first==null?'':'初见 '+h.first+' / 改文 '+h.changed+' / 未变 '+h.same+' / 失败 '+h.errors+'　')+'请求 '+h.calls+' / 缓存 '+h.cached)+'</p>').join(''))}

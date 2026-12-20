@@ -6,6 +6,13 @@ const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 let selected
 let includeReports = false
 
+export function calendarEntries(item, reports = false) {
+  const events = item.status.events
+  // 周刊的上线日不再重复生成一条虚构的报道。
+  const date=item.reportedOn || (!/周刊.*上线日/.test(item.date_source) && item.date)
+  return reports && date ? [...events, {date, label:item.reportedOn?'官宣':'报道', kind:'report'}] : events
+}
+
 export function calendar(items, saved, { open, name, pic, icon, envelope, initialDay, following = () => false, interest = new Map() }) {
   const root = document.createElement('section')
   root.className = 'journal'
@@ -28,8 +35,7 @@ export function calendar(items, saved, { open, name, pic, icon, envelope, initia
   function indexDays() {
     days.clear()
     for (const item of items) {
-      for (const event of item.status.events) add(item, event)
-      if (includeReports) add(item, { date: item.date, label: '报道', kind: 'report' })
+      for (const event of calendarEntries(item, includeReports)) add(item, event)
     }
     for (const events of days.values()) {
       events.sort((a, b) => Number(a.kind === 'report') - Number(b.kind === 'report')
@@ -81,7 +87,7 @@ export function calendar(items, saved, { open, name, pic, icon, envelope, initia
     if (saved.has(item.url)) meta.insertAdjacentHTML('beforeend',
       `<span role="img" aria-label="已加入心愿单">${icon('心愿单')}</span>`)
     row.querySelector('strong').textContent = title
-    row.querySelector('.j-scope').textContent = kind === 'report' ? item.source : scope || item.caption || ''
+    row.querySelector('.j-scope').textContent = kind === 'report' ? (item.reportedOn ? item.brand : item.source) : scope || item.caption || ''
     row.onclick = () => open(item)
     return row
   }

@@ -14,7 +14,7 @@ export async function locked(fn) {
   const fd = openSync(lock,'wx')
   try { return await fn() } finally { closeSync(fd); unlinkSync(lock) }
 }
-const json = file => JSON.parse(readFileSync(file,'utf8'))
+const json = file => JSON.parse(readFileSync(file,'utf8').replace(/^\uFEFF/,''))
 export function read(name, missing) {
   const file = new URL(name,root)
   return existsSync(file) ? json(file) : missing
@@ -47,14 +47,18 @@ function pairs(names) {
 }
 export function index(items) {
   const urls = new Set(), titles = new Map(), groups = new Map()
-  const references = new Map()
+  const references = new Map(), originals = new Map()
   function add(item) {
     let also = item.also_urls || []
     if (typeof also === 'string' && !URL.canParse(also)) also = JSON.parse(also) || []
     if (typeof also === 'string') also = [also]
     if (!Array.isArray(also) || also.some(url=>typeof url!=='string' || !/^https?:\/\//i.test(url) || !URL.canParse(url)))
       throw Error('关联网址格式异常，请核查历史数据')
-    for (const url of [item.url,...also]) if (URL.canParse(url)) urls.add(urlKey(url))
+    for (const url of [item.url,...also]) if (URL.canParse(url)) {
+      const key = urlKey(url)
+      urls.add(key)
+      originals.set(key,item.url)
+    }
     references.set(item.url,{title:item.title,date:item.date || item.pub_date,
       id:Number.isSafeInteger(item.id)?item.id:undefined,key:hash(item.url)})
     if (item.title) titles.set(norm(item.title),item.url)
@@ -63,6 +67,7 @@ export function index(items) {
   items.forEach(add)
   return {
     count:items.length, urls, add, known:url => urls.has(urlKey(url)), reference:url=>references.get(url),
+    knownReference:url=>references.get(originals.get(urlKey(url))),
     link(item) {
       if (urls.has(urlKey(item.url))) return { kind:'已有网址' }
       const title = titles.get(norm(item.title))

@@ -18,18 +18,24 @@ import './date-evidence.mjs'
 import './discovery.mjs'
 import './interest.mjs'
 import './follow-up.mjs'
+import {verifyDisplay} from './display-filter.mjs'
 import './review-status.mjs'
 import './audit.mjs'
 import './automation.mjs'
 import './ingest.mjs'
 import './migrate-details.mjs'
 import './cloud.mjs'
+import './preview.mjs'
+import './release-layout.mjs'
+import {verifyLinkedGuide} from './linked-guide.mjs'
 import { reliablePair, splitBrandIp } from '../src/split.js'
 import { isCollab, isRumor, isNoise, isNewsStory, resolveSclaPair, detectRegion } from '../src/collect.js'
 import { verifyCollab } from '../src/verify.js'
 import { parseDigestIndex, parseDigestSection } from '../src/digest.js'
 import { extractPeriod, extractPeriodFromBody, inferPhase } from '../src/period.js'
 
+await verifyLinkedGuide(new URL('../guide/',import.meta.url))
+await verifyDisplay(new URL('../guide/',import.meta.url))
 const { items } = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'))
 
 function judge(e) {

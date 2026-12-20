@@ -2,9 +2,13 @@ import assert from 'node:assert/strict'
 import { statusFor, mergeHistory, verifiedAdditions } from '../guide/status.js'
 import { verified as sources } from '../guide/verified.js'
 import { detailLink, importFavorites, drawStamp, stampImages } from '../guide/info.js'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 
-assert.equal(new Set(stampImages).size,8)
+// 成品库和详情、打包共用的邮票清单要逐张一致，避免漏掉新动作或重复收录。
+const poseFiles = readdirSync(new URL('../guide/mascot-poses/',import.meta.url))
+  .filter(file=>/^courier-.*\.png$/.test(file))
+  .map(file=>'mascot-poses/'+file)
+assert.deepEqual([...stampImages].sort(),poseFiles.sort())
 for(const file of stampImages){
   const png=readFileSync(new URL('../guide/'+file,import.meta.url))
   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a',file)

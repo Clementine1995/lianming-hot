@@ -1,10 +1,14 @@
-import {info,cardCaption,detailLink,importFavorites,buyingGuide,placeholderIp,drawStamp,guideLabel,availablePhotos,recommendable} from './info.js'
+import {info,cardCaption,detailLink,importFavorites,buyingGuide,placeholderIp,drawStamp,guideLabel,availablePhotos} from './info.js'
+import {feedItems,inCategory,pageSize,mainPages,feedTabs,publicationIssue,coverEditions,featureArt} from './feed.js'
+import {readCloud,useLocalPreview} from './cloud.js'
 import {calendar} from './calendar.js'
 import {mergeHistory,needsRecheck,statusFor,verifiedAdditions} from './status.js'
 import {applyDateEvidence,applyGuideEvidence} from './date-evidence.js'
 import {buildInterest,recommendations} from './interest.js'
 import {applyCampaigns} from './campaigns.js'
 import {applyCalendarEvidence} from './calendar-evidence.js'
+import {collapseReports,reviewedLocalCover} from './quality.js'
+import {mediaUrl,picks} from './media.js'
 
 const $ = s => document.querySelector(s)
 const main = $('main'), dialog = $('dialog'), search = $('input')
@@ -27,7 +31,7 @@ const envelope = `<svg class="envelope" aria-hidden="true" viewBox="0 0 56 45">
   <path fill="#ffcc47" d="M28 31C13 22 24 15 28 21C33 15 43 22 28 31Z"/></svg>`
 const params = new URLSearchParams(location.search)
 const localHost = ['localhost','127.0.0.1','[::1]'].includes(location.hostname)
-const preview = localHost&&params.get('cloud')!=='1'&&!params.has('id')
+const preview = useLocalPreview(localHost,params)
 async function readPreview(){
   const get = path=>fetch(path,{cache:'no-store',signal:AbortSignal.timeout(15000)}).then(r=>r.ok?r.json():null)
   if(params.has('pilot'))return get('../data/pilot.json?view='+encodeURIComponent(params.get('pilot')||'all'))
@@ -36,19 +40,21 @@ async function readPreview(){
   const rows=mergeHistory(data.items,snapshot?.items||[])
   const dated=applyDateEvidence([...rows,...verifiedAdditions(rows)])
   const reviewed=applyGuideEvidence(dated,{reviewed:!!data.replayGuide})
-  return {...data,items:applyCampaigns(reviewed),cloudReadAt:snapshot?.cloudReadAt}
+  return {...data,items:applyCampaigns(reviewed)}
 }
-const rawData = preview?await readPreview():await (await import('./cloud.js')).readCloud()
+const rawData = preview?await readPreview():await readCloud()
 // 日历白名单只补公开核验节点。它不进入首页推荐，也不覆盖云端撤回状态。
 const pilot=preview&&rawData.pilot
 const data = {...rawData,items:applyCalendarEvidence(rawData.items,{preview,pilot,detailsAvailable:rawData.detailsAvailable})}
 const day = ()=>new Intl.DateTimeFormat('sv-SE').format(new Date())
 let today=day()
-const items = data.items.map((x,id)=>{
+const records = data.items.map((x,id)=>{
   if(placeholderIp(x.ip_name))x={...x,ip_name:''}
-  const pending=needsRecheck(x)
+  const pending=x.pending===true||needsRecheck(x)
   return {...x,id,...info({...x,pending}),pending,status:statusFor(x,today)}
 })
+// 保留原数组下标用于图片、收藏和抽屉，公开入口共用同一份有效记录。
+const items=pilot?records:records.filter(x=>!publicationIssue(x))
 
 function notice(text){
   const p=document.createElement('p')
@@ -56,7 +62,7 @@ function notice(text){
   $('#notice').append(p)
 }
 if(!preview&&!data.detailsAvailable)notice('暂时只显示基础资料，部分攻略和核实日期不可用。')
-if(!preview&&items.every(x=>x.tier==null))notice('暂时无法读取推荐名单，仍可搜索联名、查看日历和心愿单。')
+const unrated=!pilot&&items.every(x=>x.tier==null)
 if(pilot){
   document.title='联名速递 · 本地增量核对'
   document.body.classList.add('pilot')
@@ -94,31 +100,31 @@ if(!preview){
 const requestedDay=params.get('calendar')
 const calendarDay=!pilot && !params.has('id') && /^20\d\d-\d\d-\d\d$/.test(requestedDay) &&
   Number.isFinite(Date.parse(requestedDay)) && new Date(requestedDay).toISOString().startsWith(requestedDay) ? requestedDay : null
-let page=calendarDay?'上新日历':'发现', cat='全部', shelf='want', slide=0, latest=false, limit=24
+const defaultTab=unrated?'最新':'推荐'
+let page=calendarDay?'上新日历':'发现', tab=defaultTab, shelf='want', slide=0, limit=pageSize
 const has = (key,x) => state[key].includes(key==='follow'?x.ip_name:x.url)
 const file = x=> x.url.split('/').pop()
-const picks = ['29117','29096','29131','29152','29081','29143','16.html','1796385872129289.html','29151','29100','28961','18.html','29055','28996','29178','29190','29194']
 const curated = picks.map(f=>items.find(x=>!x.calendarOnly&&file(x)===f && (f!=='18.html'||x.url.includes('/4927/')) && (f!=='16.html'||x.url.includes('/4893/')))).filter(Boolean)
 // 仅对同一篇报道使用选编标题与短句，不改变采集、核验或收藏键。
 const selections = [
   ['https://socialbeta.com/campaign/29117','茶饮甜点','霸王茶姬 × Care Bears','爱心小熊的甜梦',{
     有什么:'滴胶贴纸、金属冰箱贴盲袋等',怎么领:'点指定轻因套餐，赠对应周边',加价购:'零钱包、毛绒小本',去哪找:'部分主题店有冰箱贴专属套餐',时间:'11 月 27 日公布联名企划'
   }],
-  ['https://socialbeta.com/campaign/29201','穿搭配件','Hello Kitty × CASETiFY','粉色蝴蝶结手机配件',{
+  ['https://socialbeta.com/campaign/29201','数码装备','Hello Kitty × CASETiFY','粉色蝴蝶结手机配件',{
     有什么:'硅胶、仿水钻和镜面手机壳',配件:'水钻挂饰、金属斜挎链'
   }],
   ['https://socialbeta.com/campaign/29123','茶饮甜点','星巴克 × 宝可梦','皮卡丘的咖啡时间'],
-  ['https://socialbeta.com/campaign/29012','生活好物','润培 × Pingu','企鹅家族雪礼季',{
+  ['https://socialbeta.com/campaign/29012','美妆个护','润培 × Pingu','企鹅家族雪礼季',{
     有什么:'护手霜、身体油霜、香氛护衣喷雾',套盒:'四款香氛套盒'
   }],
   ['https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4893/ip/16.html','茶饮甜点','沪上阿姨 × 初音未来','初音未来茶饮联动'],
   ['https://socialbeta.com/campaign/29152','穿搭配件','DW × 小羊肖恩','「咩都顺利」腕表与饰品',{
     有什么:'三款腕表、吊坠项链和手链',周边:'手机链、贴纸和小羊雪莉公仔'
   }],
-  ['https://socialbeta.com/campaign/29096','穿搭配件','CASETiFY × 宝可梦','30 周年手机壳',{
+  ['https://socialbeta.com/campaign/29096','数码装备','CASETiFY × 宝可梦','30 周年手机壳',{
     有什么:'冒险摇摇乐手机壳，晃动时宝可梦和精灵球会跟着跑',开售日:'12 月 1 日起陆续发售',去哪买:'CASETiFY 各官方渠道',优先登记:'品牌官网、微信小程序官方商城'
   }],
-  ['https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4910/ip/13.html','生活好物','哔哩哔哩 × EVA','2.5D 毛绒玩偶'],
+  ['https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4910/ip/13.html','潮玩毛绒','哔哩哔哩 × EVA','2.5D 毛绒玩偶'],
   ['https://socialbeta.com/campaign/29131','茶饮甜点','喜茶 × 智力有限设计工作室','杯子上的日常小表情',{
     有什么:'贴纸、冰箱贴、斜挎包等',怎么买:'喜茶 GO 上线，部分周边随指定饮品套餐提供',去哪找:'陶瓷杯和充棉包袋在指定门店发售',时间:'11 月 28 日起全国门店换限定包装'
   }],
@@ -134,7 +140,7 @@ const selections = [
   ['https://socialbeta.com/campaign/29114','茶饮甜点','好利来 × 史努比','冬雪圣诞篇',{
     有什么:'限定甜品、专属手提袋、圣诞贴纸',怎么领:'任意联名产品每买一件送一张贴纸'
   }],
-  ['https://socialbeta.com/campaign/29135','生活好物','毕生之研 × 海绵宝宝','联名润唇系列',{
+  ['https://socialbeta.com/campaign/29135','美妆个护','毕生之研 × 海绵宝宝','联名润唇系列',{
     派大星:'海盐草莓味变色唇膏',海绵宝宝:'海盐菠萝味淡纹唇膏',礼盒:'路人鱼盲盒头套、手持镜、贴纸和菠萝屋造型手提袋'
   }],
   ['https://socialbeta.com/campaign/29052','茶饮甜点','喜茶 × 人美社','把「童画」出成书',{
@@ -153,15 +159,27 @@ for (const [url,category,title,caption,note] of selections) {
 }
 const name = x=>x.displayName || (x.brand && x.ip_name ? x.brand+' × '+x.ip_name : x.title)
 const admin = preview&&params.get('admin')==='1'
-const localCover = x=>curated.includes(x)?'covers/'+file(x)+'.jpg':''
+const localCover = x=>{
+  const reviewed=reviewedLocalCover(x)
+  return reviewed?mediaUrl(reviewed):curated.includes(x)?mediaUrl('covers/'+file(x)+'.jpg'):''
+}
 const failed = new Set()
-const photos = x=>availablePhotos(x,failed,localCover(x))
-const canRecommend = x=>!x.calendarOnly&&recommendable(x,photos(x).length>0,preview)
+const photos = x=>{
+  const local=localCover(x)
+  if (x.reviewedCover && local && !failed.has(local)) return [local]
+  const list=availablePhotos(x,failed,local)
+  const art=featureArt(x)
+  if (!art) return list
+  const cover=mediaUrl('covers/feature-'+art.id+'.jpg')
+  // 本地封面替换同一张外链，不重复计图。加载失败则退回源图集。
+  return failed.has(cover) ? list : [cover,...list.filter(url=>url!==art.image)]
+}
+const hasPhoto = x=>photos(x).length>0
 const first = (x,list)=>list.includes(state.covers?.[x.url])?state.covers[x.url]:list[0]
 function pic(x,hero=false){
   const list=photos(x)
   const local=localCover(x)
-  const src=local&&!failed.has(local)&&(hero||(!state.covers?.[x.url]&&(!x.images?.length||x.caption)))?local:first(x,list)
+  const src=local&&!failed.has(local)&&(reviewedLocalCover(x)||hero||(!state.covers?.[x.url]&&(!x.images?.length||x.caption)))?local:first(x,list)
   return `<span class="photo" data-photo="${x.id}"><i aria-hidden="true">${esc(x.stamp||x.ip_name||x.brand)}</i>
     ${src?`<img loading="${hero?'eager':'lazy'}" referrerpolicy="no-referrer" src="${esc(src)}" alt="${esc(name(x))}">`:''}
     ${!hero&&list.length>1?`<span class="count">${list.length} 张</span>`:''}</span>`
@@ -169,38 +187,32 @@ function pic(x,hero=false){
 document.addEventListener('error',e=>{
   const img=e.target
   if(img.matches?.('.postage img')) {
-    if(!img.src.endsWith('/courier.png'))img.src=new URL('courier.png',import.meta.url).href
+    const fallback=mediaUrl('courier.png')
+    if(img.src!==fallback)img.src=fallback
     return
   }
   if(!img.matches?.('[data-photo] img'))return
   failed.add(img.getAttribute('src'))
-  const x=items[img.closest('[data-photo]').dataset.photo]
+  const x=records[img.closest('[data-photo]').dataset.photo]
   // 所有候选图都失效时，重新填充发现页。搜索、日历和收藏仍可打开原记录。
-  if(page==='发现'&&!search.value.trim()&&!pilot&&!canRecommend(x))render(true)
+  if(page==='发现'&&tab==='推荐'&&!search.value.trim()&&!pilot&&!hasPhoto(x))render(true)
   else main.querySelectorAll(`[data-photo="${x.id}"]`).forEach(el=>el.outerHTML=pic(x,!!el.closest('.feature')))
   if(dialog.open&&active===x)showPhoto()
 },true)
-const source = preview?'本地采集 '+data.collectedAt.slice(0,10)+(data.cloudReadAt?' · 云库快照 '+data.cloudReadAt.slice(0,10):' · 未加载云库快照'):'云端读取 '+new Date(data.readAt).toLocaleString('zh-CN')
-$('footer').textContent = pilot?'联名速递　 /　 独立采集核对　 /　 '+data.collectedAt.slice(0,10):'联名速递　 /　 '+source+'　 /　 收藏与关注仅保存在此浏览器'
 const mobileIcons = {
   发现:'<circle cx="12" cy="12" r="9.25"/><path d="m16.3 7.7-2.6 6-6 2.6 2.6-6Z" fill="currentColor" stroke-width="1.35"/>',
   上新日历:'<rect x="3" y="4.5" width="18" height="16.5" rx="3.5"/><path d="M7.8 2.5v4M16.2 2.5v4M3.5 9.5h17M8 14h.3M12 14h.3M16 14h.3M8 17.5h.3M12 17.5h.3"/>'
 }
-$('nav').innerHTML = ['发现','关注','上新日历','心愿单'].map(p=>`<button data-page="${p}">
+$('nav').innerHTML = mainPages.map(p=>`<button data-page="${p}">
   ${mobileIcons[p]?`<svg class="mobile-icon" aria-hidden="true" viewBox="0 0 24 24">${mobileIcons[p]}</svg>`:''}
   ${icon(p)}${p}</button>`).join('')
-const covers = [
-  ['29117','爱心小熊的甜梦'],
-  ['29194','和小狗一起过冬'],
-  ['29096','把童年装进口袋']
-].map(([f,title])=>({x:curated.find(x=>file(x)===f),title})).filter(e=>e.x)
 let editions = []
 function feature(){
   const {x,title}=editions[slide]
   return `<button data-open="${x.id}" class="feature" aria-haspopup="dialog">
       ${pic(x,true)}
       <span class="copy"><small>${envelope}小邮差的精选来信</small>
-      <strong>${title}</strong>${esc(name(x))}　›</span>
+      <strong>${esc(title)}</strong>${esc(name(x))}　›</span>
     </button>`
 }
 function cover(){
@@ -216,12 +228,11 @@ function turnCover(step){
   $('.turn span').textContent=`${slide+1} / ${editions.length}`
 }
 function topic(list){
-  const drinks=list.filter(x=>matches(x,'茶饮甜点')&&photos(x).length).slice(0,3)
+  const drinks=list.filter(x=>inCategory(x,'茶饮甜点')&&hasPhoto(x)).slice(0,3)
   if(drinks.length<3)return ''
   return `<button class="topic" data-cat="茶饮甜点"><span><small>主题特辑　01</small><strong>今天喝哪杯？</strong>逛逛茶饮甜点 →</span>
     <span class="prints">${drinks.map(x=>pic(x)).join('')}</span></button>`
 }
-const categories=['茶饮甜点','穿搭配件','生活好物','谷子周边','潮玩毛绒','游戏联动','美食零食','数码装备','美妆个护','快闪主题店','其他']
 function updateArrows(){
   const tabs=$('.categories .tabs')
   if(!tabs)return
@@ -232,9 +243,8 @@ window.addEventListener('resize',updateArrows)
 document.fonts.addEventListener('loadingdone',updateArrows)
 function bindCategories(left,previous){
   const tabs=$('.categories .tabs'), selected=tabs.querySelector('.on')
-  selected.setAttribute('aria-pressed','true')
   tabs.scrollLeft=left
-  if(selected.textContent!==previous){
+  if(selected && selected.textContent!==previous){
     const x=selected.offsetLeft, end=x+selected.offsetWidth
     if(x<left+36)tabs.scrollLeft=x-36
     else if(end>left+tabs.clientWidth-36)tabs.scrollLeft=end-tabs.clientWidth+36
@@ -264,12 +274,13 @@ function bindCategories(left,previous){
     if(tabs.scrollLeft!==before)e.preventDefault()
   }
 }
-function emptyPost(){
+function emptyPost(query){
   const mine=page==='心愿单'
+  const noResults=page==='发现'&&query
   let title='等一封喜欢的来信',hint='在详情页关注 IP，就能在这里看新联名'
   if(page==='发现'){
     title='没找到这封来信'
-    hint='换个关键词或分类试试'
+    hint=noResults?'换个关键词试试':'换个关键词或分类试试'
   }else if(mine&&shelf==='got'){
     title='等你的第一件藏品'
     hint='在详情页点「标记入手」就能收进这里'
@@ -278,7 +289,7 @@ function emptyPost(){
     hint=`点一下商品右下角的 <span role="img" aria-label="爱心">${icon('心愿单')}</span> 就能收藏`
   }
   return `<div class="empty mailbox">
-    <div class="courier${mine?' reach':''}" aria-hidden="true">
+    <div class="courier${mine?' reach':noResults?' stare':''}" aria-hidden="true">
       ${envelope}
       <svg class="spark" viewBox="0 0 36 38"><path d="M14 3Q14 15 23 18Q14 19 12 31Q11 20 2 17Q12 15 14 3ZM29 22Q28 28 34 30Q28 30 27 36Q27 30 21 29Q27 29 29 22Z"/></svg>
       <svg class="rays" viewBox="0 0 40 30"><path d="M5 20L5 11M16 20L23 6M26 25L35 20"/></svg>
@@ -286,36 +297,45 @@ function emptyPost(){
     <div class="post"><h2>${title}</h2><p>${hint}</p><button data-page="发现">去逛逛 ${icon('arrow')}</button></div>
   </div>`
 }
-function matches(x,category){
-  const match={'茶饮甜点':'茶饮咖啡','穿搭配件':'穿搭配饰'}[category]
-  return x.categories.includes(category)||x.categories.includes(match)
-}
 let interests
+let loadObserver, loadingMore
+// 列表滚到底自动加载更多：观察「继续逛逛」按钮，进入视口下方附近就追加一批。
+// 不支持 IntersectionObserver 的浏览器退回手动点击按钮。
+function watchMore(){
+  loadObserver?.disconnect()
+  const more = $('#more')
+  if(!more || !('IntersectionObserver' in window)) return
+  loadObserver = new IntersectionObserver(entries=>{
+    if(loadingMore || !more.isConnected || !entries.some(e=>e.isIntersecting)) return
+    loadingMore = true
+    limit += pageSize
+    render(true)
+    loadingMore = false
+  }, {rootMargin:'0px 0px 600px 0px'})
+  loadObserver.observe(more)
+}
 function render(keepOrder=false){
   $('#wish').setAttribute('aria-pressed',page==='心愿单')
-  const q=search.value.replace(/\s+/g,'').toLowerCase()
+  const q=search.value.trim()
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.page===page?'page':'false'))
   if(page==='上新日历'){
-    main.replaceChildren(calendar(items.filter(x=>!x.campaignDuplicate),new Set(state.want),{
+    loadObserver?.disconnect()
+    main.replaceChildren(calendar(collapseReports(items.filter(x=>!x.campaignDuplicate),{calendar:true}),new Set(state.want),{
       open:openDetail,name,pic,icon,envelope,initialDay:calendarDay,following:x=>has('follow',x),interest:buildInterest(items,today,state)
     }))
     return
   }
   const home=page==='发现', mine=page==='心愿单'
-  let list=items.filter(x=>home ? !x.campaignDuplicate : has(mine?shelf:'follow',x))
-  // 轮播、最新与分类共用推荐范围。独立审核预览需保留所有候选。
-  if(home&&!q&&!pilot)list=list.filter(canRecommend)
-  if(q)list=list.filter(x=>[x.title,x.brand,x.ip_name,x.displayName,x.caption,x.highlight,...x.categories,
-    ...x.facts.flatMap(f=>[...f.fields,guideLabel(f),f.text])].some(s=>s?.toLowerCase().replace(/\s+/g,'').includes(q)))
-  if(cat!=='全部')list=list.filter(x=>matches(x,cat))
-  const browse=home&&!q&&cat==='全部'&&!latest
+  let list=home ? feedItems(records,{tab,query:q,pilot,hasPhoto,today})
+    : items.filter(x=>has(mine?shelf:'follow',x))
+  if(page==='关注'&&!pilot)list=collapseReports(list.filter(x=>!x.campaignDuplicate))
+  const browse=home&&tab==='推荐'&&!q&&!pilot
   if(browse){
-    editions=pilot?[]:covers.filter(e=>list.includes(e.x))
+    editions=coverEditions(list,today,hasPhoto)
     if(slide>=editions.length)slide=0
   }
   const hero=browse&&editions.length
-  if(latest)list.sort((a,b)=>(b.date||'').localeCompare(a.date||''))
-  else if(!mine&&!q&&!pilot){
+  if(browse || (page==='关注'&&!q&&!pilot)){
     // 收藏、继续加载时固定现有次序，下次进入再更新偏好。封面顺序不随当前幻灯片变化。
     if(!keepOrder||!interests){
       const picks=hero?[...recommended.filter(x=>!editions.some(e=>e.x===x)),...editions.map(e=>e.x)]:recommended
@@ -324,6 +344,7 @@ function render(keepOrder=false){
     list=recommendations(list,interests,home)
   }
   const heading=q?'搜索结果':home?'':mine?'我的收藏':'我的关注'
+  const showFarewell=home&&!pilot&&!q&&list.length>0&&list.length<=limit
   const feed=list.slice(0,limit).map(card)
   if(browse&&feed.length>8)feed.splice(8,0,topic(list))
   const oldTabs=$('.categories .tabs')
@@ -334,21 +355,21 @@ function render(keepOrder=false){
     ${home&&!pilot?`<div class="categories">
       <button data-shift="-1" aria-label="向左滚动分类" hidden>${icon('left')}</button>
       <div class="tabs" role="group" aria-label="分类">
-      <button data-cat="全部" class="${cat==='全部'&&!latest?'on':''}">推荐</button>
-      <button id="sort" class="${latest?'on':''}">最新</button>
-      ${categories.map(c=>`<button data-cat="${c}" class="${cat===c?'on':''}">${c}</button>`).join('')}</div>
+      ${feedTabs.filter(c=>!unrated||c!=='推荐').map(c=>`<button data-cat="${c}"${c==='最新'?' id="sort"':''} aria-pressed="${tab===c}" class="${tab===c?'on':''}">${c}</button>`).join('')}</div>
       <button data-shift="1" aria-label="向右滚动分类" hidden>${icon('right')}</button>
     </div>`:''}
     <div class="grid">${feed.join('')}</div>
-    ${!list.length?pilot?'<div class="empty">暂无符合条件的候选</div>':emptyPost():''}
-    ${list.length>limit?'<button id="more">继续逛逛 ↓</button>':''}`
+    ${!list.length?pilot?'<div class="empty">暂无符合条件的候选</div>':emptyPost(q):''}
+    ${list.length>limit?'<button id="more">继续逛逛 ↓</button>':''}
+    ${showFarewell?`<p class="farewell"><img loading="lazy" src="${mediaUrl('mascot-poses/courier-wave.png')}" alt="">今天先逛到这里啦</p>`:''}`
   if(home&&!pilot)bindCategories(oldLeft,oldCategory)
+  watchMore()
 }
 function card(x){
   const saved=has('want',x)
   const label=x.categories[0]
   const caption=cardCaption(x)
-  const status=x.status.ended?'已结束':x.status.text||''
+  const status=x.status.ended?x.status.text.replace(/ .+$/,' 已结束'):x.status.text||''
   const compact=x.status.next?status.replace(/^\d{4}\./,'').replace(/^0/,''):status
   return `<article data-cat="${esc(label)}"><button data-open="${x.id}" aria-haspopup="dialog">${pic(x)}
     <strong>${esc(name(x))}</strong>${caption?`<span class="caption">${esc(caption)}</span>`:''}
@@ -383,12 +404,19 @@ function timeline(x,heading='联名时间'){
   </div>`
 }
 function guideProof(x){
+  if (x.shopping && buyingGuide(x).length) {
+    const sources=x.shopping.sources.filter(([,url])=>url!==x.url)
+    if (!sources.length) return ''
+    return `<details class="clippings proof"><summary>补充来源 · ${sources.length} 条${icon('right')}</summary>
+      ${sources.map(([label,url])=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`).join('')}
+    </details>`
+  }
   const facts=x.facts.filter(f=>f.linked)
   if(!facts.length)return ''
   const sources=x.purchase?.sources || facts
   return `<details class="clippings proof"><summary>购买依据 · ${sources.length} 条${icon('right')}</summary>
     ${sources.map((s,i)=>`<p><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${i+1}. ${esc(s.source)} ↗</a>
-      <small>${esc(s.date)} 发布 · ${esc(s.checkedAt.slice(0,10))} ${x.purchase?'人工核对':'正文匹配'}</small>
+      <small>${s.observed?'页面标示 · ':esc(s.date)+' 发布 · '}${esc(s.checkedAt.slice(0,10))} ${x.purchase?'人工核对':'正文匹配'}</small>
       ${esc(s.quote)}</p>`).join('')}
     </details>`
 }
@@ -398,13 +426,13 @@ function guideDetails(x){
   const notes=[]
   if(x.pending)notes.push('原文有更新，时间与攻略待重新核实')
   else if(x.guideProblem||x.dateWithdrawn||preview&&x.verification?.events?.length===0)notes.push('购买依据待复核')
-  else if(!events.some(e=>e.final))notes.push('结束时间待确认')
+  else if(!x.shopping&&!events.some(e=>e.final))notes.push('结束时间待确认')
   if(old)notes.push('较早的消息，请留意后续公告')
-  if(!x.purchase&&x.facts.some(f=>f.fields.includes('商品'))&&!x.facts.some(f=>f.fields.includes('价格')))notes.push('暂未核到售价')
-  if(x.category!=='game'||/商品|赠品|周边|套餐/.test(x.title)||x.facts.some(f=>f.fields.includes('商品')))notes.push('库存以实际渠道为准')
+  if(!x.shopping&&!x.purchase&&x.facts.some(f=>f.fields.includes('商品'))&&!x.facts.some(f=>f.fields.includes('价格')))notes.push('暂未核到售价')
+  if(!old && !x.shopping?.recap && (x.category!=='game'||/商品|赠品|周边|套餐/.test(x.title)||x.facts.some(f=>f.fields.includes('商品'))))notes.push('库存以实际渠道为准')
 
   const rows=buyingGuide(x)
-  const more=x.facts.filter(f=>!rows.some(([,text])=>text===f.text))
+  const more=x.shopping && x.reportedOn ? [] : x.facts.filter(f=>!rows.some(([,text])=>text===f.text))
   const excerpts=x.purchase&&x.facts.length?x.guide||[]:[]
   const original=!rows.length&&!x.facts.length&&x.title!==name(x)?x.title:''
   return `${pilot?`<p class="fineprint">${esc(x.reviewNote)}</p>`:''}
@@ -520,7 +548,7 @@ function openDetail(x,push=true){
   if(!dialog.open){
     if(push)history.pushState({guideItem:x.url},'')
     active=x
-    stampUrl=new URL(drawStamp(),import.meta.url).href
+    stampUrl=mediaUrl(drawStamp())
     current=first(x,photos(x))
     toast.classList.remove('show')
   }
@@ -537,8 +565,9 @@ function openDetail(x,push=true){
     <span class="postage" aria-hidden="true"><img src="${esc(stampUrl)}" alt=""></span>
     <svg class="postmark" aria-hidden="true" viewBox="0 0 42 20">
       <path d="M2 6Q12 0 21 5T40 4M2 11Q12 5 21 10T40 9M2 16Q12 10 21 15T40 14"/></svg>
-    <div class="byline">${icon('mail')}${esc(x.categories[0])}${x.region==='overseas'?' · 海外':''}
-      ${x.campaignLaunch?`<span>${esc(x.status.text)}</span>`:
+    <div class="byline">${icon('mail')}${esc(x.categories[0])}${(x.displayRegion||x.region)==='overseas'?' · 海外':''}
+      ${x.campaignLaunch || !x.reportedOn && /周刊.*上线日/.test(x.date_source) && x.status.events.length?`<span>${esc(x.status.text)}</span>`:
+        x.reportedOn?`<span>${esc(x.reportedOn.replaceAll('-','.'))} 官宣</span>`:
         x.date?`<span>${esc(x.date.replaceAll('-','.'))} ${/周刊.*上线日/.test(x.date_source)?'周刊标注上线':'报道'}</span>`:''}</div>
     <h2 id="detail-title">${esc(name(x))}</h2>
     <div class="postscript">${x.caption?`<strong>${esc(x.caption)}</strong>`:''}
@@ -591,7 +620,13 @@ dialog.onclose=()=>{
   history.replaceState(null,'',url)
 }
 dialog.onclick=e=>{if(e.target===dialog)$('#close').click()}
-search.oninput=()=>{page='发现';cat='全部';limit=24;render();scrollTo(0,0)}
+search.oninput=()=>{
+  page='发现'
+  tab=defaultTab
+  limit=pageSize
+  render()
+  scrollTo(0,0)
+}
 document.addEventListener('click',e=>{
   const b=e.target.closest('button')
   if(!b)return
@@ -618,10 +653,10 @@ document.addEventListener('click',e=>{
     render()
     return
   }
-  if(d.open)return openDetail(items[d.open])
+  if(d.open)return openDetail(records[d.open])
   if(d.key){
     if(pilot)return
-    const x=items[d.id],k=d.key,val=k==='follow'?x.ip_name:x.url
+    const x=records[d.id],k=d.key,val=k==='follow'?x.ip_name:x.url
     state[k]=has(k,x)?state[k].filter(v=>v!==val):[val,...state[k]]
     if(k==='got'&&has(k,x)) state.want=state.want.filter(v=>v!==x.url)
     if(k==='want'&&has(k,x)) state.got=state.got.filter(v=>v!==x.url)
@@ -629,17 +664,17 @@ document.addEventListener('click',e=>{
     if(dialog.open)openDetail(x)
     else if(k==='want')confirmSave(has('want',x))
   }else if(d.page){
-    page=b.id==='wish'&&page==='心愿单'?'发现':d.page;latest=false;search.value='';cat='全部';shelf='want';limit=24;scrollTo(0,0)
-  }else if(d.cat){cat=d.cat;latest=false;limit=24;if(b.classList.contains('topic'))scrollTo(0,0)}
-  else if(d.shelf)shelf=d.shelf
+    page=b.id==='wish'&&page==='心愿单'?'发现':d.page
+    search.value='';tab=defaultTab;shelf='want';limit=pageSize;scrollTo(0,0)
+  }else if(d.cat){tab=d.cat;limit=pageSize;if(b.classList.contains('topic'))scrollTo(0,0)}
+  else if(d.shelf){shelf=d.shelf;limit=pageSize}
   else if(d.move)return turnCover(Number(d.move))
   else if(d.shift){
     const tabs=$('.categories .tabs')
     tabs.scrollBy({left:Number(d.shift)*tabs.clientWidth*.72,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
     return
   }
-  else if(b.id==='more')limit+=24
-  else if(b.id==='sort'){cat='全部';latest=true;limit=24}
+  else if(b.id==='more')limit+=pageSize
   else return
   render(!!d.key||b.id==='more')
   if(d.key){
