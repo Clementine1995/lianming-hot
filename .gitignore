@@ -1,26 +1,49 @@
-# 依赖
+# 依赖、测试覆盖率和运行日志
 node_modules/
+/coverage/
+/.nyc_output/
+/.cache/
+*.log
+npm-debug.log*
 
-# 采集输出与生成文件（每次 npm run collect 重新生成）
+# 本地采集、审核、迁移和打包输出
 data/
+/assets/preview-data.js
 
-# 本地采集快照和审核包备份，包含原文及审核记录
-/data-backup-*/
-/pilot/local-backup-*/
+# 旧管理页导出文件和本地模型实验输入
+lianming-changes*.json
+lianming-favorites*.ics
+/sample.json
+/poster.jpg
 
-# 截图（开发过程临时产物）
+# 采集快照和审核备份，含同名压缩包
+/data-backup-*
+/data.zip
+/pilot/local-backup-*
+/pilot/local.zip
+/test/deepseek-guide/local-backup-*
+/test/deepseek-guide/local.zip
+
+# 开发截图和素材导出包。guide/ 下的封面、字体和角色原图需要入库
 shots/
+/shots.zip
 
 # WorkBuddy 本地项目数据（自动化记录、内部标记）
 .workbuddy/
 *.genie
 
-# 系统文件
+# 系统和编辑器临时文件
 .DS_Store
 Thumbs.db
 desktop.ini
+*.tmp
+*.swp
+*.swo
+*~
 
 # 环境变量 / 密钥
 .env
 .env.*
 !.env.example
+local-secrets.md
+deepseek.json
