@@ -114,7 +114,10 @@ export async function execute(args,{storage={read,save},clock=Date.now,load=file
     const rotation='rotation-'+(v.managed?(trial?'managed-trial':'managed-active'):'local')+'.json'
     const last=storage.read(rotation)
     const recent=last?.day===today?last.urls:[]
-    const result=native?await collect({batch,before,now:current(),clock,recent,sourceIds:v.sources?.split(','),
+    // 只降权近期已读且列表内容未变的品牌帖子。不沿用原文和审核，正文失败可再读。
+    const readPosts=Object.fromEntries(Object.entries(last?.readPosts??{}).filter(([,p])=>
+      p?.day<=today && Date.parse(today)-Date.parse(p.day)<3*86400000))
+    const result=native?await collect({batch,before,now:current(),clock,recent,readPosts,sourceIds:v.sources?.split(','),
       limit:Number(v.limit??100)}):{raw:imported,coverage:{imported:true,received:imported?.items?.length}}
     const {raw,coverage}=result
     pages=result.pages
@@ -122,7 +125,14 @@ export async function execute(args,{storage={read,save},clock=Date.now,load=file
     const {queue}=assemble(raw,before,null,current(),{native})
     const meta={batch,native,local:!v.managed,original:hash(old??null),originalAt:old?.readAt,source:hash({before,raw})}
     for(const [name,data] of Object.entries({before,raw,queue,discovery:coverage,scan:meta})) freeze(name,data)
-    if (native) storage.save(rotation,{day:today,urls:[...new Set([...recent,...raw.items.map(x=>x.url)])]})
+    if (native) {
+      for (const post of raw.items) if (post.sourceId==='brand-posts' && post.mediaDigest && !post.unavailable)
+        readPosts[post.url]={day:today,digest:post.mediaDigest}
+      storage.save(rotation,{day:today,urls:[...new Set([...recent,...raw.items.map(x=>x.url)])],readPosts})
+    }
+    const posts=coverage.stats?.find(s=>s.id==='brand-posts')
+    if (posts) status.brandPosts={queued:posts.queued,read:posts.read,complete:posts.complete,
+      deferred:posts.deferred,failedAccounts:posts.failures?.length??0}
     const failed=coverage.stats?.filter(s=>s.error || s.empty).map(s=>s.id)??[]
     Object.assign(status,{received:raw.items.length,complete:coverage.complete,pending:coverage.pending?.length,
       deferred:coverage.pending?.filter(x=>x.reason==='超出本批，待续读').length,posters:coverage.posters,

@@ -156,6 +156,28 @@
       "tags": ["卡通IP", "潮玩", "美妆", "限定产品", "快闪", "餐饮", "新品营销", "线下营销"]
     },
     {
+      "id": "brand-posts",
+      "type": "sina-media",
+      "tier": "discovery",
+      "name": "品牌公开动态",
+      "freshnessDays": 14,
+      "delayMs": 600,
+      "accounts": [
+        { "id": "1726303567", "name": "POPMART泡泡玛特", "cert": "北京泡泡玛特文化创意有限公司", "brand": "泡泡玛特", "role": "brand" },
+        { "id": "2422679874", "name": "彩虹集团官方号", "cert": "成都彩虹电器（集团）股份有限公司", "brand": "彩虹", "role": "brand" },
+        { "id": "2464434403", "name": "京东服饰", "cert": "京东服饰官方微博", "brand": "京东服饰", "role": "channel" },
+        { "id": "2205447082", "name": "名创优品", "cert": "名创优品（广州）有限责任公司", "brand": "名创优品", "role": "brand" },
+        { "id": "1687422352", "name": "肯德基", "cert": "肯德基中国", "brand": "肯德基", "role": "lead" },
+        { "id": "6360528436", "name": "PeetsCoffee皮爷咖啡", "cert": "皮氏咖啡（上海）有限公司", "brand": "皮爷咖啡", "role": "brand" },
+        { "id": "5355646981", "name": "谷知谷知GOOOODS", "cert": "中信书店旗下泛文娱品牌谷知谷知GOOOODS", "brand": "谷知谷知", "role": "channel" },
+        { "id": "5135807387", "name": "澳捷尔动漫毛绒世界", "cert": "青岛澳捷尔文化产业有限公司官方微博", "brand": "澳捷尔", "role": "brand" },
+        { "id": "2330209620", "name": "MAC魅可", "cert": "MAC彩妆官方微博", "brand": "MAC魅可", "role": "lead" },
+        { "id": "6395232948", "name": "FLORTTE花洛莉亚", "cert": "FLORTTE花洛莉亚官方微博", "brand": "花洛莉亚", "role": "lead" },
+        { "id": "1813387710", "name": "屈臣氏中国", "cert": "屈臣氏个人用品商店有限公司官方微博", "brand": "屈臣氏", "role": "channel" }
+      ],
+      "note": "仅在账号、认证主体和原文均核实后使用品牌自有公告。渠道号及未核实企业全名的账号只提供线索。"
+    },
+    {
       "id": "qq-weekly",
       "type": "qq-weekly",
       "tier": "review",
