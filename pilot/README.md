@@ -2,6 +2,8 @@
 
 日常使用 [独立日采手册](DAILY.md)。`npm run daily:local` 可脱离 WorkBuddy 和付费模型，从公开信源采集到本机。批次统一存入 `pilot/local/daily/<批次号>/`。日采主表只认 [admission.mjs](admission.mjs) 和同一基线，攻略与节点按 [A6 审核](DELIVERY.md) 交付。另见[图片核验](COVERS.md)、[只读试跑](WORKBUDDY-TRIAL.md)和[定时任务适配](WORKBUDDY-PATCH.md)。
 
+后续开发按[独立攻略补全实施与验收清单](GUIDE-BACKFILL.md)逐项推进。先做离线缺口清单，再验证提取、审批、展示和回退。下文命令仍用于现有流程。
+
 ## 日采与复核
 
 - `npm run daily:scan` 开始一批，`npm run daily -- --plan --batch <批次号>` 冻结计划。单批最多 100 篇，缺口可同日补读。每日预算和回退详见 [DAILY.md](DAILY.md)。
