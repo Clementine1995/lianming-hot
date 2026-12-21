@@ -6,7 +6,9 @@
 
 ## 日采与复核
 
-- `npm run daily:scan` 开始一批，`npm run daily -- --plan --batch <批次号>` 冻结计划。单批最多 100 篇，缺口可同日补读。每日预算和回退详见 [DAILY.md](DAILY.md)。
+下载或拉取本分支后，双击打开 [2026 年 12 月 21 日未入库候选复测明细](reports/2026-12-21-candidates.html)，可离线筛选 216 条候选并导出 CSV。该清单来自当晚第二次复测，和定时任务的正式入库回执分开统计。
+
+- `npm run daily:scan` 开始一批，`npm run daily -- --plan --batch <批次号>` 冻结计划。默认只采新增，按每组 100 篇连续读取全部符合条件的新稿，统一查重和核验。跨日续读、可选补缺、每日预算和回退详见 [DAILY.md](DAILY.md)。
 - 仅明确获准后使用 `npm run pilot:daily:live -- --batch <批次号>`，等同 `node pilot/daily.mjs --live --batch <批次号>`。官方客户端在本机私有 `.env` 读取 LLM_MODEL、LLM_BASE_URL 和 LLM_API_KEY。另需 `pilot/local/deepseek.json` 设置 collect 为 true，可用 perRunLimit 降低单轮上限。旧 `npm run collect` 与 `npm run collect:review` 只走离线模型缓存复核。
 - `npm run pilot:test` 使用合成材料和内存 PostgreSQL，不读生产密钥。保留原始样本的本机可用 `npm run daily:replay` 区分存量补缺和模拟新增。
 

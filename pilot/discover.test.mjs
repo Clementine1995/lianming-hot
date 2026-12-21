@@ -135,7 +135,7 @@ test('全量留额补掉出列表的缺口，已读降权，撤回、已结束�
     old(504,{end_date:'2026-12-12'}),old(505,{url:'https://host.home/a'}),old(506,{region:'overseas'}),
     old(507,{omit:true}),old(508,{guide:[{}]})],
     details:[{collab_id:501,state:'withheld'},{collab_id:502,state:'published'}]}
-  const args={...options,before:base,sources:[{id:'socialbeta-index',type:'socialbeta',name:'SocialBeta',
+  const args={...options,before:base,includeGaps:true,sources:[{id:'socialbeta-index',type:'socialbeta',name:'SocialBeta',
     url:'https://socialbeta.com/campaign'}],read:async u=>u.endsWith('/campaign')?
       [701,702,703,704,705,706].map(i=>list('/campaign/'+i)).join(''):article}
   const ids=s=>s.raw.items.map(x=>Number(x.url.split('/').at(-1)))
@@ -179,7 +179,7 @@ test('已导入普通攻略但缺活动节点时仍复读，只补日历，不�
   const detail={collab_id:22,state:'published',import_batch:'earlier',guide:[{text:body,fields:['商品'],url,source:'正文',date}],
     images:[],events:[],checked_at:null}
   const baseline={...before,items:[main],details:[detail]}
-  const scan=opts=>discover({...options,before:baseline,read,sourceIds:['socialbeta-index'],...opts})
+  const scan=opts=>discover({...options,before:baseline,includeGaps:true,read,sourceIds:['socialbeta-index'],...opts})
   const {raw}=await scan()
   assert.equal(raw.items.length,1)
   const {pool}=assemble(raw,baseline,null,now)
@@ -211,7 +211,7 @@ test('存量关联报道不占正文名额，补缺仍按原主链接，后续�
     const base={...before,items:[{id:500,title,url:main,pub_date:date,brand:'新雨茶馆',
       ip_name:'风灯邮局',region:'cn',also_urls}]}
     const calls=[]
-    const args={...options,before:base,sources:[source],limit:3,read:async u=>{
+    const args={...options,before:base,includeGaps:true,sources:[source],limit:3,read:async u=>{
       if (u===source.url) return entries
       calls.push(u)
       return article

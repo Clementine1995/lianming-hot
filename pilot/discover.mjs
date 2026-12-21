@@ -22,6 +22,7 @@ import {readPublisher,publisherProof} from './publishers.mjs'
 import {parseMediaPost} from '../src/sina-media.js'
 import {brandProof} from './brand-proof.mjs'
 import {proposalIssue,onHold,physical,reportedRelease,reportDays} from './admission.mjs'
+import {rotationQueue,chunkSize,deferredReason} from './rotation.mjs'
 
 const config=JSON.parse(readFileSync(new URL('../sources.json',import.meta.url)))
 const accounts=new Map(config.sources.find(s=>s.id==='brand-posts')?.accounts.map(a=>[a.id,a]))
@@ -189,10 +190,10 @@ function schedule(rows,recent,limit,today) {
 }
 
 // 采集器、解析器和主链接共用 sources.json。各源单独计数，失败不自动改判为零条成功。
-export async function discover({batch,before,now=Date.now(),read=publicHtml,sourceIds,limit=100,recent=[],readPosts={},
-  delayMs,clock=Date.now,sources=config.sources,inspectPoster=inspectNotice}) {
+export async function discover({batch,before,now=Date.now(),read=publicHtml,sourceIds,limit,recent=[],prior={},
+  includeGaps=false,checkpoint,keepPages=true,delayMs,clock=Date.now,sources=config.sources,inspectPoster=inspectNotice}) {
   const today=shanghai(now)
-  if (!Number.isInteger(limit) || limit<1 || limit>100) throw Error('正文批次上限为 1–100 篇')
+  if (limit!==undefined && (!Number.isSafeInteger(limit) || limit<1)) throw Error('正文读取限额须为正整数')
   if (sourceIds!==undefined && (!Array.isArray(sourceIds) || new Set(sourceIds).size!==sourceIds.length))
     throw Error('信源列表无效')
   if (!Array.isArray(recent) || !recent.every(x=>typeof x==='string')) throw Error('已读链接列表无效')
@@ -208,7 +209,10 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
   }))
   const details=new Map(before.details.map(x=>[x.collab_id,x]))
   const pending=[],seen=new Map(),queues=[],stats=[],items=[],pages=new Map()
-  const gaps={enabled:!sourceIds,excluded:{},fromSnapshot:0,scheduled:0,read:0,complete:0}
+  const gaps={enabled:includeGaps && !sourceIds,excluded:{},fromSnapshot:0,scheduled:0,read:0,complete:0}
+  const rotation=rotationQueue({prior,today,key,known:history.known,sources,
+    valid:url=>typeof url==='string' && safeLink(url) && (allowed(url) || postUrl(url))})
+  const listed=new Set()
   for (const s of wanted) {
     const stat={id:s.id,raw:0,queued:0,duplicate:0,blocked:0}
     stats.push(stat)
@@ -223,8 +227,9 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
       const link=s.url||s.urlTemplate||s.issues?.[0]
       if (!info.url || badPath.test(info.url) || !URL.canParse(info.url,link)) {stat.blocked++;continue}
       const url=new URL(info.url,link).href.replace(/^http:\/\//,'https://')
+      listed.add(key(url))
       const old=known.get(key(url))
-      if (s.type==='sina-media' && old) {stat.duplicate++;continue}
+      if (old && (!includeGaps || s.type==='sina-media')) {stat.duplicate++;continue}
       // 存量补缺只读主链接。已合并的报道不占新稿名额，也不能代替主文。
       if (!old && history.known(url)) {stat.duplicate++;continue}
       const row={...info,url,sourceId:s.id,existing:!!old}
@@ -245,7 +250,6 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
         continue
       }
       if (old) row.url=old.url
-      if (row.mediaDigest && readPosts[url]?.digest===row.mediaDigest) previously.add(key(url))
       seen.set(key(url),row)
       stat.queued++
       q.push(row)
@@ -254,6 +258,18 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
   }
   const candidates=[]
   while(queues.some(q=>q.length)) for(const q of queues) if(q.length) candidates.push(q.shift())
+  // 掉出列表的普通文章只能用网址重读，标题、日期、正文都要来自本日详情。
+  // 品牌认证、图文卡片或本轮已被拒的列表项不能绕过本轮列表核实。
+  for (const [id,p] of rotation.waiting) {
+    const s=wanted.find(x=>x.id===p.sourceId)
+    if (!s || seen.has(id)) continue
+    if (listed.has(id) || !allowed(p.url) || ['sina-media','scla','scla-news','digest'].includes(s.type) ||
+        s.tier==='review' || sourceOf(p.url)==='新创华') {
+      rotation.stats.awaitingList++
+      continue
+    }
+    candidates.push({url:p.url,source:sourceOf(p.url),sourceId:s.id,fromQueue:true,existing:false})
+  }
   if (gaps.enabled) for (const old of known.values()) {
     if (seen.has(key(old.url))) continue
     const row={url:old.url,title:old.title,date:old.pub_date,source:sourceOf(old.url),sourceId:'gap',
@@ -264,11 +280,23 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
     gaps.fromSnapshot++
   }
   gaps.scheduled=candidates.filter(x=>x.existing).length
-  const tasks=schedule(candidates,previously,limit,today)
-  for(const row of tasks.slice(limit)) pending.push({url:row.url,title:row.title,reason:'超出本批，待续读',sourceId:row.sourceId})
-  const selected=tasks.slice(0,limit)
+  const groups=Map.groupBy(candidates,row=>rotation.classify(row))
+  const changed=groups.get('changed')??[]
+  const waiting=groups.get('waiting')??[]
+  const entry=r=>rotation.waiting.get(key(r.url))
+  waiting.sort((a,b)=>Number(entry(a).retry)-Number(entry(b).retry) || entry(a).since.localeCompare(entry(b).since))
+  const fresh=groups.get('new')??[]
+  const count=limit??candidates.length
+  const tasks=[...changed,...waiting,...schedule(fresh,previously,Math.max(0,count-changed.length-waiting.length),today)]
+  for(const row of tasks.slice(count)) pending.push({url:row.url,title:row.title,reason:deferredReason,sourceId:row.sourceId})
+  const selected=tasks.slice(0,count)
+  rotation.stats.resumed=selected.filter(row=>entry(row) && !entry(row).retry).length
+  rotation.stats.retried=selected.filter(row=>entry(row)?.retry).length
+  // 先持久化待办链接。中断时重新核读，不留半份已核准的原稿。
+  for (const row of tasks) rotation.enqueue(row)
+  if (tasks.length) checkpoint?.(rotation.state())
   const cards=Map.groupBy(candidates.filter(x=>x.sourceId==='scla-news'),x=>x.image_url)
-  for(const row of selected) {
+  async function readOne(row) {
     const {url,title,date,source,brand,ip_name,region,sourceId,conflict}=row
     const doc={url,title,date,source,brand,ip_name,region,sourceId,conflict,public:true}
     try {
@@ -277,12 +305,14 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
       const html=await read(url)
       // 存量主表只提供入口。不把主表的标题、时间或描述当作本次读到的原文。
       const parsed=sourceId==='brand-posts'?parseMediaPost(html,row,accounts.get(row.accountId)):
-        articleBody(html,sourceId==='gap'?{url}:row)
+        articleBody(html,sourceId==='gap' || row.fromQueue?{url}:row)
       if (parsed.notice) {
         parsed.notice=cards.get(parsed.notice.card)?.length===1 && !conflict
           ? await inspectPoster(parsed.notice) : undefined
       }
       if ((!parsed.body && !parsed.notice) || !parsed.title || !day(parsed.date)) throw Error('正文、标题或报道日期缺失')
+      if (row.fromQueue && usable({...row,title:parsed.title,date:parsed.date},wanted.find(s=>s.id===sourceId),today))
+        throw Error('续读原文未通过本日入口检查')
       if (parsed.date>today || day(row.date) && parsed.date!==row.date &&
           !/前|刚刚|昨天|今天/.test(row.dateRaw||'')) doc.dateConflict=true
       if (privateText(parsed.title) || privateText(parsed.body)) throw Error('敏感信息')
@@ -293,7 +323,7 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
         if (proof && !privateText(proof.quote)) doc.publisher=proof
       }
       if (!row.existing) doc.lead=leadPhoto(html,doc)
-      pages.set(url,html)
+      if (keepPages) pages.set(url,html)
     } catch(e) {
       doc.unavailable=true
       doc.failure=Number.isInteger(e.status)?'HTTP '+e.status:
@@ -309,15 +339,32 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
     }
     items.push(doc)
   }
+  const chunks=[]
+  for (let offset=0;offset<selected.length;offset+=chunkSize) {
+    const part=selected.slice(offset,offset+chunkSize)
+    for (const row of part) await readOne(row)
+    const docs=items.slice(offset)
+    // 分组只保存读取进度和待办链接。最终新增、跨组冲突及图片仍由整批统一核对。
+    const checked=clock()
+    if (shanghai(checked)!==today) throw Error('分组核验跨日，请重新采集')
+    const {queue}=assemble({batch,items:docs},before,null,checked,{native:true})
+    const ready=new Set(queue.filter(x=>x.stage==='new' && !x.reason).map(x=>x.url))
+    for (const [i,row] of part.entries()) rotation.record(row,docs[i],ready.has(row.url))
+    chunks.push({read:docs.length,complete:docs.filter(d=>d.body && !d.unavailable).length,
+      failed:docs.filter(d=>d.unavailable).length})
+    if (offset+part.length<selected.length) checkpoint?.(rotation.state())
+  }
   const repeated=selected.filter(x=>previously.has(key(x.url))).length
   const media=stats.find(x=>x.id==='brand-posts')
   if (media) {
     const posts=items.filter(x=>x.sourceId==='brand-posts')
     media.read=posts.length
     media.complete=posts.filter(x=>!x.unavailable).length
-    media.deferred=media.queued-media.read
+    media.deferred=tasks.slice(count).filter(r=>r.sourceId==='brand-posts').length
+    media.unchanged=media.queued-media.read-media.deferred
   }
-  return {raw:{batch,items},pages,coverage:{stats,pending,gaps,repeated,received:items.length,
+  return {raw:{batch,items},pages,progress:rotation.state(),coverage:{stats,pending,gaps,repeated,chunks,
+    rotation:rotation.stats,received:items.length,
     complete:items.filter(x=>!x.unavailable && !!x.body).length,
     posters:items.filter(x=>x.notice).length}}
 }
@@ -359,7 +406,7 @@ function unsafeReview(value) {
 
 // 每一个主稿都计入队列。审核者只提供可回溯证据，不能用白名单挑选送审对象、分级或指定指纹。
 export function assemble(raw,before,checks,now=Date.now(),{native=false}={}) {
-  if (!Array.isArray(raw?.items) || raw.items.length>100 || !raw.batch ||
+  if (!Array.isArray(raw?.items) || !native && raw.items.length>100 || !raw.batch ||
       checks && (checks.batch!==raw.batch || !Array.isArray(checks.items))) throw Error('批次、原稿或核验文件格式有误')
   const known=new Map(before.items.map(x=>[key(x.url),x]))
   const reviews=new Map((checks?.items||[]).map(x=>[x.url,x]))

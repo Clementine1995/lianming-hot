@@ -77,7 +77,8 @@ export function makeInput(pool,snapshot,now=Date.now()) {
   const known=index(snapshot.items)
   const details=new Map(snapshot.details.map(x=>[x.collab_id,x]))
   const targets=new Map()
-  const seen=new Set(pool.items.map(x=>canonical(x?.url)))
+  // 统一索引每个主链接的全部原稿，避免多批合并后逐篇反复解析整池 URL。
+  const documents=Map.groupBy(pool.items,x=>canonical(x?.url))
   const proposed=new Map()
   for (const r of pool.proposed) {
     const url=canonical(r.url)
@@ -95,7 +96,7 @@ export function makeInput(pool,snapshot,now=Date.now()) {
   }
   for (const r of publicData(snapshot).items) {
     const d=details.get(r.id)
-    if (!seen.has(canonical(r.url)) && !proposed.has(canonical(r.url))) continue
+    if (!documents.has(canonical(r.url)) && !proposed.has(canonical(r.url))) continue
     const blocked=r.omit || d && d.state!=='published'?'已撤回或暂停':
       r.guide.length || d?.guide?.length?'已有攻略':undefined
     add(r,'gap',blocked)
@@ -103,7 +104,7 @@ export function makeInput(pool,snapshot,now=Date.now()) {
   for (const r of pool.proposed) {
     if (targets.has(canonical(r.url)) && targets.get(canonical(r.url)).stage==='gap') continue
     const blocked=!allowed(r.url)?'非公开单篇白名单地址':known.known(r.url)?'命中已有记录的关联网址':
-      proposalIssue(r,pool.items.filter(x=>canonical(x?.url)===canonical(r.url)),now)
+      proposalIssue(r,documents.get(canonical(r.url))??[],now)
     add(r,'new',blocked)
   }
   const items=pool.items.filter(x=>targets.has(canonical(x?.url))).map(x=>{

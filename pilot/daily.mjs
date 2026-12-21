@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util'
 import { hash,locked,read,save,shanghai } from './store.mjs'
 import { loadLedger,totals,callLimit,yuan } from './ledger.mjs'
 import { assemble,discover } from './discover.mjs'
+import { priorRotation,listDaily,deferredReason } from './rotation.mjs'
 import {prepareCovers} from './covers.mjs'
 import { checkId,dailyBatch,historyIndex } from './batch.mjs'
 import { checkedSnapshot,planDelivery } from './delivery.mjs'
@@ -41,9 +42,9 @@ function offlineLedger(storage) {
   return {ledger:{},notice:'未配置模型账本，仅离线处理'}
 }
 
-export async function execute(args,{storage={read,save},clock=Date.now,load=file,collect=discover,
+export async function execute(args,{storage={read,save,listDaily},clock=Date.now,load=file,collect=discover,
   model,images={}}={}) {
-  const {values:v}=parseArgs({args,options:Object.fromEntries([['no-images',{type:'boolean'}],...actions.map(k=>[k,{type:'boolean'}]),
+  const {values:v}=parseArgs({args,options:Object.fromEntries([['no-images',{type:'boolean'}],['include-gaps',{type:'boolean'}],...actions.map(k=>[k,{type:'boolean'}]),
     ...strings.map(k=>[k,{type:'string'}])])})
   const modes=actions.filter(k=>v[k])
   if (modes.length!==1) throw Error('一次请选择一个操作 --'+actions.join(' / --'))
@@ -52,7 +53,7 @@ export async function execute(args,{storage={read,save},clock=Date.now,load=file
   const allowed=scan?['batch','from','sources','limit',...(v.scan?['managed']:[])]:
     v['init-local']?['from']:v.check?[]:v.live?['batch','max-calls']:['batch']
   if (v['no-images'] && !(v.plan || v['local-run']) || strings.some(k=>v[k]!==undefined && (!allowed.includes(k)||!v[k].trim())) ||
-      v.from && (v.sources||v.limit)) throw Error('操作与参数不匹配')
+      v.from && (v.sources||v.limit) || v['include-gaps'] && (!scan || v.from)) throw Error('操作与参数不匹配')
   const today=shanghai(clock())
   const current=()=>{const n=clock(); if(shanghai(n)!==today) throw Error('运行跨日，须重新核读'); return n}
   const status={mode,day:today,calls:0,cloudWrites:0}
@@ -112,13 +113,14 @@ export async function execute(args,{storage={read,save},clock=Date.now,load=file
     // 试跑读过的文章仍须在正式任务中重新核读。旧 managed 游标未区分两种用途，保留但不沿用。
     const trial=/^\d{4}-\d\d-\d\d-trial/i.test(batch)
     const rotation='rotation-'+(v.managed?(trial?'managed-trial':'managed-active'):'local')+'.json'
-    const last=storage.read(rotation)
-    const recent=last?.day===today?last.urls:[]
-    // 只降权近期已读且列表内容未变的品牌帖子。不沿用原文和审核，正文失败可再读。
-    const readPosts=Object.fromEntries(Object.entries(last?.readPosts??{}).filter(([,p])=>
-      p?.day<=today && Date.parse(today)-Date.parse(p.day)<3*86400000))
-    const result=native?await collect({batch,before,now:current(),clock,recent,readPosts,sourceIds:v.sources?.split(','),
-      limit:Number(v.limit??100)}):{raw:imported,coverage:{imported:true,received:imported?.items?.length}}
+    const prior=native?priorRotation(storage,rotation,today):{}
+    const recent=prior.day===today?prior.urls:[]
+    const checkpoint=progress=>storage.save(rotation,{version:2,day:today,urls:recent,...progress})
+    // 默认只读新增。补缺须显式选择，且本机采集模型已启用。扫描本身绝不付费。
+    const includeGaps=!!v['include-gaps'] && storage.read('deepseek.json',{})?.collect===true
+    const result=native?await collect({batch,before,now:current(),clock,recent,prior,checkpoint,includeGaps,
+      keepPages:!!v['local-run'],sourceIds:v.sources?.split(','),limit:v.limit===undefined?undefined:Number(v.limit)}):
+      {raw:imported,coverage:{imported:true,received:imported?.items?.length}}
     const {raw,coverage}=result
     pages=result.pages
     if (raw?.batch!==batch) throw Error('导入的批次号不符')
@@ -126,18 +128,22 @@ export async function execute(args,{storage={read,save},clock=Date.now,load=file
     const meta={batch,native,local:!v.managed,original:hash(old??null),originalAt:old?.readAt,source:hash({before,raw})}
     for(const [name,data] of Object.entries({before,raw,queue,discovery:coverage,scan:meta})) freeze(name,data)
     if (native) {
-      for (const post of raw.items) if (post.sourceId==='brand-posts' && post.mediaDigest && !post.unavailable)
-        readPosts[post.url]={day:today,digest:post.mediaDigest}
-      storage.save(rotation,{day:today,urls:[...new Set([...recent,...raw.items.map(x=>x.url)])],readPosts})
+      checkpoint({...result.progress,urls:[...new Set([...recent,...raw.items.map(x=>x.url)])]})
+      status.chunks=coverage.chunks
+      status.rotation=coverage.rotation
+      status.gapReads=coverage.gaps?.read
+      status.includeGaps=includeGaps
     }
     const posts=coverage.stats?.find(s=>s.id==='brand-posts')
     if (posts) status.brandPosts={queued:posts.queued,read:posts.read,complete:posts.complete,
-      deferred:posts.deferred,failedAccounts:posts.failures?.length??0}
+      deferred:posts.deferred,unchanged:posts.unchanged,failedAccounts:posts.failures?.length??0}
     const failed=coverage.stats?.filter(s=>s.error || s.empty).map(s=>s.id)??[]
     Object.assign(status,{received:raw.items.length,complete:coverage.complete,pending:coverage.pending?.length,
-      deferred:coverage.pending?.filter(x=>x.reason==='超出本批，待续读').length,posters:coverage.posters,
+      deferred:coverage.pending?.filter(x=>x.reason===deferredReason).length,posters:coverage.posters,
       failedOrEmpty:failed,needsCheck:queue.filter(x=>x.reason).length})
-    const unreadable=native && !coverage.complete && !coverage.posters
+    const idle=native && !raw.items.length && !!coverage.stats?.some(s=>s.raw>0)
+    if (idle) status.noNewCandidates=true
+    const unreadable=native && !idle && !coverage.complete && !coverage.posters
     if (v.scan || unreadable) return {...status,stopped:unreadable?'无可核读正文，请查 discovery.json':undefined}
   }
 
@@ -293,7 +299,7 @@ export async function main(args=process.argv.slice(2)) {
     if (+process.versions.node.split('.')[0]<24) throw Error('请使用 Node.js 24 或更高版本')
     const result=await locked(()=>execute(args))
     console.log(JSON.stringify(result,null,2))
-    if (result.stopped && result.mode==='live' || result.received===0 || result.complete===0 && !result.posters || result.complete===false || result.displayMatches===false ||
+    if (result.stopped && result.mode==='live' || !result.noNewCandidates && (result.received===0 || result.complete===0 && !result.posters) || result.complete===false || result.displayMatches===false ||
         result.held || result.mode==='details' && !result.details) process.exitCode=2
   } catch(e) {
     // 不打印正文、凭据、响应、SQL 或解析器回显的 JSON。

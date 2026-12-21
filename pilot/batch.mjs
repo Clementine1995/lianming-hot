@@ -14,8 +14,10 @@ export async function processBatch(input,{batch,now=Date.now(),base,ledger,excer
   live=false,maxCalls=100,model={},decisions}={}) {
   const today=shanghai(now)
   checkId(batch,today)
-  if (input?.batch!==batch || !Array.isArray(input.items) || input.items.length>100)
-    throw Error('请核对批次号及 items 数组，单批最多 100 篇')
+  if (input?.batch!==batch || !Array.isArray(input.items)) throw Error('请核对批次号及 items 数组')
+  // 日采按同一快照汇总多批正文，重复与冲突在整批判断。旧入口的散稿仍限制 100 篇。
+  if (input.items.length>100 && (!Array.isArray(input.targets) || !base?.snapshotHash ||
+      input.baseline!==base.snapshotHash)) throw Error('超过 100 篇须有同批快照和日采目标')
   callLimit({},maxCalls)
   const inputHash=hash(input)
   if (decisions && (live || decisions.batch!==batch || decisions.inputHash!==inputHash))
@@ -57,7 +59,7 @@ export function historyIndex(snapshot) {
   // 正式选稿和离线复核始终使用同批原始快照，避免旧基线把刚入库的主文判作新增。
   if (snapshot!==undefined) {
     if (!Array.isArray(snapshot?.items) || (!snapshot.items.length && snapshot.local!==true)) throw Error('同批主表基线缺失')
-    return index(snapshot.items)
+    return {...index(snapshot.items),snapshotHash:hash(snapshot)}
   }
   const base=baseline()
   if (!base.count) throw Error('缺少本机历史基线，不能按空库运行')
