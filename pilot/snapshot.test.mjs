@@ -71,3 +71,9 @@ test('正式包本地快照预览不查询云端，不开放旧管理页、任�
   assert.match((await call('/v-local/app.js')).body,/本地快照/)
   assert.match(asset.body.toString(),/云端读取/)
 })
+
+test('B5 旧两表仍可只读预览，缺关系的 v2 和误放在主表的待核项不能向浏览器提供',()=>{
+  assert.equal(snapshotForPreview(snapshot).details.length,1)
+  assert.throws(()=>snapshotForPreview({...snapshot,schemaVersion:2,access:'management'}),/v2/)
+  assert.throws(()=>snapshotForPreview({...snapshot,items:[{...row,state:'pending'},snapshot.items[1]]}),/未发布/)
+})

@@ -2,31 +2,48 @@
 import {isRumor} from '../src/collect.js'
 import {brandVariants,canonicalBrand,canonicalIp,ipVariants,isBrandName} from '../src/dicts.js'
 import {isEntityLike} from '../src/split.js'
-import {inactive,onHold,proposalIssue,reportDays} from './admission.mjs'
+import {inactive,onHold,proposalIssue,reportDays,virtualOnly} from './admission.mjs'
 import {marketOf} from './market.mjs'
+import {classifyPublisher} from './evidence.mjs'
 import {day,shanghai} from './store.mjs'
+import {singleScene,citedLines} from './recognition-protocol.mjs'
 
 const text=s=>typeof s==='string' && !!s.trim()
 const goods=/手办|盲盒|公仔|毛绒|玩偶|挂件|摆件|积木|玩具|徽章|钥匙扣|卡牌|礼盒|周边|套餐|饮品|咖啡豆|保温杯|陶瓷杯|马克杯|背包|服饰|运动鞋|短袖|手表|暖手宝|立牌|口红|彩妆|香水|卫衣|手机壳/
 const launch=/推出|开售|发售|上市|开卖|上架|预售|上线|上新/
+// 官宣语义：合作已由一方公开宣布。要求「官宣/宣布/官方公布」等明确动作，或「正式+发布动词」。
+const announced=/官宣|宣布|官方(?:正式)?(?:公布|发布|确认)|正式(?:官宣|宣布|发布|公布|上线|发售|开售|推出|上市)/
 const uncertain=/未官宣|尚未|暂未|不再|不含|不在|不参与|不发售|不推出|未推出|未发售|未开售|不会|无关|否认|辟谣|并非|取消|预告|计划|预计|有望|可能|如果|希望|传言|猜测|猜想|疑似|愿望|期待|[?？]/
-const stale=/下架|售罄|售完|结束|截止|截至|限时|过期|售后|回顾|复盘|曾经|此前|上次|往期|往年|去年|上一[弹波期]|第[二三四五六七八九十2-9][弹波期]|返场|再贩|复刻|\d[日号]?\s*[至到~～—-]\s*\d/
+const stale=/下架|售罄|售完|结束|截止|截至|限时|过期|售后|回顾|复盘|曾经|此前|上次|往期|往年|去年|上一[弹波期]|返场|再贩|复刻|\d[日号]?\s*[至到~～—-]\s*\d/
 const otherActivity=/粉丝|同人|自制|网友|投稿|转发|转载|抽奖|抽选|抽取|抽送|抽签|开奖|中奖|赠送|非卖品|虚拟|数字藏品|游戏内|皮肤|另有|另行|另款|另一款|其他产品|另一个/
 const generic=/品牌|伙伴|合作方|神秘|热门|人气|知名|授权|正版|角色|全新|潮玩|限量|联动|动漫|新品|游戏|明星|系列|官方|全国|门店|中国大陆|^IP$|^\d+$/i
+// 波次「第 N 弹/波」是同一企划的独立场次，不是过期信号（A13）。
+const waveRe=/第[一二三四五六七八九十百\d]+[弹波期]/
+// 不指向本场合作活动的句子（另有活动/其他产品等），不得作为市场依据。
+const scopeNoise=/另有|其他活动|其他产品|另一个|另一场|另一款|往期|上一[波弹期]/
 
 function pairOf(quote,brand) {
   // 只从发布品牌与紧邻的另一方取名。账号签名或「角色 × 角色」不形成合作关系。
+  // 允许品牌在后（反向标题「EXO × 泡泡玛特」），也允许品牌在前。
   const names=brandVariants(brand).map(RegExp.escape).join('|')
-  const licensed=new RegExp('^(?:《([^《》]{2,32})》|([\\p{L}\\p{N}· -]{2,24}?))(?:官方)?正版授权的?\\s*(?:'+names+')(?=联名|系列|限定|正式|推出)','iu').exec(quote)
-  const m=licensed || new RegExp('^(?:今日|今天|官宣[：:]?)?\\s*(?:'+names+')\\s*(×|[xX]|携手|联手|与|和|获得|获|推出)\\s*'+
-    '(?:《([^《》]{2,32})》|([\\p{L}\\p{N}· -]{2,24}?))\\s*(?=正版授权|联名|联动|合作|正式|推出|系列|限定|将于|，|,|在|于|手办|盲盒|公仔|毛绒)','iu').exec(quote)
+  const entity='(?:《([^《》]{2,32})》|([\\p{L}\\p{N}· -]{2,24}?))'
+  const licensed=new RegExp('^'+entity+'(?:官方)?正版授权的?\\s*(?:'+names+')(?=联名|系列|限定|正式|推出)','iu').exec(quote)
+  const forward=new RegExp('^(?:今日|今天|官宣[：:]?)?\\s*(?:'+names+')\\s*(×|[xX]|携手|联手|与|和|获得|获|推出)\\s*'+
+    entity+'\\s*(?=正版授权|联名|联动|合作|正式|推出|系列|限定|将于|，|,|在|于|手办|盲盒|公仔|毛绒)','iu').exec(quote)
+  const reverse=new RegExp('^(?:今日|今天|官宣[：:]?)?\\s*'+entity+'\\s*(×|[xX]|携手|联手|与|和)\\s*'+
+    '(?:'+names+')\\s*(?=联名|联动|合作|正式|推出|系列|限定|将于|，|,|在|于|手办|盲盒|公仔|毛绒)','iu').exec(quote)
+  const which=licensed?0:forward?1:reverse?2:-1
+  const m=licensed||forward||reverse
   if (!m) return
-  const other=(licensed?m[1]||m[2]:m[2]||m[3]).trim(), rest=quote.slice(m[0].length)
+  // licensed/reverse 时另一方在 × 之前，forward 时另一方在 × 之后。
+  const other=(which===1?(m[2]||m[3]):(m[1]||m[2])).trim()
+  const rest=quote.slice(m[0].length)
   if (!isEntityLike(other) || canonicalBrand(other)===brand || isBrandName(other) ||
       !/^[\p{L}\p{N}· -]+$/u.test(other) || /\s[xX]\s/.test(other) ||
       generic.test(other) || goods.test(other) || /[×《》]|\s[xX]\s/.test(rest)) return
-  if (!licensed && /^(?:获|获得|推出)$/.test(m[1]) && !rest.startsWith('正版授权')) return
-  if (!licensed && /^(?:与|和)$/.test(m[1]) && !/^(?:正式)?(?:联名|联动|合作)/.test(rest)) return
+  const joiner=which===1?m[1]:which===2?m[3]:undefined
+  if (which===1 && /^(?:获|获得|推出)$/.test(joiner) && !rest.startsWith('正版授权')) return
+  if (which!==0 && /^(?:与|和)$/.test(joiner) && !/^(?:正式)?(?:联名|联动|合作)/.test(rest)) return
   return {ip_name:canonicalIp(other),rest}
 }
 
@@ -35,11 +52,35 @@ export function brandProof(doc,account,now=Date.now()) {
       doc.sourceId!=='brand-posts' || doc.accountId!==account.id || doc.accountName!==account.name ||
       doc.cert!==account.cert || !/^https:\/\/www\.sina\.cn\/news\/detail\/\d{16}\.html$/.test(doc.url))
     return {reason:'发布账号、认证或品牌身份未核实'}
-  if (account.role!=='brand') return {reason:account.role==='channel'?'渠道上新，须补品牌或版权方依据':'账号仅供发现，须另核发布主体'}
+  if (account.role!=='brand' && !(doc.recognition && account.role==='copyright'))
+    return {reason:account.role==='channel'?'渠道上新，须补品牌或版权方依据':'账号仅供发现，须另核发布主体'}
+  // B4 A14：账号角色之外，还要按认证主体、数字 ID 与运营主体核验发布主体真实性。
+  // 同名个人号、冒用、转载不升级；认证不是公司全名或官方主体与品牌不对应时不签发。
+  const publisher=classifyPublisher(account)
+  if (!publisher.verified) return {reason:publisher.reason||'发布主体未核实'}
   const brand=canonicalBrand(account.brand),{title,body,date,url,checkedAt}=doc,today=shanghai(now)
   if (doc.public!==true || doc.snippet || doc.truncated || onHold(doc) || !text(title) || !text(body) ||
-      !day(date) || date>today || Date.parse(today)-Date.parse(date)>reportDays*86400000)
-    return {brand,reason:'非近期完整公开正文或有冲突'}
+      !day(date) || date>today)
+    return {brand,reason:'非完整公开正文或日期异常'}
+  // 14 天只划分处理优先级，不是准入截止。15–90 天保留待核（不据正文文本放行），>90 天归档。
+  // 已有独立核实的同场活动期/未来节点由结构化 start_date/end_date 走 gap 补缺路径，不在此判断。
+  const age=(Date.parse(today)-Date.parse(date))/86400000
+  if (age>90) return {brand,reason:'超过 90 天，无已核活动节点，归档'}
+  if (age>reportDays) return {brand,reason:'旧稿待核活动期，需另核同场有效节点'}
+  if (doc.recognition) {
+    const scene=singleScene(doc.recognition)
+    const party=scene?.participants.find(p=>p.role==='brand')
+    const ip=scene?.participants.find(p=>p.role==='ip')
+    if (!party || !ip || scene.announcement!=='claimed' || !scene.issuer ||
+        canonicalBrand(scene.issuer.name)!==brand || account.role==='brand' && canonicalBrand(party.name)!==brand ||
+        !scene.marketEvidence?.length) return {reason:'本场宣布主体、参与方或市场证据待核'}
+    const {refs,lines}=citedLines({participants:scene.participants,issuer:scene.issuer},body)
+    const region=scene.market
+    const official={action:'已核官宣',name:account.name,url,quote:lines.join(''),refs,date,region,checkedAt}
+    const proof={brand:canonicalBrand(party.name),ip_name:canonicalIp(ip.name),region,official}
+    const reason=proposalIssue({...proof,url,title,pub_date:date},[doc],now)
+    return reason?{reason}:proof
+  }
   const full=title+'\n'+body
   if (isRumor(full) || /未上线|未上新|未授权|未经|未上市|未上架|无授权|不会发售|不予销售|暂不|将取消|不再销售|没有发售|未确认|待定|不属实|不实消息/.test(full) ||
       otherActivity.test(full) || inactive(full))
@@ -47,31 +88,43 @@ export function brandProof(doc,account,now=Date.now()) {
   if (stale.test(full) ||
       [...full.matchAll(/(20\d\d)年/g)].some(m=>m[1]<today.slice(0,4)))
     return {brand,reason:'活动时效或波次须复核'}
-  const matches=[]
-  for (const line of body.split(/[。！？；\n]/)) {
-    const quote=line.trim()
-    if (quote.length>200 || /https?:|@|[<>]/i.test(quote)) continue
-    const pair=pairOf(quote,brand)
-    if (!pair || !goods.test(pair.rest) || !launch.test(quote)) continue
-    matches.push({...pair,quote})
-  }
-  if (matches.length!==1) return {brand,reason:'未找到唯一同句的品牌、合作对象、实物及发布动作'}
-  // 先报告缺失的合作证据，避免把库存提醒等含有「可能」的附注误报为传闻。
-  if (uncertain.test(full)) return {brand,reason:'正文含不确定或否定表述，须复核适用范围'}
-  const {ip_name,quote,rest}=matches[0]
+  // 免费回退路径：品牌帖不送模型。先找「品牌 × IP」合作双方（正/反向，双方同句是合作真实性锚），
+  // 再从全文取官宣动作、市场、商品与发售依据（可跨句，不强制同句）。
+  // 无商品、无日期时仍可建基础预告（价格、商品、日期留空）。
+  const lines=body.split(/[。！？；\n]/).map(s=>s.trim()).filter(s=>s && s.length<=200 && !/https?:|@|[<>]/i.test(s))
+  // 1. 唯一合作双方：至少一句含「品牌 × IP」（正/反向）。多个不同对象 → 待核。
+  const ipNames=[...new Set(lines.map(line=>pairOf(line,brand)).filter(Boolean).map(p=>p.ip_name))]
+  if (ipNames.length!==1) return {brand,reason:'未找到唯一同句的品牌与合作对象'}
+  const ip_name=ipNames[0]
+  // 2. 官宣语义：官宣动作或发售动作（看正文，标题只是发现线索，其措辞不得替正文）。
+  //    合作本身已由 pairOf 提取「品牌 × IP / 授权」结构保证。
+  if (!(announced.test(body) || launch.test(body)))
+    return {brand,ip_name,reason:'未找到明确官宣或发售动作'}
+  // 3. 先报告缺失的合作证据，避免把库存提醒等含有「可能」的附注误报为传闻。
+  if (uncertain.test(full)) return {brand,ip_name,reason:'正文含不确定或否定表述，须复核适用范围'}
+  // 4. 仅游戏内/虚拟联动、无实体商品：不属于实体周边联名。
+  if (virtualOnly(title,body)) return {brand,ip_name,reason:'仅游戏内联动，未证实实体活动或商品'}
   if (/×|《/.test(title) && !ipVariants(ip_name).some(n=>title.toLowerCase().includes(n.toLowerCase())))
-    return {brand,reason:'标题与实物发布句中的合作对象不一致'}
-  // 排除账号、品牌和作品名里的地名。单独的定位、配送地和另一条活动不能确定市场。
-  const {market:region,marketNote}=marketOf({body:rest})
-  const whole=marketOf({body})
-  const conflict=body.split(/[。！？；，,\n]/).some(s=>{
+    return {brand,ip_name,reason:'标题与合作对象不一致'}
+  // 5. 市场：从本活动相关句子取（排除配送地、拍摄地、作品名及「另有活动」等噪声句）。
+  const scopeLines=lines.filter(l=>!scopeNoise.test(l))
+  const whole=marketOf({body:scopeLines.join('。')})
+  if (whole.marketNote || whole.market==='unknown')
+    return {brand,ip_name,reason:'本场活动市场不明'}
+  const region=whole.market
+  const conflict=scopeLines.some(s=>{
     const m=marketOf({body:s}).market
     return m!=='unknown' && m!==region
   })
-  if (marketNote || region==='unknown' || whole.marketNote || whole.market!==region || conflict)
-    return {brand,ip_name,reason:'本场活动市场不明或有冲突'}
+  if (conflict) return {brand,ip_name,reason:'本场活动市场不明或有冲突'}
+  // 6. 波次与企划（供 A13 同场/分场依据）。「第二弹」等是独立波次，不是过期。
+  const wave=full.match(waveRe)?.[0]??null
+  const themeMatch=full.match(/属于([^。！？；，,\n]+?)(?=第[一二三四五六七八九十百\d]+[弹波期]|[。！？；，,\n]|$)/)
+  const theme=themeMatch?.[1]?.trim()||null
+  // 7. 一手官宣：引文取含双方的那一句（官宣句），跨句细节由正文与市场共同承载。
+  const quote=lines.find(line=>pairOf(line,brand))??lines[0]
   const official={action:'已核官宣',name:account.name,url,quote,date,region,checkedAt}
-  const proof={brand,ip_name,region,official}
+  const proof={brand,ip_name,region,official,...(wave?{wave}:{}),...(theme?{theme}:{})}
   const reason=proposalIssue({...proof,url,title,pub_date:date},[doc],now)
   return reason?{brand,ip_name,reason}:proof
 }

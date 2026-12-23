@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { normalizeImgUrl, publicImage } from './imgcheck.js'
 import { releaseFiles, previewHandler } from './serve-release.js'
+import { checkCollection } from '../pilot/collection-snapshot.mjs'
 
 const host='127.0.0.1', port=8323
 const identity='id title url brand ip_name pub_date region start_date end_date product'
@@ -16,10 +17,11 @@ function scalar(value) {
   if (typeof value!=='string' || hidden.test(value.normalize('NFKC'))) throw Error('公开字段包含非标量或敏感标记')
   return value
 }
-function link(url) {
+function link(url,article=false) {
   if (url===null || url==='') return url
-  if (typeof url!=='string' || !/^https?:\/\//i.test(url) ||
-      !publicImage(normalizeImgUrl(url.replace(/#(?:d\d+|pair-[\w-]+)$/,''))))
+  const anchor=article===true?/#(?:[A-Za-z][\w-]{0,63})$/:/#(?:d\d+|pair-[\w-]+)$/
+  if (typeof url!=='string' || hidden.test(url) || !/^https?:\/\//i.test(url) ||
+      !publicImage(normalizeImgUrl(url.replace(anchor,''))))
     throw Error('链接不符合公开来源要求')
   return url
 }
@@ -27,7 +29,7 @@ function pick(record,fields) {
   const out={}
   for (const field of fields.split(' ')) {
     if (!Object.hasOwn(record,field)) continue
-    out[field]=['url','image_url','image_source'].includes(field)?link(record[field]):scalar(record[field])
+    out[field]=['url','image_url','image_source'].includes(field)?link(record[field],field==='url'):scalar(record[field])
   }
   return out
 }
@@ -44,6 +46,7 @@ function event(item) {
   return out
 }
 function article(item) {
+  if (item.state!=null && item.state!=='published') throw Error('快照主表包含未发布材料')
   const out=pick(item,identity+' source category image_url collab_type tier date_source')
   if (!Number.isSafeInteger(out.id) || out.id<1 || !out.url || !out.title) throw Error('公开主记录缺少 ID、链接或标题')
   let also=item.also_urls
@@ -56,6 +59,7 @@ export function snapshotForPreview(snapshot) {
   const {items,details,readAt,detailsAvailable}=snapshot
   if (typeof readAt!=='string' || !Number.isFinite(Date.parse(readAt)) || !Array.isArray(items) ||
       !Array.isArray(details) || detailsAvailable!==true) throw Error('缺少完整快照')
+  if (snapshot.schemaVersion===2 || snapshot.relations) checkCollection(snapshot)
   const rows=items.map(article)
   const ids=new Set(rows.map(r=>r.id))
   if (ids.size!==rows.length || new Set(rows.map(r=>r.url)).size!==rows.length ||

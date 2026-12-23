@@ -1,7 +1,7 @@
 import { load } from 'cheerio'
 
 // NOWRE 的分类标签保留了合作方全名，避免把镜框型号、设计师头衔等拼进实体。
-export function parseNowre(html, sourceName) {
+export function parseNowre(html, sourceName, onTitle) {
   const $ = load(html, { xml: true })
   const rows = []
   const seen = new Set()
@@ -10,13 +10,17 @@ export function parseNowre(html, sourceName) {
     const id = field('guid').match(/^https?:\/\/nowre\.com\/\?p=(\d+)$/)?.[1]
     const url = field('link').split(/[?#]/)[0]
     const slug = url.match(/^https:\/\/nowre\.com\/[\w-]+\/(\d+)\/[^/]+\/?$/)
-    if (!id || slug?.[1] !== id || seen.has(id)) return
+    if (!id || slug?.[1] !== id) {
+      onTitle?.({reason:'RSS 编号与原文路径不符'})
+      return
+    }
 
     const dateRaw = field('pubDate')
     const timestamp = Date.parse(dateRaw)
-    if (!Number.isFinite(timestamp)) return
-    const date = new Date(timestamp + 8 * 3600000).toISOString().slice(0, 10)
+    const date = Number.isFinite(timestamp) ? new Date(timestamp + 8 * 3600000).toISOString().slice(0, 10) : null
     const title = field('title').replace(/\s+[xX]\s+/g, ' × ')
+    onTitle?.({url,title,date})
+    if (!date || seen.has(id)) return
     const parts = title.split(/×|携手/).map((s) => s.trim())
     if (parts.length !== 2 || !/^[^，。！？：:]{2,40}$/.test(parts[0])) return
     const brand = parts[0]

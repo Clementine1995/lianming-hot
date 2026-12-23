@@ -20,6 +20,17 @@ const mock={fetchHtml:async()=>page(),imageDigest:async u=>u===image?'a'.repeat(
 const assembleDocs=(items,native=true)=>assemble({batch,items},before,null,now,{native}).pool
 const check=(patch,native=true)=>planAdmissions(before,assembleDocs([{...doc,...patch}],native),now)
 
+test('14 天内正常转述，15 天旧稿仅正文线索保留待核不新增',()=>{
+  // 当天与 14 天：正常新增。
+  assert.equal(check({}).items.length,1)
+  assert.equal(check({date:'2026-12-06'}).items.length,1)
+  // 15 天旧稿：超过 14 天，正文仍有官宣+动作，但仅文本线索 → 待核，不新增。
+  const old=check({date:'2026-12-05'})
+  assert.equal(old.items.length,0)
+  assert.ok(old.skipped.some(x=>x.url===doc.url), '待核来源可查（url 保留）')
+  assert.ok(old.skipped.some(x=>x.reason), '待核原因保留')
+})
+
 test('自采单篇明确转述已官宣，只进基础计划。拒绝把媒体当一手、写日期或送商品模型',()=>{
   const pool=assembleDocs([doc])
   const {admission,input}=qualify(pool,before,now)

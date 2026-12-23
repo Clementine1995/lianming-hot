@@ -7,6 +7,8 @@ import { articleURL } from './scan.mjs'
 import { marketOf, marketOrder } from './market.mjs'
 import { inactive, onHold, physical, proposalIssue, virtualOnly } from './admission.mjs'
 import { plan } from './analyze.mjs'
+import { priorityOf } from './scheduling.mjs'
+import { singleScene } from './recognition-protocol.mjs'
 
 const paths=[
   ['游民星空',/^(?:www|shouyou|ol)\.gamersky\.com\/(?:news|hardware)\/\d{6}\/\d+\.shtml$/],
@@ -34,7 +36,15 @@ export function sourceOf(url) {
 export const allowed=url=>!!sourceOf(url)
 const canonical=url=>allowed(url) && url.startsWith('https://nowre.com/') && !url.endsWith('/')?url+'/':url
 const text=s=>typeof s==='string' && s.trim() && s.isWellFormed() && !s.includes('\0')
-export const sensitive=/api[_ -]?key|Bearer\s+\S+|(?:sk-|wbpk_)[\w-]{10,}|(?:token|sharecode|password|cookie|密钥|密码)\s*[=:]|https?:\/\/\S+\?\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?<!\d)1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)|https?:\/\/(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.|\[)|<\s*(?:script|iframe|html|body|div|img|p)\b/i
+// 标题、原稿和攻略共用。个人字段按标签及取值识别，避免误拦门店地址、微信小程序等公开渠道。
+export const sensitive=new RegExp([
+  /api[_ -]?key|Bearer\s+\S+|(?:sk-|wbpk_)[\w-]{10,}|(?:token|sharecode|password|cookie|密钥|密码)\s*[=:]/,
+  /https?:\/\/\S+\?\S+|https?:\/\/(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.|\[)|<\s*(?:script|iframe|html|body|div|img|p)\b/,
+  /[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?<!\d)1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)/,
+  /(?:(?:收货|收件|邮寄|居住|家庭|联系)地址|住址|收件人|收货人|姓名|联系人|个人微信号?|微信号|微信ID|QQ号|身份证(?:号码?)?|证件号码?|护照号码?|银行卡号)["']?(?:\s*[:=为是]|\s+)\s*\S/,
+  /(?:微信|QQ)["']?\s*[:=]\s*\S|(?:微信|QQ)(?:为|是|\s+)\s*[a-z0-9_-]+/,
+  /(?:个人微信号?|微信号|身份证号?|证件号)[a-z0-9_-]+|wxid_[a-z0-9_-]+|(?<!\d)\d{6}(?:19|20)\d{9}[\dX](?!\d)/
+].map(r=>r.source).join('|'),'i')
 const goods=/商品|单品|款式|系列|上架|上市|周边|套餐|联名款|礼盒|定价|售价|售卖|发售|预售|开售|开卖|购买|赠品|兑换|快闪店|限定款|グッズ|販売|発売/
 const no=/联名(?:信|协议|倡议|要求|声明|请愿)|请愿|猜测|未官宣|尚未公布|尚未确认|仅为猜想|洽谈|未获授权|整场已结束|活动已结束|已下架|取消发售/
 const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
@@ -53,6 +63,7 @@ function problem(x,t,today,now) {
   if (t?.end_date && t.end_date<today) return '已明确结束'
   const age=(Date.parse(today)-Date.parse(x.date))/86400000
   if (t ? age>90 && !(t.start_date>=today || t.end_date>=today) : age>2) return '超出报道窗口且无有效活动期'
+  if (x.recognition) return plan(x).skip
   const {title,body}=x
   const question=/[?？]$/.test(title)
   if (isRumor(title) || isRumor(body) || inactive(title+body) || no.test(title+body) || isNewsStory(title) ||
@@ -111,6 +122,7 @@ export function makeInput(pool,snapshot,now=Date.now()) {
     const {url,title,body,date,public:open,checkedAt,hasGuide,dateConflict,dateWithdrawn,unavailable,truncated,snippet,
       pending,conflict,withdrawn,ended}=x
     return {url,title,body,date,public:open,checkedAt,hasGuide,dateConflict,dateWithdrawn,unavailable,truncated,snippet,
+      ...(x.recognition?{recognition:x.recognition}:{}),
       pending,conflict,withdrawn,ended}
   })
   return {batch:pool.batch,baseline:hash(snapshot),targets:[...targets.values()],items,unrelated:pool.items.length-items.length}
@@ -138,10 +150,21 @@ export function select(input,today,now) {
     const {title,body,date,checkedAt}=x
     const t=targets.get(url)
     const doc={url,title,body,date,source:sourceOf(url),id:revision(x),checked:checkedAt,updated:checkedAt}
-    const market=marketOf(doc).market
-    docs.push({doc,market:market==='unknown' && ['cn','overseas'].includes(t?.region)?t.region:market,gap:t?.stage==='gap'})
+    if (x.recognition) doc.recognition=x.recognition
+    const market=singleScene(doc.recognition)?.market??marketOf(doc).market
+    docs.push({doc,market:market==='unknown' && ['cn','overseas'].includes(t?.region)?t.region:market,
+      gap:t?.stage==='gap',start_date:t?.start_date,end_date:t?.end_date})
   }
-  docs.sort((a,b)=>marketOrder(a,b) || a.gap-b.gap || b.doc.date.localeCompare(a.doc.date))
+  // 选稿顺序与调度一致：先比时间档（P0–P5），同档内再比市场（国内 > 待核 > 海外）。
+  // 只够一篇时海外 P1 先于国内 P4，同为 P1 时国内优先。
+  docs.sort((a,b)=>{
+    const pa=priorityOf({url:a.doc.url,date:a.doc.date,start_date:a.start_date,end_date:a.end_date},today).rank
+    const pb=priorityOf({url:b.doc.url,date:b.doc.date,start_date:b.start_date,end_date:b.end_date},today).rank
+    if (pa!==pb) return pa-pb
+    const m=marketOrder(a,b)
+    if (m) return m
+    return a.gap-b.gap || b.doc.date.localeCompare(a.doc.date)
+  })
   const results=[...targets].map(([url,t])=>({id:t.id,stage:t.stage,url:allowed(url)?url:undefined,
     reason:t.blocked || reasons.get(url) || (!seen.has(url)?'本轮未读主文':null)}))
   return {docs:docs.map(x=>x.doc),skipped,results}

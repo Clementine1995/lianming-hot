@@ -5,6 +5,7 @@ import { articleURL } from './scan.mjs'
 import { guideIssue } from '../guide/info.js'
 import { brandTrack, categorize } from '../src/categorize.js'
 import { fingerprint } from '../src/collect.js'
+import { singleScene } from './recognition-protocol.mjs'
 
 // 队列与审核共用同一份版本检查。空数组表示已核读但没有可摘录事实。
 export function hasExcerpt(job,note) {
@@ -25,7 +26,11 @@ export function prepareWindow(state,base,since,today) {
 
 // 两个入口分别确定允许处理的正文。WorkBuddy 同批补缺需保留已有网址，仅供对照。
 export function prepareArticles(docs,base) {
-  const jobs = docs.map(doc=>({...plan(doc),...marketOf(doc),articleId:doc.id}))
+  const jobs = docs.map(doc=>{
+    const scene=singleScene(doc.recognition)
+    const scope=scene?{market:scene.market,marketEvidence:(scene.marketEvidence??[]).map(m=>m.scope)}:marketOf(doc)
+    return {...plan(doc),...scope,articleId:doc.id}
+  })
   function resolve(ledger,excerpts={}) {
     const batch=index([])
     const rows = docs.map((doc,i)=>{
@@ -36,7 +41,7 @@ export function prepareArticles(docs,base) {
       const analysis = analyze(doc,job,cached?.usage ? cached : supplied ? {rows:note.facts} : null)
       if (supplied && analysis.method==='模型与原文核对') analysis.method='外部摘录与原文核对'
       const {market,marketEvidence,marketNote} = job
-      const item = {...doc,...analysis,requestId:job.id,market,marketEvidence,marketNote,
+      const item = {...doc,...analysis,requestId:job.requestId??job.id,market,marketEvidence,marketNote,
         needsExcerpt:!!job.id && !cached && !supplied && !doc.previous}
       const history=base.link(item)
       const match=history.kind==='未匹配' ? batch.link(item) : history

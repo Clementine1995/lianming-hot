@@ -7,7 +7,10 @@ import { publicData } from '../guide/cloud.js'
 import { info } from '../guide/info.js'
 import { statusFor } from '../guide/status.js'
 import { publicImage, isJunkImgUrl, SKIP_IMG_RE } from '../src/imgcheck.js'
-import { day, shanghai } from './store.mjs'
+import { day, hash, shanghai } from './store.mjs'
+import { snapshotForPreview } from '../src/serve-snapshot.js'
+import { keyOf, sameTables } from './activity-check.mjs'
+import { snapshotCounts, snapshotDigest } from './collection-snapshot.mjs'
 
 const q=s=>"E'"+s.replaceAll('\\','\\\\').replaceAll("'","''")+"'"
 const json=x=>q(JSON.stringify(x))+'::jsonb'
@@ -112,4 +115,164 @@ export function checkRepair(entries,snapshot,mode) {
         ![d.guide,d.events,d.images].every(x=>equal(x,[]))) throw Error('撤回不完整 #'+id)
   }
   return true
+}
+
+const operationIdOf = operation => operation?.operation_id ?? operation?.operationId ?? operation?.id ?? null
+const rowIdOf = row => row?.collab_id ?? row?.id ?? null
+const relationRows = snapshot => [
+  ...(snapshot?.relations?.collab_sources ?? []),
+  ...(snapshot?.relations?.collab_products ?? []),
+  ...(snapshot?.relations?.collection_operations ?? []),
+  ...(snapshot?.collab_sources ?? []),
+  ...(snapshot?.collab_products ?? []),
+  ...(snapshot?.collection_operations ?? []),
+]
+
+function rollbackReason(operation, current, relations) {
+  if (operation?.dependencies?.length || operation?.dependents?.length)
+    return '存在后续依赖'
+  if (current?.linked || current?.bound || current?.publishedGuide ||
+      current?.guide?.some(g => g?.linked) || current?.details?.some(d => d?.linked))
+    return '已有 linked 绑定或已发布攻略'
+  if (current?.state === 'withheld' || current?.state === 'withdrawn' || current?.withdrawn)
+    return '记录已撤回，保留撤回状态'
+  const id = rowIdOf(operation)
+  const opId = operationIdOf(operation)
+  const later = relations.some(row => rowIdOf(row) === id && operationIdOf(row) &&
+    operationIdOf(row) !== opId && row.operation_id !== operation.operation_id)
+  return later ? '存在后续引用或操作记录' : null
+}
+
+/**
+ * Build a conditional rollback plan from a write receipt and an independent
+ * current snapshot. Only rows whose complete post-write value still matches
+ * are eligible. Every other row is isolated in `skipped` and left untouched.
+ */
+export function conditionalRollbackPlan({ batch, operations, after, now = Date.now(), before, current, plan } = {}) {
+  if (plan?.schemaVersion===2) return reverseChanges(plan,before,after,current)
+  const list = Array.isArray(operations) ? operations : null
+  const currentRows = Array.isArray(after?.items) ? after.items : null
+  const skipped = [], items = [], unknown = []
+  if (!batch || !list || !currentRows) {
+    return { batch: batch ?? null, status: 'unknown', items: [], skipped: [],
+      unknown: ['缺批次、操作记录或写后快照'], checkedAt: new Date(now).toISOString() }
+  }
+  const seen = new Set(), relations = relationRows(after)
+  for (const operation of list) {
+    const opId = operationIdOf(operation)
+    const id = rowIdOf(operation)
+    const before = operation.before ?? operation.previous ?? operation.old ?? null
+    const expected = operation.after ?? operation.next ?? operation.write ?? null
+    const current = currentRows.find(row => rowIdOf(row) === id)
+    if (!opId || seen.has(opId) || operation.batch !== batch || id == null || !before || !expected || !current) {
+      unknown.push(opId ?? id ?? '(无操作 ID)')
+      continue
+    }
+    seen.add(opId)
+    const reason = rollbackReason(operation, current, relations)
+    if (reason) {
+      skipped.push({ operation_id: opId, collab_id: id, reason })
+      continue
+    }
+    if (!equal(current, expected)) {
+      skipped.push({ operation_id: opId, collab_id: id, reason: '写后版本已变化，疑似人工修改' })
+      continue
+    }
+    items.push({ operation_id: opId, collab_id: id, before, after: expected,
+      guard: { operation_id: opId, batch, expected_revision: expected.revision ?? null } })
+  }
+  const status = unknown.length ? 'unknown' : skipped.length ? items.length ? 'partial' : 'blocked' : 'ready'
+  // 原始操作记录随计划保留，回退不会删除 collection_operations 的审计历史。
+  const history = list.map(operation => ({ ...operation }))
+  const raw = { batch, operations: history, items, skipped, unknown, checkedAt: new Date(now).toISOString() }
+  return { ...raw, status, digest: hash(raw) }
+}
+
+/** Verify that an executed conditional rollback changed only the eligible rows. */
+export function verifyConditionalRollback(plan, snapshot, audit) {
+  if (plan?.schemaVersion===2) {
+    if (!sameTables(plan.expected,snapshot) ||
+        !equal(snapshotForPreview(plan.expected),snapshotForPreview(snapshot)) ||
+        !plan.items.every(x=>audit.some(a=>a.operation_id===x.operation_id && a.batch===plan.batch &&
+          a.collab_id===x.collab_id && equal(a.changes,x.changes))))
+      throw Error('回退回读主键、引用、展示或操作历史不符')
+    return {rolledBack:plan.items.length,isolated:plan.skipped.length,verified:true}
+  }
+  if (!plan || !['ready', 'partial'].includes(plan.status))
+    throw Error('回退计划状态异常')
+  const { digest, status, ...raw } = plan
+  if (!digest || digest !== hash(raw)) throw Error('回退计划摘要不符')
+  const currentRows = Array.isArray(snapshot?.items) ? snapshot.items : null
+  if (!currentRows || !Array.isArray(plan?.items) || !Array.isArray(plan?.skipped))
+    throw Error('回退回读材料缺失')
+  for (const item of plan.items) {
+    const actual = currentRows.find(row => rowIdOf(row) === item.collab_id)
+    if (!actual || !equal(actual, item.before)) throw Error('条件回退未恢复原值 #'+item.collab_id)
+  }
+  // 被隔离的记录应继续保持写后版本，回退不能顺带覆盖它们。
+  for (const item of plan.skipped) {
+    if (!currentRows.some(row => rowIdOf(row) === item.collab_id))
+      throw Error('被隔离记录缺失 #'+item.collab_id)
+  }
+  return { rolledBack: plan.items.length, isolated: plan.skipped.length, verified: true }
+}
+
+export const rollbackPlan = conditionalRollbackPlan
+
+// 以独立写后快照为基准，只反转该活动确实新增的键。共享的实体和稿件必须保留。
+function dependencies(snapshot,id) {
+  const r=snapshot.relations
+  const sources=r.collab_sources.filter(x=>x.collab_id===id).map(x=>x.source_id)
+  const entities=r.collab_participants.filter(x=>x.collab_id===id).map(x=>x.entity_id)
+  const related=x=>x.collab_id===id || x.parent_id===id || sources.includes(x.source_id) || entities.includes(x.entity_id)
+  return [snapshot.items.find(x=>x.id===id),snapshot.details.find(d=>d.collab_id===id),
+    ...Object.values(r).map(rows=>rows.filter(related))]
+}
+
+function reverseChanges(plan,before,after,current) {
+  const expected=structuredClone(current),items=[],skipped=[]
+  const tables=['collection_operations','collab_products','collab_sources','collab_participants',
+    'collection_activities','entity_aliases','entities','sources','collabs']
+  const remove=Object.fromEntries(tables.map(k=>[k,[]]))
+  const drop=(table,row)=>{
+    remove[table].push(row)
+    const list=table==='collabs'?expected.items:expected.relations[table]
+    list.splice(list.indexOf(row),1)
+  }
+  const added=(table,row)=>!before.relations[table].some(x=>keyOf(table,x)===keyOf(table,row))
+  for (const op of plan.operations) {
+    const record=after.relations.collection_operations.find(x=>x.operation_id===op.operation_id)
+    const {collab_id:id,operation_id}=record
+    const detail=current.details.find(d=>d.collab_id===id)
+    const reason=detail?.state==='withheld'?'已撤回':
+      detail?.guide.some(g=>g.linked || g.bind)?'已有 linked 绑定':
+      detail?.state==='published'?'已发布攻略':
+      !equal(dependencies(current,id),dependencies(after,id))?'人工修改、版本变化或后续引用':null
+    if (reason) {skipped.push({operation_id,collab_id:id,reason}); continue}
+    items.push(record)
+    for (const table of tables.slice(0,5)) {
+      for (const row of [...expected.relations[table]]) {
+        if (row.collab_id===id && added(table,row)) drop(table,row)
+      }
+    }
+    const main=expected.items.find(x=>x.id===id)
+    if (op.kind==='append') {
+      Object.assign(main,op.expected.main)
+      Object.assign(expected.relations.collection_activities.find(x=>x.collab_id===id),op.expected.activity)
+    } else drop('collabs',main)
+  }
+  const r=expected.relations
+  const ids=items.map(x=>x.collab_id)
+  for (const table of ['entity_aliases','entities','sources']) {
+    const source=table==='sources',field=source?'source_id':'entity_id'
+    const links=source?'collab_sources':'collab_participants'
+    for (const row of [...r[table]]) {
+      if (!added(table,row) || !after.relations[links].some(x=>ids.includes(x.collab_id) && x[field]===row[field]) ||
+          r[links].some(x=>x[field]===row[field]) || source && r.collection_candidates.some(x=>x.source_id===row.source_id)) continue
+      drop(table,row)
+    }
+  }
+  expected.counts=snapshotCounts(expected)
+  expected.digest=snapshotDigest(expected)
+  return {schemaVersion:2,batch:plan.batch,items,skipped,remove,expected}
 }

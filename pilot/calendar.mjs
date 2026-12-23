@@ -4,11 +4,13 @@ import { isRumor, isNoise, isNewsStory } from '../src/collect.js'
 import { ipVariants, brandVariants } from '../src/dicts.js'
 import { publicData } from '../guide/cloud.js'
 import { applyCalendarEvidence } from '../guide/calendar-evidence.js'
-import { inactive, isMedia, onHold } from './admission.mjs'
+import { inactive, isMedia, onHold, sceneIssue } from './admission.mjs'
 import { publicLink } from './review.mjs'
 import { sensitive } from './intake.mjs'
 import { marketOf } from './market.mjs'
+import { bodyScenes, singleScene } from './recognition-protocol.mjs'
 import { planInserts } from './insert.mjs'
+import { checkCollection } from './collection-snapshot.mjs'
 import { day, hash, index, shanghai } from './store.mjs'
 
 export const clean = (s,max=180) => typeof s==='string' && !!s.trim() && s.length<=max &&
@@ -27,7 +29,7 @@ const unverified=x=>!x || onHold(x) || !!(x.inferred || x.model || x.estimated) 
   /推定|预估|推断|模型|未核|待审|草稿|发文日|摘要|model|deepseek|estimated|inferred/i.test(
     [x.name,x.action,x.method,x.basis,x.source,x.date_source].join(' '))
 
-export function checkedSnapshot(snapshot,now=Date.now()) {
+export function checkedSnapshot(snapshot,now=Date.now(),{collection=false}={}) {
   if (!(Date.parse(snapshot?.readAt)<=now) || shanghai(snapshot.readAt)!==shanghai(now) ||
       snapshot.detailsAvailable!==true || !Array.isArray(snapshot.details)) throw Error('需要当天完整主表及可见的扩展表')
   planInserts(snapshot,[])
@@ -38,6 +40,7 @@ export function checkedSnapshot(snapshot,now=Date.now()) {
       columns.some(k=>!Object.hasOwn(d,k)) || !Number.isSafeInteger(d.revision) || d.revision<1 ||
       !['published','withheld'].includes(d.state) || ![d.guide,d.images,d.events].every(Array.isArray)))
     throw Error('扩展快照有缺列、重复或无效 ID')
+  if (collection || snapshot.schemaVersion===2 || snapshot.relations) checkCollection(snapshot)
   return {rows,details}
 }
 
@@ -63,6 +66,8 @@ function blocker(row,docs,proposals,old,view,now) {
         !iso(x.checkedAt) || Date.parse(x.checkedAt)>now || shanghai(x.checkedAt)!==today)
       return '同批主文缺失、冲突、含敏感内容或未在当日核读'
   }
+  // 已按版本绑定的正文只进入待核清单。确定日历仍由独立的一手审核和交付校验决定。
+  if (bodyScenes(docs[0].recognition)) return sceneIssue(singleScene(docs[0].recognition),row,today)
   const {body,title}=docs[0]
   if (!collaboration.test(body) || isRumor(title) || isRumor(body) || isNoise(title.replace(/[？?]$/,'')) ||
       isNewsStory(title) || inactive(title+body) || /联名信|聯名信|请愿|未官宣|未确认|未確認|未確定|傳聞/.test(body))

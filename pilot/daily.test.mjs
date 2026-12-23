@@ -49,6 +49,9 @@ test('从空站到本地展示、补节点与精确回退，重放不再取图�
   assert.equal(plan.selected,1)
   assert.equal(plan.planned,1)
   assert.equal(plan.provenCovers,1)
+  assert.equal(get('change-plan').schemaVersion,2)
+  assert.equal(get('change-plan').status,'blocked')
+  assert.equal(get('change-plan').executable,false)
   assert.equal(get('admission').items[0].base.tier,'featured')
   const reads=access.length
   assert.ok(reads>=2)
@@ -239,4 +242,50 @@ test('从完整快照迁移到独立本地站保留 ID，之后断开原存储�
   await b.scan()
   assert.equal(b.get('queue')[0].stage,'gap')
   assert.equal((await b.run('plan')).planned,0)
+})
+
+test('B3 · 独立开关、免费回退和识别后冻结，商品审核不再重发',async()=>{
+  const m=mock(),{options,data,run,get,put,requests}=m
+  const sourceId='socialbeta-index'
+  const list='<li><div class="tit"><a href="'+url+'">'+title+'</a></div><span class="date">'+date+'</span></li>'
+  const article='<div class="cont_cam"><div class="content">'+doc.body+'</div></div>'
+  options.collect=opts=>discover({...opts,delayMs:0,read:async u=>u===url?article:list})
+  data['ledger.json']={_meta:{historicalReserved:488440}}
+  data['deepseek.json']={collect:true}
+  await run('scan','--sources',sourceId)
+  await assert.rejects(run('recognize'),/单独启用/)
+  assert.equal(requests.length,0)
+  data['deepseek.json'].recognition={titles:[sourceId],bodies:[sourceId]}
+  options.model.send=async (_,p)=>{
+    if (!p) return 1000000
+    requests.push(p)
+    const {stage,documents:[{docId}]}=JSON.parse(JSON.parse(p).messages[1].content)
+    const refs=stage==='title'?[0]:[1]
+    const r={docId,type:'collab',participants:[{name:brand,role:'brand',refs},{name:ip_name,role:'ip',refs}],
+      announcement:'reported',market:'unknown',...(stage==='title'?{needsBody:false}:
+        {products:[{name:'联名陶瓷杯',priceText:'29元',refs:[2]}]})}
+    return {usage:{input:100,hit:0,output:60},rows:[{schemaVersion:1,stage,results:[r]}]}
+  }
+  assert.equal((await run('recognize')).calls,2)
+  put('checks',{batch,items:[row(get('recognition-queue')[0].version)]})
+  const planned=await run('plan','--no-images')
+  assert.deepEqual([planned.planned,planned.selected,planned.reviewed],[1,1,1])
+  assert.equal(get('evidence').candidates[0].sentences[1][1],'联名陶瓷杯售价29元。')
+  assert.equal(get('evidence').pending.length,0)
+  assert.ok(get('review').items[0].guide.some(x=>x.text.includes('29元')))
+  assert.equal((await run('live')).calls,0)
+  assert.equal(requests.length,2)
+  assert.equal((await run('plan')).inputHash,planned.inputHash)
+  get('checks').items[0].official.name+='改'
+  await assert.rejects(run('plan'),/变|不符/)
+  get('checks').items[0].official.name=official.name
+  get('recognition-queue')[0].brand='伪造'
+  await assert.rejects(run('plan'),/队列/)
+  delete data['deepseek.json']
+  const another=batch+'-free'
+  await execute(['--scan','--batch',another,'--sources',sourceId],options)
+  const free=await execute(['--plan','--batch',another,'--no-images'],options)
+  assert.equal(free.calls,0)
+  assert.equal(requests.length,2)
+  assert.ok(!JSON.stringify(data['daily/'+another+'/pool.json']).includes('recognition'))
 })

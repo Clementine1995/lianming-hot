@@ -39,13 +39,13 @@ export async function processBatch(input,{batch,now=Date.now(),base,ledger,excer
     if (result.reason) continue
     const row=rows.find(r=>r.url===result.url)
     result.status=row?.status
-    result.reviewed=!!row && !row.needsExcerpt && !!ledger[row.requestId]?.usage ||
+    result.reviewed=!!row && !row.needsExcerpt && (row.recognition?!!row.recognition.results:!!ledger[row.requestId]?.usage) ||
       row?.method==='外部摘录与原文核对'
   }
   const selected=results.filter(x=>!x.reason).length
   const coverage={targets:results.length,selected,rate:results.length?selected/results.length:null,
     reviewed:results.filter(x=>x.reviewed).length,unrelated:input.unrelated??0,results}
-  return {batch,inputHash,live,received:input.items.length,skipped,coverage,budget,totals:totals(ledger,now),...review}
+  return {batch,inputHash,live,received:input.items.length,skipped,coverage,budget,totals:totals(ledger,now,model.config),...review}
 }
 
 // 重放按正文请求指纹去重，同日新批次仍可在预算内补缺。

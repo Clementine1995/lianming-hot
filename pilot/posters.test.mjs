@@ -86,3 +86,21 @@ test('纯图片公告可冻结重放，重复执行不重取图片或产生二�
   assert.equal(files.get('site.json').items.length,1)
   assert.equal(files.has('ledger.json'),false)
 })
+
+test('A17 · OCR 为空、仅重复标题、其他品牌活动与图文矛盾均不自动签发',async()=>{
+  // OCR 为空 → 未识别，不签发。
+  const empty=await scan(html,tile,'')
+  assert.equal(empty.raw.items[0].notice.ocr,'未识别')
+  assert.equal((await plan(empty.raw)).admission.items.length,0)
+  // OCR 仅重复标题（标题截图，无独立海报信息）→ 待核，不签发。
+  const echo=await scan(html,tile,title)
+  assert.equal(echo.raw.items[0].notice.ocr,'待核')
+  assert.equal((await plan(echo.raw)).admission.items.length,0)
+  // OCR 描述其他品牌活动（图文矛盾）→ 不签发。
+  const conflict=await scan(html,tile,'清泉书店 × 海风旅途 联名背包仅日本发售')
+  assert.equal((await plan(conflict.raw)).admission.items.length,0)
+  // 正常对照：OCR 含标题双方且补充门店信息 → 已读，签发。
+  const ok=await scan(html,tile,'新雨茶馆 × 风灯邮局 联名陶瓷杯在上海门店正式上线')
+  assert.equal(ok.raw.items[0].notice.ocr,'已读')
+  assert.equal((await plan(ok.raw)).admission.items.length,1)
+})

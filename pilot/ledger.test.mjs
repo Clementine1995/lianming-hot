@@ -165,3 +165,25 @@ test('旧图文和日期评测请求按同一官方客户端校验用量，余�
   assert.equal(daily.actual,null)
   assert.equal(daily.committed,478)
 })
+
+test('B3 A11 · 低于一元按低额，结构化与攻略共用锁、次数与已结算金额',async()=>{
+  const ledger=account(),m=mock(ledger),batch=date+'-guard'
+  const recognition={batch,stage:'title',documents:[{docId:'d1',key:'key1'}]}
+  const config={dailyCapMicros:cost}
+  const send=async(k,p,objectMode)=>{
+    if (!p) return cap
+    assert.equal(objectMode,true)
+    assert.deepEqual(m.disk[job.id].recognition,recognition)
+    return await m.api.send(k,p)
+  }
+  const action=complete([{...job,recognition}],true,ledger,{...m.api,send,config})
+  await assert.rejects(complete([next],true,ledger,m.api),/并发/)
+  assert.equal((await action).calls,1)
+  assert.equal(ledger[job.id].rows,undefined)
+  assert.match((await complete([next],true,ledger,{...m.api,round:batch,maxCalls:1})).stopped,/次数/)
+  assert.match((await complete([next],true,ledger,{...m.api,config})).stopped,/预留/)
+  assert.equal(totals(ledger,first,config).daily.remaining,cost-239)
+  assert.equal(totals(ledger,first,{dailyCapMicros:cap+1}).daily.cap,cap)
+  assert.throws(()=>totals(ledger,first,{dailyCapMicros:-1}),/微元/)
+  assert.equal(m.sent,1)
+})

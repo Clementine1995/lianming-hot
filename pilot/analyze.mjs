@@ -4,6 +4,8 @@ import { extractGuide } from '../src/guide.js'
 import { isRumor } from '../src/collect.js'
 import { hash } from './store.mjs'
 import { byline, supplement } from './literal.mjs'
+import { resultToFacts } from './collection-schema.mjs'
+import { bodyInput, citedLines, sentences, singleScene } from './recognition-protocol.mjs'
 
 const changes = /撤回|撤销|作废|更正|取消发售|延期|改期|暂停发售|推迟|辟谣|中止|販売停止|お詫び|訂正/
 const commercial = /联名|联动|合作|联手|携手|跨界|联合|コラボ|タイアップ|共同企画|共同開発|×/
@@ -15,11 +17,20 @@ const instruction = '\n先判断正文有无明确、已公开的本次实体商
 
 export function plan(doc) {
   if (doc.unavailable) return {skip:'本次未读到原文'}
+  if (doc.body.length > 5200) return {skip:'长文超出单次范围'}
+  // 已识别正文只复用本版有出处的候选。缺证、失败或延期均不生成第二份付费请求。
+  if (doc.recognition) {
+    const {docId,inputHash,requestId,reason}=doc.recognition
+    const scene=singleScene(doc.recognition)
+    if (!scene || scene.docId!==docId || inputHash!==hash(bodyInput(doc)) || scene.type!=='collab' ||
+        !['claimed','reported'].includes(scene.announcement) || !scene.products?.length)
+      return {skip:reason||'缺同版合作商品依据，待核'}
+    return {lines:sentences(doc.body),requestId,scene}
+  }
   const all = doc.title + '\n' + doc.body
   if (changes.test(all)) return {skip:'变更或撤回信号'}
   if (isRumor(doc.title) || /网传|尚未官宣|暂未确认|联名信|请愿|正在洽谈|有意合作|仅为猜测|噂|未確定/.test(doc.body)) return {skip:'传闻或非合作信号'}
   if (!commercial.test(all) || !material.test(doc.body)) return {skip:'未找到实体合作线索'}
-  if (doc.body.length > 5200) return {skip:'长文超出单次范围'}
   const {lines,payload} = grouped(doc)
   const args = JSON.parse(payload)
   args.messages[0].content += instruction
@@ -90,10 +101,21 @@ function unpack(row) {
 }
 
 export function analyze(doc, job, result) {
+  if (job.scene) {
+    const {scene,lines}=job
+    const {refs,lines:evidence}=citedLines(scene,doc.body)
+    const facts=resultToFacts(scene).map(([type,subject,amount,refs])=>({
+      type,subject,amount,refs,evidence:refs.map(n=>lines[n-1])
+    }))
+    const restrictions=scene.products.flatMap(p=>p.limits??[])
+    return {names:scene.participants.map(p=>p.name),refs,evidence,facts,restrictions,
+      rules:[],rejected:[],warnings:(scene.conflicts??[]).map(c=>c.text),
+      method:'模型与原文核对',status:doc.previous?'正文已改待比':'候选'}
+  }
   const rules = job.skip ? [] : extractGuide(doc,doc.body)
   const empty = { rules, facts:[], rejected:[], names:[], warnings:[] }
   if (job.skip) return {...empty, status:job.skip}
-  const rows = result?.rows || []
+  const rows = job.rows ?? result?.rows ?? []
   const inferred = parties(job.lines,rows[0])
   const pair = inferred || parties(job.lines,byline(doc.title,job.lines))
   if (!pair) return {...empty, status:!result ? '等待模型' : result.error || (rows.length ? '合作方证据待核' : '未识别实体合作')}

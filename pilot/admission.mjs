@@ -4,13 +4,14 @@ import { parseArgs } from 'node:util'
 import { fingerprint, pairKey, isRumor, isNewsStory, isNoise } from '../src/collect.js'
 import { isJunkImgUrl, SKIP_IMG_RE } from '../src/imgcheck.js'
 import { CATEGORY_ORDER, TRACK_LABEL } from '../src/categorize.js'
-import { brandVariants, ipVariants } from '../src/dicts.js'
+import { brandVariants, ipVariants, canonicalBrand, canonicalIp } from '../src/dicts.js'
 import { verifyCollab } from '../src/verify.js'
 import { marketOf } from './market.mjs'
 import { publicLink } from './review.mjs'
 import { noticeValid } from './posters.mjs'
 import { day, shanghai, read, hash, save, locked } from './store.mjs'
 import { planInserts, identity, insert } from './insert.mjs'
+import { bodyInput, bodyScenes, citedLines, dateSupported, sentences, singleScene } from './recognition-protocol.mjs'
 
 const text=s=>typeof s==='string' && !!s.trim() && s.isWellFormed() && !s.includes('\0')
 const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
@@ -96,20 +97,66 @@ export function tierFor({pub_date,image_url},proof,today) {
   return {tier:reason.length?'archive':'featured',reason}
 }
 
-export function officialIssue(r,now) {
+// 只有活动级缺口才暂停整场。多场、多方的完整结果仍保留在识别文件中。
+export function sceneIssue(scene,row,today) {
+  if (!scene) return '多场须分开核实'
+  if (scene.type!=='collab' || !['claimed','reported'].includes(scene.announcement))
+    return '合作未确认、已撤回或非普通联名'
+  const brand=scene.participants.find(p=>p.role==='brand'),ip=scene.participants.find(p=>p.role==='ip')
+  if (scene.participants.length!==2 || !brand || !ip || norm(brand.name)===norm(ip.name) ||
+      row?.brand && canonicalBrand(row.brand)!==canonicalBrand(brand.name) ||
+      row?.ip_name && canonicalIp(row.ip_name)!==canonicalIp(ip.name)) return '参与方或角色待核'
+  if (scene.market==='mixed' || (scene.market==='unknown' ?
+      !(row?.official?.action==='已核官宣' && row.region===row.official.region && ['cn','overseas'].includes(row.region)) :
+      row?.region && scene.market!==row.region)) return '本场市场待核'
+  if (scene.events?.some(e=>e.kind==='end' && e.date && e.date<today)) return '存在已过期的结束节点，待核适用范围'
+}
+
+// 前置识别只提供动作和归属。主表日期还须有当批独立核实的同一节点、原句和来源。
+// 除日期外，还返回被确认节点对应的商品 scope，供 evidence 逐节点精确核对（同日不同商品不共享）。
+function period(o,doc) {
+  const scene=singleScene(doc?.recognition)
+  if (!scene) return {start:dateEvidence(o?.start,'start'),end:dateEvidence(o?.end,'final'),startScope:null,endScope:null}
+  const lines=sentences(doc.body)
+  function confirmed(d,kind,action) {
+    if (!d || d.kind!==kind || d.url!==o.url || !day(d.date) || !text(d.quote) || onHold(d)) return null
+    const matches=scene.events?.filter(e=>e.kind===action && e.date===d.date && dateSupported(e,true) &&
+      e.scope && (d.quote.includes(e.scope) || o.quote.includes(e.scope)) &&
+      d.quote.includes(e.raw) && e.refs.some(n=>lines[n-1]===d.quote.trim()))
+    return matches?.length===1?{date:d.date,scope:matches[0].scope}:null
+  }
+  const start=confirmed(o?.start,'start','sale'),end=confirmed(o?.end,'final','end')
+  if (start && end && start.date>end.date) return {start:null,end:null,startScope:null,endScope:null}
+  return {start:start?.date??null,end:end?.date??null,startScope:start?.scope??null,endScope:end?.scope??null}
+}
+
+function boundQuote(doc,o) {
+  if (doc.body?.includes(o.quote)) return true
+  if (o.url!==doc.url || !Array.isArray(o.refs) || !doc.body) return false
+  const scene=singleScene(doc.recognition)
+  if (!scene) return false
+  const {refs,lines}=citedLines({participants:scene.participants,issuer:scene.issuer},doc.body)
+  return hash(refs)===hash(o.refs) && lines.join('')===o.quote
+}
+
+export function officialIssue(r,now,doc) {
   const today=shanghai(now),o=r.official
+  const scene=singleScene(doc?.recognition)
   const licensing=r.collab_type==='licensing' && !r.brand
   if (![r.ip_name,...(licensing?[]:[r.brand])].every(text)) return '需核实双方'
   // 发布主体和引文真实性必须由受信端打开一手页复核。这里仅验结构、双方和时效。
-  if (onHold(r) || stopped.test(r.title)) return '待核、冲突、已结束或撤回'
+  if (onHold(r) || !scene && stopped.test(r.title)) return '待核、冲突、已结束或撤回'
   if (o?.action!=='已核官宣' || !text(o.name) || !publicLink(o.url) || isMedia(new URL(o.url).hostname) ||
       !recent(o.checkedAt,now) || !day(o.date) || o.date>today || o.region!==r.region ||
-      !text(o.quote) || o.quote.length>200 || isRumor(o.quote) || unconfirmed.test(o.quote) || stopped.test(o.quote) ||
-      !(collaboration.test(o.quote) || release.test(o.quote)) || !parties(o.quote,r))
+      !text(o.quote) || o.quote.length>200 || !parties(o.quote,r) || onHold(o) ||
+      !(scene && boundQuote(doc,o)) && (isRumor(o.quote) || unconfirmed.test(o.quote) || stopped.test(o.quote) ||
+        !(collaboration.test(o.quote) || release.test(o.quote))))
     return '缺本日核实的一手依据、双方或活动市场'
-  const start=dateEvidence(o.start,'start'),end=dateEvidence(o.end,'final')
+  const {start,end}=period(o,doc)
+  if (scene && age(r.pub_date,today)>reportDays && !(start>=today || end>=today || age(o.date,today)<=reportDays))
+    return '旧稿缺已核同场有效日期或近期公告'
   if (start===undefined || end===undefined || (start && end && start>end) ||
-      [o.start,o.end].some(e=>e && e.url!==o.url)) return '活动期非明确官宣或有冲突'
+      !scene && [o.start,o.end].some(e=>e && e.url!==o.url)) return '活动期非明确官宣或有冲突'
   if (!approximate.test(r.date_source)) {
     if ([r.start_date,r.end_date].some(d=>d!=null && !day(d)) ||
         (r.start_date && start && r.start_date!==start) || (r.end_date && end && r.end_date!==end) ||
@@ -123,18 +170,19 @@ export function officialIssue(r,now) {
 
 // 只有一手证据可继续进入攻略选稿。媒体明确转述的已宣布活动另走基础表审核。
 export function proposalIssue(r,docs,now) {
-  const missing=officialIssue(r,now)
+  const missing=officialIssue(r,now,docs[0])
   if (missing) return missing
   return articleIssue(r,docs,now)
 }
 
 function articleIssue(r,docs,now) {
-  if (!text(r.title) || isRumor(r.title) || /[吗呢][?？]$/.test(r.title) ||
-      isNoise(r.title.replace(/[?？]$/,'')) || isNewsStory(r.title) || unconfirmed.test(r.title))
+  const recognized=bodyScenes(docs[0]?.recognition)
+  if (!text(r.title) || !recognized && (isRumor(r.title) || /[吗呢][?？]$/.test(r.title) ||
+      isNoise(r.title.replace(/[?？]$/,'')) || isNewsStory(r.title) || unconfirmed.test(r.title)))
     return '标题传闻、噪声或待核'
   if (!docs.length) return '本轮未读主文'
   const licensing=r.collab_type==='licensing' && !r.brand
-  if (!licensing && !/[?？]$/.test(r.title) && !collaboration.test(r.title) &&
+  if (!recognized && !licensing && !/[?？]$/.test(r.title) && !collaboration.test(r.title) &&
       !release.test(r.title) && !parties(r.title,r)) return '标题缺合作或发布线索'
   const {official:o}=r
   for (const x of docs) {
@@ -148,11 +196,17 @@ function articleIssue(r,docs,now) {
       continue
     }
     if (!text(x.body)) return '同批主文缺失、不完整、改文或日期冲突'
-    if (isRumor(x.body) || stopped.test(x.body) || /联名信|聯名信|请愿|未官宣|未确认|未確認|未確定|傳聞/.test(x.body) ||
+    if (recognized) {
+      const scene=singleScene(x.recognition)
+      if (docs.length!==1 || x.url!==r.url || x.recognition.inputHash!==hash(bodyInput(x)) ||
+          scene?.docId!==x.recognition.docId) return '本篇识别与原文不符'
+      const reason=sceneIssue(scene,r,shanghai(now))
+      if (reason) return reason
+    } else if (isRumor(x.body) || stopped.test(x.body) || /联名信|聯名信|请愿|未官宣|未确认|未確認|未確定|傳聞/.test(x.body) ||
         !parties(x.body,r) || !release.test(x.body) || !licensing && !collaboration.test(x.body))
       return '同篇正文缺合作方、发布依据或出现终止及传闻'
-    if (/[?？]$/.test(r.title) && !physical.test(x.body)) return '问句缺实物或线下活动证据'
-    if (r.url===o?.url && !x.body.includes(o.quote) ||
+    if (!recognized && /[?？]$/.test(r.title) && !physical.test(x.body)) return '问句缺实物或线下活动证据'
+    if (r.url===o?.url && !boundQuote(x,o) ||
         o?.product!=null && (!text(o.product) || norm(o.product).length<2 || !norm(o.quote).includes(norm(o.product)) ||
           !norm(x.body).includes(norm(o.product)))) return '同篇正文与一手公告不一致'
   }
@@ -160,7 +214,10 @@ function articleIssue(r,docs,now) {
 
 // 仅程序自采单篇可走此路径。正文须明确写出哪一方已宣布什么，不能把媒体网址充作官网。
 // 报道日仅供时效排序，禁止从报道生成确定活动期、商品或日历。
+// 14 天只划分处理优先级，不是准入截止。15–90 天的旧稿继续进入复核（见 discover.usable 的 90 天窗口），
+// 仅凭正文中的日期、动作或未核模型结果不据此放行，保留待核原因与来源，交 B3/B4 核实。
 export const reportDays=14
+
 const generic=/^(?:联名款?|周边|限定|新品|品牌|系列|特别篇|多个品牌|手机|耳机|显卡|主板|鼠标|键盘|固态硬盘|显示器|手柄|礼盒|杯子|皮肤|游戏|新款|活动|合作|IP|SSD)$/i
 const doubt=/尚未|有意|待确认|未获授权|未证实|未宣布|未发布|未敲定|没有宣布|没有官宣|并非|否认|辟谣|不属实|传言|拟于|拟将|可能会|或许|将要宣布|将宣布|即将官宣|将官宣|不排除|传出|呼吁|请愿|希望联动|网友|粉丝自制|恶搞|愚人节|往年|去年|上次|曾经|已经结束|已截止|已售完|已落幕|活动已?结束|已告结束|已过期|已售罄|取消合作|不再合作/
 const announced=/官宣|宣布|官方(?:正式)?(?:公布|发布|确认)/
@@ -168,13 +225,23 @@ const launch=/推出|开售|发售|上市|上架|上线|亮相|开卖|举行|举
 
 export function reportedRelease(r,docs,now) {
   const x=docs[0],today=shanghai(now)
+  const scene=singleScene(x?.recognition)
   if (r.official || docs.length!==1 || !x?.nativeReport || x.url!==r.url || !publicLink(r.url) ||
       !isMedia(new URL(r.url).hostname) ||
-      ![r.brand,r.ip_name].every(n=>text(n) && norm(n).length>=2 && !generic.test(n.trim())) ||
-      norm(r.brand)===norm(r.ip_name) || !text(r.title) || !parties(r.title,r) ||
-      !day(r.pub_date) || r.pub_date>today || age(r.pub_date,today)>reportDays || onHold(r) ||
+      ![r.brand,r.ip_name].every(n=>text(n) && norm(n).length>=2 && (scene || !generic.test(n.trim()))) ||
+      norm(r.brand)===norm(r.ip_name) || !text(r.title) || !scene && !parties(r.title,r) ||
+      !day(r.pub_date) || r.pub_date>today || onHold(r) ||
+      age(r.pub_date,today)>reportDays ||
       r.start_date || r.end_date || r.collab_type==='licensing' || !text(x.body) || x.body.length>5200 ||
       articleIssue(r,docs,now)) return
+  if (scene) {
+    // 仅限已适配的原生报道。须能逐句定位宣布方、具体商品或发布动作及本场市场。
+    if (!scene.participants.some(p=>p.name===scene.issuer?.name) || !scene.marketEvidence?.length ||
+        !scene.products?.length && !scene.events?.some(e=>['reservation','presale','sale'].includes(e.kind) && e.scope)) return
+    const {refs,lines}=citedLines(scene,x.body)
+    return {kind:'reported-release',url:x.url,checkedAt:x.checkedAt,date:x.date,region:r.region,
+      quote:lines.join(''),refs,docId:scene.docId,fragmentId:scene.fragmentId,version:x.recognition.version}
+  }
   const full=r.title+'\n'+x.body
   if (doubt.test(full) || unconfirmed.test(full) || stopped.test(full) ||
       !verifyCollab({...r,body:x.body},true).pass) return
@@ -194,7 +261,7 @@ export function reportedRelease(r,docs,now) {
   }
 }
 
-function evaluate(r,docs,now) {
+export function evaluate(r,docs,now) {
   const today=shanghai(now)
   const {official:o,cover}=r
   const licensing=r.collab_type==='licensing' && !r.brand
@@ -208,7 +275,7 @@ function evaluate(r,docs,now) {
     const missing=proposalIssue(r,docs,now)
     if (missing) return missing
   }
-  const start_date=dateEvidence(o?.start,'start'),end_date=dateEvidence(o?.end,'final')
+  const {start:start_date,end:end_date,startScope,endScope}=period(o,docs[0])
   const coverOK=cover?.article===r.url && cover.sameEvent===true && recent(cover.checkedAt,now) &&
     typeof cover.url==='string' && /^https:\/\//.test(cover.url) && URL.canParse(cover.url) &&
     publicLink(cover.url.split('?')[0]) && !isJunkImgUrl(cover.url) && !SKIP_IMG_RE.test(cover.url) &&
@@ -217,7 +284,8 @@ function evaluate(r,docs,now) {
       cover.sha256!==docs[0].notice.sha256 || cover.offline)) return '官方图文公告配图未通过复测'
   const image_url=coverOK?cover.url:null
   const {tier,reason}=tierFor({...r,image_url},{date:(o||report).date,events:[start_date,end_date],
-    virtualOnly:virtualOnly(r.title,docs[0].body),unconfirmedPhysical:o?.kind==='publisher-card' && !physical.test(r.title)},today)
+    virtualOnly:!bodyScenes(docs[0].recognition) && virtualOnly(r.title,docs[0].body),
+    unconfirmedPhysical:o?.kind==='publisher-card' && !physical.test(r.title)},today)
   const base={title:r.title,brand:r.brand||null,ip_name:r.ip_name,url:r.url,source:r.source,pub_date:r.pub_date,
     region:r.region,category:r.category,brand_track:r.brand_track||null,collab_type:licensing?'licensing':'collab',
     start_date,end_date,date_source:start_date||end_date?'一手公告明确日期':null,
@@ -231,7 +299,7 @@ function evaluate(r,docs,now) {
     base.also_sources=JSON.stringify(b)
   }
   base.fingerprint=projectFingerprint(base)
-  return {base,reason,...(report?{report}:{})}
+  return {base,reason,startScope,endScope,...(report?{report}:{})}
 }
 
 export function planAdmissions(snapshot,pool,now=Date.now()) {

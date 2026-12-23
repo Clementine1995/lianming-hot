@@ -6,9 +6,139 @@ import { identity, insert } from './insert.mjs'
 import { publicLink } from './review.mjs'
 import { hash, shanghai } from './store.mjs'
 import { batchSQL } from '../src/migrate-details.js'
+import { reconcileChanges } from './activity-check.mjs'
 
 const emptyColumns={region_scope:null,cities:null,channels:null,last_verified_at:null}
 const digest=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s)
+
+// B7/A28 的独立回读结果。reconcileRun 仍保留原有严格验收语义，
+// 这个纯函数给日采和冻结重算使用，遇到缺件或矛盾时返回 unknown，
+// 不把未收到的回执当成失败或成功。
+const changeActions = change => new Set([
+  ...(Array.isArray(change?.actions) ? change.actions : []),
+  ...(change?.kind === 'create' ? ['create'] : []),
+])
+
+export function summarizeChangeCounts(changes = []) {
+  const count = { inserted: 0, filled: 0, sources: 0, products: 0 }
+  for (const change of changes) {
+    const actions = changeActions(change)
+    if (actions.has('create')) count.inserted++
+    if (actions.has('fill_field')) count.filled++
+    if (actions.has('append_source')) count.sources++
+    if (actions.has('append_product')) count.products++
+  }
+  return count
+}
+
+const operationKey = operation => operation?.operation_id ?? operation?.operationId ??
+  operation?.id ?? null
+
+function receiptFor(receipts, index) {
+  return Array.isArray(receipts) ? receipts[index] ?? null : null
+}
+
+/**
+ * Independently classify a frozen write. `plan.items` is the planned operation
+ * list and `after` is the separately read snapshot. A result is `unknown` when
+ * any material needed to prove the count is absent or contradictory.
+ */
+export function reconcileEvidence({ before, plan, receipts, after, operations, changes = plan?.changes ?? [], now = Date.now() } = {}) {
+  if (plan?.schemaVersion || plan?.operations || before?.schemaVersion===2 || after?.schemaVersion===2)
+    return reconcileChanges({before,plan,receipts,after,now})
+  const planned = Array.isArray(plan?.items) ? plan.items : []
+  const expectedBatch = plan?.batch ?? null
+  const afterItems = Array.isArray(after?.items) ? after.items : null
+  const hasReceipts = Array.isArray(receipts)
+  const hasOperations = Array.isArray(operations)
+  const reasons = []
+  const rows = []
+  const expectedIds = new Set()
+  const expectedUrls = new Set()
+  if (!expectedBatch || !afterItems || !hasReceipts || !hasOperations) {
+    if (!expectedBatch) reasons.push('缺批次')
+    if (!afterItems) reasons.push('缺写后快照')
+    if (!hasReceipts) reasons.push('缺回执')
+    if (!hasOperations) reasons.push('缺操作记录')
+  }
+  if (hasOperations) {
+    const seen = new Set()
+    const plannedOps = new Set(planned.map(item => operationKey(item) ?? operationKey(item?.operation)).filter(Boolean))
+    const sourceRows = after?.relations?.sources ?? after?.sources ?? []
+    for (const op of operations) {
+      const id = operationKey(op)
+      const source = sourceRows.find(row => row?.source_id === (op.source_id ?? op.sourceId))
+      const version = op.version ?? op.source_version ?? op.sourceVersion ?? op.source?.version ?? source?.version
+      if (!id || seen.has(id) || (op.batch != null && op.batch !== expectedBatch) ||
+          !plannedOps.has(id) || !op.source_id && !op.sourceId || !op.fragment_id && !op.fragmentId || !version) {
+        reasons.push('操作记录缺失、重复或批次/来源版本不符')
+        break
+      }
+      seen.add(id)
+    }
+    if (seen.size !== planned.length) reasons.push('操作记录与计划数量或 ID 不符')
+  }
+  for (let i = 0; i < planned.length; i++) {
+    const item = planned[i] ?? {}
+    const opId = operationKey(item) ?? operationKey(item.operation)
+    const expected = item.base ?? item.after ?? item.row ?? item
+    const expectedUrl = item.url ?? expected.url ?? null
+    const expectedId = item.id ?? expected.id ?? null
+    if (expectedId != null) expectedIds.add(expectedId)
+    if (expectedUrl) expectedUrls.add(expectedUrl)
+    const receipt = receiptFor(receipts, i)
+    const actual = afterItems?.find(row => expectedId != null && row?.id === expectedId) ??
+      (expectedUrl ? afterItems?.find(row => row?.url === expectedUrl) : null)
+    const idOk = !!receipt && (expectedId == null || receipt.id === expectedId) &&
+      (!expectedUrl || receipt.url === expectedUrl)
+    const rowOk = !!actual && (!expectedUrl || actual.url === expectedUrl) &&
+      (expectedId == null || actual.id === expectedId)
+    const confirmed = idOk && rowOk
+    if (!confirmed) {
+      if (receipt || actual) reasons.push(`第 ${i + 1} 项回执、ID、网址或写后记录矛盾`)
+      rows.push({ index: i, operationId: opId, url: expectedUrl, status: 'unknown' })
+    } else {
+      rows.push({ index: i, operationId: opId, id: actual.id, url: actual.url, status: 'confirmed' })
+    }
+  }
+  if (afterItems && planned.length) {
+    const beforeItems = Array.isArray(before?.items) ? before.items : []
+    const beforeIds = new Set(beforeItems.map(row => row?.id))
+    const unexpected = afterItems.filter(row => !beforeIds.has(row?.id) && !expectedIds.has(row?.id) &&
+      !expectedUrls.has(row?.url))
+    if (unexpected.length) reasons.push('写后出现计划外新增主记录')
+  }
+  const confirmed = rows.filter(row => row.status === 'confirmed').length
+  const completeEvidence = hasReceipts && !reasons.length && confirmed === planned.length &&
+    receipts.length === planned.length
+  let status = 'unknown'
+  if (completeEvidence) status = planned.length === 0 ? 'zero' : 'complete'
+  else if (!reasons.length && confirmed > 0 && confirmed < planned.length &&
+      receipts.length < planned.length) status = 'partial'
+  else if (hasReceipts && !reasons.length && planned.length === 0 && receipts.length === 0) status = 'zero'
+  const countPlan = summarizeChangeCounts(changes)
+  const countActual = status === 'unknown' ? null : {
+    ...countPlan,
+    inserted: status === 'zero' ? 0 : rows.reduce((n, row, i) =>
+      n + (row.status === 'confirmed' && changeActions(changes[i]).has('create') ? 1 : 0), 0),
+  }
+  return {
+    batch: expectedBatch,
+    status,
+    complete: status === 'complete' || status === 'zero',
+    confirmed,
+    planned: planned.length,
+    actual: status === 'unknown' ? null : confirmed,
+    countPlan,
+    countActual,
+    rows,
+    reasons,
+    checkedAt: new Date(now).toISOString(),
+  }
+}
+
+// 兼容调用方使用更短的命名。
+export const classifyReconcile = reconcileEvidence
 
 function checkMain(before,admission,receipts,after,now) {
   if (!admission?.batch?.startsWith(shanghai(now)+'-') || admission.baseline!==hash(before.items) ||

@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 1,
+  "stage": "baseline",
+  "frozenAt": "2026-12-22",
+  "fixedDay": "2026-12-21",
+  "note": "B0 冻结、B1 扩展的合成样本集。所有实体均为虚构，不含生产 URL、账号、凭据或完整正文。kind 区分来源类别：synthetic（合成）/ legacy_snapshot（旧快照）/ managed_snapshot（当日管理快照）/ report_fragment（报告片段）/ real（真实历史，仅登记占位）。真实历史材料缺件时标 unavailable，不伪算正文准确率。",
+  "expectedTypes": ["collab", "licensing", "non_collab", "rumor", "uncertain"],
+  "cases": [
+    {
+      "docId": "c001",
+      "kind": "synthetic",
+      "title": "新雨茶馆 × 《风灯邮局》 冬季联名款陶瓷杯 12 月 24 日上海门店开售",
+      "expectedType": "collab",
+      "participants": [
+        { "name": "新雨茶馆", "role": "brand", "refs": [0] },
+        { "name": "风灯邮局", "role": "ip", "refs": [0] }
+      ],
+      "announcement": "reported",
+      "market": "cn",
+      "needsBody": true,
+      "missing": ["issuer", "start_date"]
+    },
+    {
+      "docId": "c002",
+      "kind": "synthetic",
+      "title": "灯塔咖啡今日官宣携手《星屿城》推出冬雪系列限定周边",
+      "expectedType": "collab",
+      "participants": [
+        { "name": "灯塔咖啡", "role": "brand", "refs": [0] },
+        { "name": "星屿城", "role": "ip", "refs": [0] }
+      ],
+      "announcement": "claimed",
+      "market": "unknown",
+      "needsBody": true,
+      "missing": ["issuer", "market", "start_date"]
+    },
+    {
+      "docId": "c003",
+      "kind": "synthetic",
+      "title": "《鸣潮》心月狐联名版耳机官宣：预计明年 1 月初开售",
+      "expectedType": "collab",
+      "participants": [
+        { "name": "鸣潮", "role": "ip", "refs": [0] }
+      ],
+      "announcement": "reported",
+      "market": "unknown",
+      "needsBody": true,
+      "missing": ["issuer", "brand", "market", "start_date"]
+    },
+    {
+      "docId": "c004",
+      "kind": "synthetic",
+      "title": "某 IP 官方授权上新：角色立牌与徽章周边",
+      "expectedType": "licensing",
+      "participants": [
+        { "name": "某 IP", "role": "ip", "refs": [0] }
+      ],
+      "announcement": "unknown",
+      "market": "unknown",
+      "needsBody": false,
+      "missing": ["issuer", "market"]
+    },
+    {
+      "docId": "c005",
+      "kind": "synthetic",
+      "title": "网传某品牌或将与某 IP 联名，具体产品暂未公布",
+      "expectedType": "rumor",
+      "participants": [],
+      "announcement": "unconfirmed",
+      "market": "unknown",
+      "needsBody": false,
+      "missing": ["issuer"]
+    },
+    {
+      "docId": "c006",
+      "kind": "synthetic",
+      "title": "某商圈闭店，周边商户陆续搬走",
+      "expectedType": "non_collab",
+      "participants": [],
+      "announcement": "unknown",
+      "market": "unknown",
+      "needsBody": false,
+      "missing": []
+    },
+    {
+      "docId": "c007",
+      "kind": "synthetic",
+      "title": "多位员工发布联名信，要求改善工作条件",
+      "expectedType": "non_collab",
+      "participants": [],
+      "announcement": "unknown",
+      "market": "unknown",
+      "needsBody": false,
+      "missing": []
+    },
+    {
+      "docId": "c008",
+      "kind": "synthetic",
+      "title": "前总监透露：某俱乐部曾被要求签署联名声明",
+      "expectedType": "non_collab",
+      "participants": [],
+      "announcement": "unknown",
+      "market": "unknown",
+      "needsBody": false,
+      "missing": []
+    }
+  ],
+  "snapshot": {
+    "note": "最小合成存量快照：可追溯的存量行，用于验证基线重放时同批 ID 对齐，不构成完整数据库。",
+    "rows": [
+      { "docId": "s001", "kind": "legacy_snapshot", "title": "存量 A：某茶饮 × 《旧作》 联名（旧快照）", "id": 176 },
+      { "docId": "s002", "kind": "legacy_snapshot", "title": "存量 B：某咖啡 × 《旧作二》 联名（旧快照）", "id": 589 },
+      { "docId": "s003", "kind": "managed_snapshot", "title": "存量 C：某品牌 × 《新作》 当日管理快照", "id": 384 }
+    ],
+    "expectedIds": [176, 589, 384]
+  },
+  "reportFragments": {
+    "note": "报告片段：按 docId 可追溯的原文片段摘录（非完整正文），用于验证编号对齐与去向。",
+    "items": [
+      { "docId": "c001", "fragment": "新雨茶馆携手《风灯邮局》推出冬季联名款陶瓷杯", "refIndex": 0 },
+      { "docId": "c002", "fragment": "灯塔咖啡今日官宣携手《星屿城》推出冬雪系列", "refIndex": 0 },
+      { "docId": "c003", "fragment": "《鸣潮》心月狐联名版耳机官宣，预计明年 1 月初开售", "refIndex": 0 }
+    ],
+    "expectedDocIds": ["c001", "c002", "c003"]
+  },
+  "titleExpected": {
+    "note": "标题阶段独立预期（协议 result 格式，refs=0 指标题行）。与 cases 的 title 是输入、本对象是预期，测试只读本对象作标注，不从输入同时生成。",
+    "c001": {
+      "docId": "c001", "type": "collab",
+      "participants": [
+        { "name": "新雨茶馆", "role": "brand", "refs": [0] },
+        { "name": "风灯邮局", "role": "ip", "refs": [0] }
+      ],
+      "announcement": "reported", "market": "cn", "needsBody": true,
+      "missing": ["issuer", "start_date"]
+    },
+    "c002": {
+      "docId": "c002", "type": "collab",
+      "participants": [
+        { "name": "灯塔咖啡", "role": "brand", "refs": [0] },
+        { "name": "星屿城", "role": "ip", "refs": [0] }
+      ],
+      "announcement": "claimed", "market": "unknown", "needsBody": true,
+      "missing": ["issuer", "market", "start_date"]
+    },
+    "c003": {
+      "docId": "c003", "type": "collab",
+      "participants": [
+        { "name": "鸣潮", "role": "ip", "refs": [0] }
+      ],
+      "announcement": "reported", "market": "unknown", "needsBody": true,
+      "missing": ["issuer", "brand", "market", "start_date"]
+    },
+    "c004": {
+      "docId": "c004", "type": "licensing",
+      "participants": [
+        { "name": "某 IP", "role": "ip", "refs": [0] }
+      ],
+      "announcement": "unknown", "market": "unknown", "needsBody": false,
+      "missing": ["issuer", "market"]
+    }
+  },
+  "bodySamples": {
+    "note": "正文阶段样例与独立预期。docId 是程序分配；sentences 是原句（refs 从 1 起）；expected 是协议 result 的独立标注，测试只读本对象作预期。含 A05 语义：预计/发货/预售/赠品/否定范围。",
+    "docs": [
+      {
+        "docId": "demo01",
+        "url": "https://example.org/demo01",
+        "version": "v1",
+        "title": "灯塔咖啡今日官宣携手《星屿城》推出冬雪系列。",
+        "sentences": [
+          "灯塔咖啡今日官宣携手《星屿城》推出冬雪系列。",
+          "该系列陶瓷杯将于2026年12月24日在上海门店开售，单价29元，每人限购1个。"
+        ],
+        "expected": {
+          "docId": "demo01", "type": "collab",
+          "participants": [
+            { "name": "灯塔咖啡", "role": "brand", "refs": [1] },
+            { "name": "星屿城", "role": "ip", "refs": [1] }
+          ],
+          "announcement": "claimed",
+          "issuer": { "name": "灯塔咖啡", "refs": [1] },
+          "theme": { "text": "冬雪系列", "refs": [1] },
+          "wave": null,
+          "market": "cn",
+          "marketEvidence": [{ "scope": "上海门店", "refs": [2] }],
+          "events": [
+            { "kind": "sale", "date": "2026-12-24", "raw": "2026年12月24日", "scope": "陶瓷杯", "refs": [2] }
+          ],
+          "products": [{
+            "name": "陶瓷杯", "priceText": "单价29元", "method": "购买",
+            "channel": "上海门店", "limits": ["每人限购1个"], "refs": [2]
+          }],
+          "conflicts": [],
+          "missing": ["end_date"]
+        }
+      },
+      {
+        "docId": "demo02",
+        "url": "https://example.org/demo02",
+        "version": "v1",
+        "title": "《某 IP》官方授权上新周边。",
+        "sentences": [
+          "《某 IP》官方授权上新角色立牌与徽章周边。"
+        ],
+        "expected": {
+          "docId": "demo02", "type": "licensing",
+          "participants": [
+            { "name": "某 IP", "role": "ip", "refs": [1] }
+          ],
+          "announcement": "unknown", "market": "unknown",
+          "events": [], "products": [],
+          "conflicts": [], "missing": ["issuer", "market"]
+        }
+      },
+      {
+        "docId": "demo03",
+        "url": "https://example.org/demo03",
+        "version": "v1",
+        "title": "三方联名：某茶饮 × 《作品甲》 × 《作品乙》。",
+        "sentences": [
+          "某茶饮携手《作品甲》《作品乙》三方联名推出限定套餐。"
+        ],
+        "expected": {
+          "docId": "demo03", "type": "collab",
+          "participants": [
+            { "name": "某茶饮", "role": "brand", "refs": [1] },
+            { "name": "作品甲", "role": "ip", "refs": [1] },
+            { "name": "作品乙", "role": "ip", "refs": [1] }
+          ],
+          "announcement": "reported", "market": "unknown",
+          "events": [], "products": [{ "name": "限定套餐", "refs": [1] }],
+          "conflicts": [], "missing": ["issuer", "market", "start_date"]
+        }
+      },
+      {
+        "docId": "demo05",
+        "url": "https://example.org/demo05",
+        "version": "v1",
+        "title": "某品牌 × 《某作品》 联名款预售与赠品公告。",
+        "sentences": [
+          "某品牌与《某作品》联名款耳机预计明年 1 月初开售。",
+          "该耳机预售于 12 月 20 日开启，发货时间待定。",
+          "门店下单限量赠联名徽章一枚。",
+          "仅部分门店参与，线上渠道不参与本次预售。"
+        ],
+        "expected": {
+          "docId": "demo05", "type": "collab",
+          "participants": [
+            { "name": "某品牌", "role": "brand", "refs": [1] },
+            { "name": "某作品", "role": "ip", "refs": [1] }
+          ],
+          "announcement": "reported", "market": "unknown",
+          "events": [
+            { "kind": "sale", "date": null, "raw": "预计明年 1 月初开售", "scope": "耳机", "refs": [1] },
+            { "kind": "presale", "date": "2026-12-20", "raw": "预售于 12 月 20 日开启", "scope": "耳机", "refs": [2] },
+            { "kind": "shipment", "date": null, "raw": "发货时间待定", "scope": "耳机", "refs": [2] }
+          ],
+          "products": [
+            { "name": "耳机", "method": "购买", "limits": ["线上渠道不参与本次预售"], "refs": [1, 4] },
+            { "name": "联名徽章", "method": "赠品", "limits": ["门店下单限量赠"], "refs": [3] }
+          ],
+          "conflicts": [],
+          "missing": ["issuer", "market", "start_date"]
+        }
+      }
+    ]
+  }
+}

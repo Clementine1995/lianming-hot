@@ -45,6 +45,7 @@ export async function prepareCovers(input,snapshot,now=Date.now(),options={}) {
     const item={url:publicImage(url)?url:null,id:original?.id??null,stage:original?'gap':'new',
       offline:opts.offline,cover:null,candidates:[],failures:[]}
     results.push(item)
+    if (options.skipImages) { item.reason='本批跳过取图';continue }
     const doc=article[0],material=materials.get(url)
     if (!item.url) { item.reason='非公开主链接或含凭据'; continue }
     if (proposed.length>1 || article.some(x=>x.body!==doc.body || x.title!==doc.title || x.date!==doc.date) ||

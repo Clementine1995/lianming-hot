@@ -62,7 +62,8 @@ export function rotationQueue({prior,today,key,known,valid,sources}) {
     if (!p || !day(p.since) || p.since>today || !valid(p.url) || known(p.url)) continue
     const source=sources.find(s=>s.id===p.sourceId)
     if (!source || days(today,p.since)>(source.freshnessDays??90)) continue
-    waiting.set(key(p.url),{url:p.url,since:p.since,sourceId:p.sourceId,retry:p.retry===true})
+    // 保留可信发文日仅作排序；无发文日的掉榜项由 priorityOf 单列 P_MISSING。
+    waiting.set(key(p.url),{url:p.url,since:p.since,sourceId:p.sourceId,retry:p.retry===true,date:p.date})
   }
   const stats={carried:waiting.size,resumed:0,retried:0,changed:0,unchanged:0,rechecked:0,bodyChanged:0,
     awaitingList:0,retry:0,migrated:!!prior.migrated}
@@ -79,7 +80,9 @@ export function rotationQueue({prior,today,key,known,valid,sources}) {
   function enqueue(row) {
     if (row.existing) return
     const id=key(row.url),prev=waiting.get(id)
-    waiting.set(id,{url:row.url,sourceId:row.sourceId,since:prev?.since??today,retry:prev?.retry===true})
+    // 保留列表可信发文日（仅作排序）；掉榜续读项由 priorityOf 单列，不冒充近期发文。
+    waiting.set(id,{url:row.url,sourceId:row.sourceId,since:prev?.since??today,retry:prev?.retry===true,
+      date:prev?.date??row.date})
   }
   function record(row,doc,ready) {
     if (row.existing) return

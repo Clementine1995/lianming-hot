@@ -68,7 +68,7 @@ test('品牌动态独立于通用搜索。授权新品能被发现，渠道、�
     official:{url:row.url}}]},now),/手填/)
 })
 
-test('强信号先按账号轮转，其他媒体仍有名额，品牌相同正文跨日让位给未读或已改帖',async()=>{
+test('跨档：当天媒体稿优先于旧账号帖，账号帖让位不占名额',async()=>{
   const posts=[[1,body],[2,body],[3,body],[4,body],[5,body]]
   const pages=from([[brand,posts],[channel,[[6,body]]]])
   const social=sources.find(x=>x.id==='socialbeta-index')
@@ -77,9 +77,23 @@ test('强信号先按账号轮转，其他媒体仍有名额，品牌相同正�
   const read=async url=>url===social.url?listHtml:pages(url)
   const result=await discover({...options,read,sources:[social,source],limit:8})
   assert.equal(result.raw.items.length,8)
-  const first=result.raw.items.filter(x=>x.sourceId===source.id)
-  assert.deepEqual(new Set(first.map(x=>x.accountId)),new Set([brand.id,channel.id]))
-  assert.equal(first.length,2)
+  // 12-20 媒体稿为 P1（当天），12-11 账号帖为 P2（9 天前）：跨档当天稿优先，账号帖让位。
+  assert.equal(result.raw.items.filter(x=>x.sourceId===source.id).length,0)
+  assert.ok(result.raw.items.every(x=>x.sourceId===social.id))
+})
+
+test('同档账号帖按账号轮转，各账号轮流取一篇',async()=>{
+  const posts=[[1,body],[2,body],[3,body],[4,body],[5,body]]
+  const pages=from([[brand,posts],[channel,[[6,body]]]])
+  const result=await discover({...options,read:pages,sourceIds:[source.id],limit:2})
+  const got=result.raw.items.map(x=>x.accountId)
+  assert.equal(new Set(got).size,2,'两个账号各读一篇')
+  assert.deepEqual(new Set(got),new Set([brand.id,channel.id]))
+})
+
+test('账号相同正文跨日让位给未读或已改帖',async()=>{
+  const posts=[[1,body],[2,body],[3,body],[4,body],[5,body]]
+  const pages=from([[brand,posts],[channel,[[6,body]]]])
   const data=new Map(),storage={save:(k,v)=>data.set(k,structuredClone(v)),read:(k,d)=>structuredClone(data.get(k)??d)}
   const scan=async (suffix,offset,pages)=>execute(['--scan','--batch',suffix,'--sources',source.id,'--limit','1'],
     {storage,clock:()=>now+offset,collect:opts=>discover({...opts,read:pages,delayMs:0})})

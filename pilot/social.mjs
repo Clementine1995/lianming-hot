@@ -13,6 +13,9 @@ export function article(html) {
   const images = body.find('img').toArray().map(el=>$(el).attr('src')?.split('?')[0]).filter(Boolean)
   body.find('script,iframe,style').remove()
   body.find('br').replaceWith('\n')
+  body.find('p').each((_,p)=>{
+    if (/^\s*(?:媒体|商务)?联系邮箱\s*[：:]/.test($(p).text())) $(p).before('\n')
+  })
   return { title:$('title').text().split('｜SocialBeta')[0].trim(),date:$('.info_cam').text().match(/\d{4}-\d\d-\d\d/)?.[0],
     body:body.text().replace(/\[SocialBeta\]/g,'').replace(/\n+/g,'\n').trim(),
     links:sourceLinks('', $('.info_cam').html()??''),images }

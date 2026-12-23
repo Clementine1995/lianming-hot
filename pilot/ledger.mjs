@@ -7,6 +7,11 @@ export const sum = (list,fn) => list.reduce((n,v)=>n+fn(v),0)
 export const estimate = ({input,hit,output}) => (input-hit)*2+hit/25+output*8
 export const yuan = n => +(n/1e6).toFixed(8)
 const committed = row => row.usage ? Math.ceil(estimate(row.usage)) : row.reserved
+export function dailyCap(config) {
+  const limit=config.dailyCapMicros??cap
+  if (!Number.isSafeInteger(limit) || limit<0) throw Error('每日模型额度须为非负整数微元')
+  return Math.min(cap,limit)
+}
 
 // 原有配置中的 4 是已退役的默认次数，显式试跑仍可用 --max-calls 4。
 export function callLimit(config,limit=100) {
@@ -35,7 +40,7 @@ function validUsage(usage,reserved) {
     input>0 && hit<=input && output<=1100 && input*2+output*8<=reserved
 }
 
-export function totals(ledger,now=Date.now()) {
+export function totals(ledger,now=Date.now(),config={}) {
   if (!ledger || typeof ledger!=='object' || Array.isArray(ledger)) throw Error('模型账本缺失或格式异常')
   const {_meta, ...entries} = ledger
   const rows = Object.values(entries)
@@ -44,7 +49,7 @@ export function totals(ledger,now=Date.now()) {
       rows.some(r=>!Number.isSafeInteger(r?.reserved) || r.reserved<=0))
     throw Error('模型账本预留异常，停止付费')
   const date=shanghai(now)
-  const daily={date,cap,paid:0,pending:0,reserved:0,estimate:0,committed:0,actual:null}
+  const daily={date,cap:dailyCap(config),paid:0,pending:0,reserved:0,estimate:0,committed:0,actual:null}
   for (const row of rows) {
     if (!timestamp(row.at) || (row.settledAt!==undefined && (!timestamp(row.settledAt) ||
         Date.parse(row.settledAt)<Date.parse(row.at))) ||
@@ -60,7 +65,7 @@ export function totals(ledger,now=Date.now()) {
     } else daily.pending++
   }
   daily.estimate=+daily.estimate.toFixed(2)
-  daily.remaining=Math.max(0,cap-daily.committed)
+  daily.remaining=Math.max(0,daily.cap-daily.committed)
   const done = rows.filter(r=>r.usage)
   return {
     daily,
@@ -81,10 +86,11 @@ export async function complete(jobs,live,ledger,options={}) {
 }
 
 async function processJobs(jobs, live, ledger, {
-  key=officialKey, send=request, persist=()=>save('ledger.json',ledger), maxCalls=Infinity,
-  clock=Date.now, day
+  key=officialKey, send=request, persist=()=>save('ledger.json',ledger), maxCalls=100,
+  clock=Date.now, day, config=live?read('deepseek.json',{}):{},round
 }={}) {
-  const before = totals(ledger,clock())
+  if (maxCalls!==0) maxCalls=callLimit(config,maxCalls)
+  const before = totals(ledger,clock(),config)
   day ??= before.daily.date
   const due = [...new Map(jobs.filter(j=>j.id && !ledger[j.id]).map(j=>[j.id,j])).values()]
   const budget = {due:due.length, calls:0, cached:jobs.filter(j=>ledger[j.id]?.rows).length,
@@ -93,6 +99,11 @@ async function processJobs(jobs, live, ledger, {
   const changed='上海日期已变，请按新日期重新核读'
   if (before.pending) budget.stopped='上次请求未结算，暂停付费'
   else if (live && before.daily.date!==day) budget.stopped=changed
+  else if (live && round && due.length) {
+    const spent=Object.values(ledger).filter(r=>r.recognition?.batch===round || r.round===round).length
+    maxCalls=Math.max(0,maxCalls-spent)
+    if (!maxCalls) budget.stopped='本轮调用次数用尽'
+  }
   if (!due.length || !live || budget.stopped || maxCalls===0) return budget
   if (available < Math.min(...due.map(j=>reserve(j.payload)))) {
     budget.stopped='当日剩余额度不足以预留'
@@ -108,14 +119,14 @@ async function processJobs(jobs, live, ledger, {
     return budget
   }
   available = Math.min(available,start)
-  for (const {id,payload} of due) {
+  for (const {id,payload,recognition} of due) {
     if (budget.calls>=maxCalls) break
     const reserved = reserve(payload)
     if (!Number.isSafeInteger(reserved) || reserved<=0 || reserved>200000) throw Error('单次预留超出范围')
     if (available < reserved) { budget.stopped='当日剩余额度或余额不足以预留'; continue }
     const at=new Date(clock()).toISOString()
     if (shanghai(at)!==day) { budget.stopped=changed; break }
-    ledger[id] = { reserved, at }
+    ledger[id] = { reserved, at, ...(recognition?{recognition}:round?{round}:{}) }
     persist()
     // 慢磁盘或系统休眠也可能跨日。此处尚未发出请求，只有这笔占位可安全撤销。
     if (shanghai(clock())!==day) {
@@ -127,7 +138,7 @@ async function processJobs(jobs, live, ledger, {
     budget.calls++
     let result
     try {
-      result = await send(token,payload)
+      result = await send(token,payload,!!recognition)
     } catch(e) {
       // 旧客户端已核验用量才报告这条错误。记录有消耗的无效输出，永不自动重发。
       const message=String(e?.message||'')
@@ -144,6 +155,11 @@ async function processJobs(jobs, live, ledger, {
     if (!validUsage(result?.usage,reserved) || settledAt<at) {
       budget.stopped='请求时间或用量异常，未结算，已暂停付费'
       break
+    }
+    if (recognition) {
+      // 结构化结果与旧 facts 隔离。绑定在预留时落盘，进程退出后仍可逐篇追溯。
+      const object=result.rows?.length===1?result.rows[0]:null
+      result={usage:result.usage,...(object?{object}:{error:'响应结构无效或被截断'})}
     }
     Object.assign(ledger[id],result,{reserved,at,settledAt})
     persist()

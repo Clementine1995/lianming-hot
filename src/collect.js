@@ -224,7 +224,7 @@ function completeness(it) {
 
 // search（360 资讯）：.res-list 容器，a[title] 是完整标题（避开 <em> 高亮残片），
 // span.time 是发布时间（相对/绝对都走 parseDate），p.summary 是摘要（供正文补抽免抓原文）。
-export function parseSearch(html, source, now) {
+export function parseSearch(html, source, now, onTitle) {
   const $ = load(html)
   const items = []
   $('.res-list').each((_, el) => {
@@ -234,6 +234,7 @@ export function parseSearch(html, source, now) {
     const url = $a.attr('href') || ''
     const dateRaw = $el.find('span.time').first().text().trim()
     const snippet = $el.find('p.summary').first().text().trim()
+    onTitle?.({url,title,date:parseDate(dateRaw,now)})
     if (title && url && /^https?:/.test(url)) {
       items.push({
         title,
@@ -251,7 +252,7 @@ export function parseSearch(html, source, now) {
   return items
 }
 
-function parseSocialBeta(html, source, now) {
+function parseSocialBeta(html, source, now, onTitle) {
   const $ = load(html)
   const items = []
   $('.tit a').each((_, el) => {
@@ -260,6 +261,7 @@ function parseSocialBeta(html, source, now) {
     const url = $a.attr('href') || ''
     const $con = $a.closest('.con').length ? $a.closest('.con') : $a.closest('li')
     const dateRaw = $con.find('.date').text().trim()
+    onTitle?.({url,title,date:parseDate(dateRaw,now)})
     const tags = $con
       .find('.tag a')
       .map((__, t) => $(t).text().trim())
@@ -280,7 +282,7 @@ function parseSocialBeta(html, source, now) {
   return items
 }
 
-function parseGamersky(html, source, now) {
+function parseGamersky(html, source, now, onTitle) {
   const $ = load(html)
   const items = []
   $('.t2').each((_, el) => {
@@ -289,6 +291,7 @@ function parseGamersky(html, source, now) {
     const title = $a.text().trim()
     const url = $a.attr('href') || ''
     const dateRaw = $t2.closest('li').find('.time').text().trim()
+    onTitle?.({url,title,date:parseDate(dateRaw,now)})
     if (title && url && /\/(?:news|hardware)\//.test(url)) {
       items.push({
         title,
@@ -313,7 +316,7 @@ function siteLink(path,origin) {
 }
 
 // 游研社列表仅有最新回复日。实际发文日须从正文解析，禁止把回复日期当作报道日期。
-function parseYystv(html, source) {
+function parseYystv(html, source, onTitle) {
   const $ = load(html)
   const items = []
   $('a.news-item-text').each((_, el) => {
@@ -322,6 +325,7 @@ function parseYystv(html, source) {
     const url = siteLink($a.attr('href'),'https://www.yystv.cn')
     const infoText = $a.closest('.news-item').find('[class*=latest-info]').first().text().trim()
     const dateRaw = (infoText.match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
+    onTitle?.({url,title,date:null})
     if (title && url && /上新|周边|授权|联名|联动/.test(title)) {
       items.push({
         title,
@@ -390,26 +394,28 @@ export function resolveSclaPair(title, ipName = '') {
   return { brand: canonicalBrand(brand), ip_name: canonicalIp(ip_name) }
 }
 
-export function parseScla(html, source, ipName = '', region = 'cn', news = false) {
+export function parseScla(html, source, ipName = '', region = 'cn', news = false, onTitle) {
   const $ = load(html)
   const items = []
   $(news ? 'a[href*="pageView/catid/16/id/"]' : 'a[href*="pageView/catid/18/id/"]').each((_, el) => {
     const $a = $(el)
     const rawTitle = $a.find(news ? '.l_wena' : '.l_hdlbz').first().text().trim()
-    if (!rawTitle) return
+    if (!rawTitle) {onTitle?.({url:$a.attr('href'),title:''});return}
     // 清洗前缀（兼容「海外消息 |」「【海外消息】」「国内新品」等格式）
     const title = rawTitle
       .replace(/^【?\s*(国内消息|海外消息|国内新品|海外新品)\s*】?\s*[丨|｜:：]?\s*/, '')
       .trim()
-    const { brand, ip_name } = resolveSclaPair(title, ipName)
     const url = siteLink($a.attr('href'),'https://www.scla.com.cn')
     const dateRaw = $a.find(news ? '.l_wenb' : '.l_sjzh').first().text().trim()
+    // 列表缩略图用于核对图片公告，不能等到旧实体判断之后再保留。
+    const imgSrc = $a.find('img[src*="uploadfile"]').first().attr('src') || ''
+    const image_url = siteLink(imgSrc,'https://www.scla.com.cn')
+    onTitle?.({url,title,date:parseDate(dateRaw),region:news?detectRegion(rawTitle):region,
+      ...(news && image_url?{image_url}:{})})
+    const { brand, ip_name } = resolveSclaPair(title, ipName)
     // 品牌动态还混有展会、公司新闻。只收本频道明示双方的合作。
     if (news && (!parseDate(dateRaw) || !brand || !mentionsIp(ip_name, ipName)
       || !/×|\s[xX]\s|联名|联动|携手/.test(title))) return
-    // 列表项缩略图：img[src*="uploadfile"] 是每条的主图（pindi.png 等是固定装饰图，跳过）
-    const imgSrc = $a.find('img[src*="uploadfile"]').first().attr('src') || ''
-    const image_url = siteLink(imgSrc,'https://www.scla.com.cn')
     if (title && url) {
       items.push({
         title,
@@ -430,7 +436,7 @@ export function parseScla(html, source, ipName = '', region = 'cn', news = false
 }
 
 // 补充源按入口隔离，避免一个标签或 IP 频道超时丢掉其余结果。
-export async function collectSupplementEntries(source, stat, read = fetchHtml, delayMs = fetchCfg.delayMs, now = new Date()) {
+export async function collectSupplementEntries(source, stat, read = fetchHtml, delayMs = fetchCfg.delayMs, now = new Date(), onTitle) {
   const news = source.type === 'scla-news'
   const entries = news ? source.ips || sources.find(s => s.type === 'scla').ips : new Set(source.tags)
   const items = []
@@ -444,7 +450,7 @@ export async function collectSupplementEntries(source, stat, read = fetchHtml, d
     stat.entries.push(detail)
     try {
       const html = await read(url)
-      const batch = news ? parseScla(html, label, name, 'cn', true) : parseSocialBeta(html, label, now)
+      const batch = news ? parseScla(html, label, name, 'cn', true, onTitle) : parseSocialBeta(html, label, now, onTitle)
       detail.raw = batch.length
       items.push(...batch)
     } catch (e) {
@@ -495,7 +501,7 @@ export async function collectSource(source, now, stat, options={}) {
       const rows=await entry(async()=>{
         if (!/^\d{6,12}$/.test(account.id)) throw Error('账号编号无效')
         const html=await read('https://www.sina.cn/media/'+account.id)
-        return parseMediaList(html,account,now,source.freshnessDays)
+        return parseMediaList(html,account,now,source.freshnessDays,options.onTitle)
       })
       stat.accounts.push({id:account.id,candidates:rows.length,failed:stat.failures?.at(-1)?.index===attempted})
       items.push(...rows)
@@ -506,8 +512,17 @@ export async function collectSource(source, now, stat, options={}) {
     const items = []
     for (const url of new Set(source.issues)) {
       const batch = await entry(async()=>{
-        const rows=parseQQWeekly(await page(url), url, source.name)
-        if (!rows.length) throw new Error('周刊署名或小节结构不匹配')
+        let html
+        try { html=await page(url) }
+        catch (e) { options.onTitle?.({url,reason:'周刊读取失败，无标题'});throw e }
+        const $=load(html)
+        const title=$('title').first().text().trim() || $('h1').first().text().trim() ||
+          $('.rich_media_content').first().find('p,h3').first().text().trim()
+        const date=$('.media-meta span').first().text().trim().slice(0,10)
+        options.onTitle?.({url,title,date})
+        options.onIssue?.(url,html)
+        const rows=parseQQWeekly(html, url, source.name)
+        if (!rows.length && !$('.rich_media_content').length) throw new Error('周刊正文缺失')
         return rows
       })
       items.push(...batch)
@@ -515,10 +530,10 @@ export async function collectSource(source, now, stat, options={}) {
     return result(items)
   }
   if (source.type === 'nowre') {
-    return parseNowre(await read(source.url), source.name)
+    return parseNowre(await read(source.url), source.name, options.onTitle)
   }
   if (source.type === 'scla-news' || source.type === 'socialbeta-scenes') {
-    return collectSupplementEntries(source,stat,read,delay,now)
+    return collectSupplementEntries(source,stat,read,delay,now,options.onTitle)
   }
   // digest：盘点文，**一篇文章 = N 条联名**（与其它源的「一篇文章 = 一条」根本不同）。
   // 账号页内嵌 JSON 自动发现期次 → 只解析「联名」小节 → 每条走既有 enrich 管线。
@@ -527,12 +542,19 @@ export async function collectSource(source, now, stat, options={}) {
     const items = []
     const indexHtml = await read(source.url)
     const issues = parseDigestIndex(indexHtml, {
+      onTitle: options.onTitle,
       titleRe: new RegExp(source.titlePattern || '联名|大事件'),
       limit: source.maxIssues || 3,
     })
     const sectionRe = new RegExp(source.sectionPattern || '联名')
     for (const art of issues) {
-      const secs = await entry(async()=>parseDigestSection(await page(art.url), { sectionRe }))
+      const secs = await entry(async()=>{
+        if (!/^https:\/\/m\.163\.com\/dy\/article\/[A-Z0-9]{12,24}\.html$/.test(art.url))
+          throw Error('周刊路径异常')
+        const html=await page(art.url)
+        options.onIssue?.(art.url,html)
+        return parseDigestSection(html, { sectionRe })
+      })
       for (const s of secs) {
         items.push({
           title: s.pair,
@@ -566,7 +588,7 @@ export async function collectSource(source, now, stat, options={}) {
             .replace('{tab}', tab)
             .replace('{page}', page)
           const label=source.name+'·'+ip.name+'·'+(tab===1?'国内':'海外')
-          const pageItems=await entry(async()=>parseScla(await read(url),label,ip.name,tab===1?'cn':'overseas'))
+          const pageItems=await entry(async()=>parseScla(await read(url),label,ip.name,tab===1?'cn':'overseas',false,options.onTitle))
           items.push(...pageItems)
           if (pageItems.length < 9) break // 不足一页说明到底了
         }
@@ -586,7 +608,7 @@ export async function collectSource(source, now, stat, options={}) {
             .replace('{channel}', ch)
             .replace('{keyword}', encodeURIComponent(kw))
             .replace('{page}', page)
-          const pageItems=await entry(async()=>parseGamersky(await read(url),source.name+'·'+kw,now))
+          const pageItems=await entry(async()=>parseGamersky(await read(url),source.name+'·'+kw,now,options.onTitle))
           items.push(...pageItems)
           if (pageItems.length < 30) break // 不足一页说明到底了
         }
@@ -601,7 +623,7 @@ export async function collectSource(source, now, stat, options={}) {
     for (const kw of source.keywords) {
       const url = source.urlTemplate.replace('{keyword}', encodeURIComponent(kw))
       // 360 的 pn 分页实测不可靠（pn=2 返回去年旧闻），每词只取时间排序首页 10 条
-      const rows=await entry(async()=>parseSearch(await read(url),source.name+'·'+kw,now))
+      const rows=await entry(async()=>parseSearch(await read(url),source.name+'·'+kw,now,options.onTitle))
       items.push(...rows.filter(it=>it.date && it.date<=shanghaiDate(now) &&
         Date.parse(shanghaiDate(now))-Date.parse(it.date)<=windowMs))
     }
@@ -610,14 +632,14 @@ export async function collectSource(source, now, stat, options={}) {
   // yystv：单页无分页
   if (source.type === 'yystv') {
     const html = await read(source.url)
-    const items = parseYystv(html, source.name)
+    const items = parseYystv(html, source.name, options.onTitle)
     if (delay) await sleep(delay)
     return items
   }
   if (source.type!=='socialbeta') throw Error('未知信源类型')
   // socialbeta：单页无分页（已验证 ?page= / ?p= / /page/N 全部返回同一批，索引页 30 条、标签页 20 条）
   const html = await read(source.url)
-  const items = parseSocialBeta(html, source.name,now)
+  const items = parseSocialBeta(html, source.name,now,options.onTitle)
   if (delay) await sleep(delay)
   return items
 }

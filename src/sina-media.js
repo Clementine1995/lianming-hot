@@ -1,6 +1,7 @@
 // 新浪公开账号页只负责发现。账号身份、商品所属方和入库资格分别核验。
 import {createHash} from 'node:crypto'
 import {load} from 'cheerio'
+import {cleanBody} from './article-text.js'
 
 const root='https://www.sina.cn'
 const postPath=/^\/news\/detail\/(\d{16})\.html$/
@@ -32,7 +33,7 @@ export const mediaSignal=text=>priority(text)!==undefined
 
 // 标题取可读首行，正文保留原始话题词供后续核对。首行只有标签、短链时改取下一行。
 function headline(text) {
-  const lines=text.split(/\s{2,}|\r?\n/).map(s=>tidy(s.replace(/https?:\/\/\S+/gi,' ')
+  const lines=cleanBody(text).split(/\s{2,}|\r?\n/).map(s=>tidy(s.replace(/https?:\/\/\S+/gi,' ')
     .replace(/#[^#\n]{1,100}#/g,' ').replace(/#[^\s#]+/g,' ')))
   const line=lines.find(s=>/[\p{L}\p{N}]/u.test(s)) || ''
   return Array.from(line).slice(0,90).join('')
@@ -49,7 +50,7 @@ function dateOf(value) {
   if (date && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10)===date) return date
 }
 
-export function parseMediaList(html,account,now,days=14) {
+export function parseMediaList(html,account,now,days=14,onTitle) {
   checkAccount(account)
   const at=+now
   if (!Number.isFinite(at) || !Number.isSafeInteger(days) || days<0) throw Error('账号核读时间无效')
@@ -66,22 +67,32 @@ export function parseMediaList(html,account,now,days=14) {
     const card=$(link).children('article.post')
     const head=card.children('.post-head')
     if (!postPath.test(path) || card.length!==1 || head.find('.ava-verify.blue-v').length!==1 ||
-        tidy(head.find('.meta > .uname').text())!==account.name) continue
+        tidy(head.find('.meta > .uname').text())!==account.name) {
+      onTitle?.({accountId:account.id,reason:'账号卡片路径或身份不符'})
+      continue
+    }
     const mediaTime=tidy(head.find('.meta > .time').clone().children('.src').remove().end().text())
     const date=dateOf(mediaTime)
-    if (!date || Date.parse(mediaTime.replace(' ','T')+':00+08:00')>at ||
-        Date.parse(today)-Date.parse(date)>days*dayMs) continue
     const content=card.children('.post-text')
-    if (content.length!==1 || content.children().length) continue
-    const text=content.text().trim()
-    const mediaPriority=priority(text)
-    if (mediaPriority===undefined) continue
+    if (content.length!==1 || content.children().not('br').length) {
+      onTitle?.({url:root+path,accountId:account.id,reason:'账号列表正文结构异常'})
+      continue
+    }
+    const text=content.clone().find('br').replaceWith('\n').end().text().trim()
     // 列表用空格代替换行，长帖在中途截断。只保留短标题和前缀校验值。
-    const title=headline(text)
+    const title=headline(text) || tidy(text.split(/\r?\n/)[0])
     const prefix=compact(text)
-    if (!title || /https?:\/\//i.test(title) || prefix.length<5) continue
-    rows.push({url:root+path,title,date,source:account.name,accountId:account.id,mediaPriority,
-      mediaTime,mediaDigest:digest(prefix),mediaLength:prefix.length})
+    const row={url:root+path,title,date,source:account.name,accountId:account.id,
+      mediaTime,mediaDigest:digest(prefix),mediaLength:prefix.length}
+    if (!safe(text) || /https?:\/\//i.test(title)) {
+      onTitle?.({url:row.url,accountId:account.id,reason:'账号列表含敏感信息或仅链接'})
+      continue
+    }
+    const validTime=date && Date.parse(mediaTime.replace(' ','T')+':00+08:00')<=at
+    onTitle?.({...row,titleOrigin:'账号列表首行',...(!validTime?{dateConflict:true,mediaTime:undefined}:{})})
+    if (!validTime || Date.parse(today)-Date.parse(date)>days*dayMs || !title || prefix.length<5) continue
+    const mediaPriority=priority(text)
+    if (mediaPriority!==undefined) rows.push({...row,mediaPriority})
   }
   return rows
 }
@@ -127,8 +138,8 @@ export function parseMediaPost(html,row,account) {
     throw Error('原帖正文结构异常')
   paragraphs.find('br').replaceWith('\n')
   const body=paragraphs.toArray().flatMap(p=>$(p).text().split(/\r?\n/)).map(tidy).filter(Boolean).join('\n')
-  if (body.length>5200 || !mediaSignal(body)) throw Error('原帖正文无效')
-  const title=headline(body)
+  if (!body) throw Error('原帖正文缺失')
+  const title=headline(body) || body.split('\n')[0]
   const prefix=compact(body).slice(0,row.mediaLength)
   if (!title || !row.title || prefix.length!==row.mediaLength || digest(prefix)!==row.mediaDigest ||
       !(compact(title).startsWith(compact(row.title)) || compact(row.title).startsWith(compact(title))))

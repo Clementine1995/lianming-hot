@@ -207,8 +207,8 @@ test('国内优先，正文里带凭据和过长文章不交给模型，其他�
   assert.doesNotMatch(sent[0],/东京|内部备注|sharecode/)
 })
 
-test('自动选稿对齐主链接、当批拟新增和已入库缺口，按活动市场排序并逐条算覆盖',async()=>{
-  const a={...doc,title:'灯塔咖啡的新搭档？',date:'2026-12-10'}
+test('自动选稿对齐主链接、当批拟新增和已入库缺口，同档按市场排序并逐条算覆盖',async()=>{
+  const a={...doc,title:'灯塔咖啡的新搭档？',date}
   const b={...doc,url:'https://www.gamersky.com/hardware/202612/1234567.shtml',body:doc.body.replace('上海','东京')}
   const c={...doc,url:'https://www.bjnews.com.cn/detail/123456789.html'}
   const missing={...doc,url:'https://www.163.com/dy/article/ABCDEFGH12345678.html'}
@@ -224,12 +224,30 @@ test('自动选稿对齐主链接、当批拟新增和已入库缺口，按活�
   assert.equal(report.coverage.rate,0.5)
   assert.equal(report.coverage.reviewed,2)
   assert.equal(sent.length,2)
+  // 同档（都是当天 P1）时国内先于海外：a 为国内，b 为东京。
   assert.match(sent[0],/上海/)
   assert.equal(report.items.find(x=>x.url===b.url).source,'游民星空')
   assert.match(report.coverage.results.find(x=>x.id===23).reason,/撤回/)
   assert.match(report.coverage.results.find(x=>x.url===missing.url).reason,/未读/)
   assert.throws(()=>makeInput(pool,{...snapshot,detailsAvailable:false},now))
   assert.throws(()=>makeInput(pool,{...snapshot,readAt:'2026-12-17T01:00:00Z'},now))
+})
+
+test('跨档：海外 P1 先于国内 P4，只够一篇时先发海外当天稿',async()=>{
+  // 海外当天稿（P1）与国内 40 天前稿（P4）都合格，模拟只发送一次，应先发海外 P1。
+  const fresh={...doc,url:'https://www.gamersky.com/hardware/202612/1234567.shtml',
+    body:doc.body.replace('上海','东京')}
+  const old={...doc,url:'https://socialbeta.com/campaign/500',date:'2026-11-10'}
+  const tgt=(r,id)=>({url:r.url,title:r.title,pub_date:r.date,id,brand:names[0],ip_name:names[1],
+    region:r===old?'cn':'overseas',official:{...official,region:r===old?'cn':'overseas',action:'已核官宣',checkedAt}})
+  const snapshot={readAt:checkedAt,items:[tgt(fresh,31),tgt(old,32)],detailsAvailable:true,details:[]}
+  const pool={batch,proposed:[],items:[fresh,old]}
+  const {model,ledger,sent}=fixture()
+  const input=makeInput(pool,snapshot,now)
+  const report=await processBatch(input,{batch,now,base:index(snapshot.items),ledger,model,live:true,maxCalls:1})
+  assert.equal(report.coverage.rate,1)
+  assert.equal(sent.length,1)
+  assert.match(sent[0],/东京/, '海外 P1 先于国内 P4')
 })
 
 test('问句和扩展路径仍须有双方、实物及发布依据，不能借标题、过期、私有或片段绕过',async()=>{

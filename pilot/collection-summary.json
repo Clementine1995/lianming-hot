@@ -1,0 +1,233 @@
+[
+  {
+    "batch": "2026-12-23-b8sum",
+    "generatedAt": "2026-12-23T12:00:00.000Z",
+    "execution": {
+      "batch": "2026-12-23-b8sum",
+      "kind": "formal",
+      "mode": "model",
+      "date": "2026-12-23",
+      "lastStage": "change-check",
+      "conclusion": "complete",
+      "reason": null,
+      "missing": [],
+      "stopped": null
+    },
+    "urls": {
+      "raw": 3,
+      "unique": 3,
+      "bySource": {
+        "socialbeta-index": 3
+      },
+      "queueStages": {
+        "new": 3
+      },
+      "deferred": 0
+    },
+    "read": {
+      "complete": 3,
+      "posters": 0,
+      "withBody": 3,
+      "failed": 0,
+      "truncated": 0,
+      "conflict": 0,
+      "imageOnly": 0
+    },
+    "recognition": {
+      "applicable": true,
+      "calls": 4,
+      "title": {
+        "eligible": 3,
+        "cached": 0,
+        "fresh": 3,
+        "failed": 0,
+        "deferred": 0,
+        "excluded": 0,
+        "skipped": 0,
+        "sent": 3,
+        "calls": 1,
+        "coverage": 1
+      },
+      "body": {
+        "eligible": 3,
+        "cached": 0,
+        "fresh": 3,
+        "failed": 0,
+        "deferred": 0,
+        "excluded": 0,
+        "skipped": 0,
+        "sent": 3,
+        "calls": 3,
+        "coverage": 1
+      },
+      "bySource": [
+        {
+          "sourceId": "socialbeta-index",
+          "listed": 3,
+          "restricted": 0,
+          "missed": 0,
+          "title": {
+            "eligible": 3,
+            "cached": 0,
+            "fresh": 3,
+            "failed": 0,
+            "deferred": 0,
+            "excluded": 0,
+            "skipped": 0,
+            "sent": 3,
+            "coverage": 1
+          },
+          "body": {
+            "eligible": 3,
+            "cached": 0,
+            "fresh": 3,
+            "failed": 0,
+            "deferred": 0,
+            "excluded": 0,
+            "skipped": 0,
+            "sent": 3,
+            "coverage": 1
+          },
+          "failures": 0,
+          "incomplete": false
+        }
+      ],
+      "items": 3
+    },
+    "decisions": {
+      "matches": {
+        "same": 1,
+        "new": 2
+      },
+      "changes": {
+        "append": 1,
+        "create": 2
+      },
+      "skipped": {
+        "重复或同组合待比": 1
+      }
+    },
+    "storage": {
+      "口径": "v2",
+      "complete": true,
+      "status": "complete",
+      "countPlan": {
+        "inserted": 2,
+        "filled": 1,
+        "sources": 3,
+        "products": 0
+      },
+      "countActual": {
+        "inserted": 2,
+        "filled": 1,
+        "sources": 3,
+        "products": 0
+      },
+      "confirmed": 3,
+      "planned": 3,
+      "actual": 3,
+      "reasons": []
+    },
+    "experience": {
+      "pageVerified": false,
+      "note": "页面展示需独立实测，未测标未验",
+      "pendingReview": 1
+    },
+    "cost": {
+      "realPaidYuan": 0,
+      "cloudWrites": 0,
+      "reserved": 488440,
+      "estimate": null,
+      "actual": null,
+      "simulatedCalls": 4,
+      "stopReason": null
+    }
+  },
+  {
+    "batch": "2026-12-23-b8sumf",
+    "generatedAt": "2026-12-23T12:00:00.000Z",
+    "execution": {
+      "batch": "2026-12-23-b8sumf",
+      "kind": "formal",
+      "mode": "free",
+      "date": "2026-12-23",
+      "lastStage": "change-check",
+      "conclusion": "complete",
+      "reason": null,
+      "missing": [],
+      "stopped": null
+    },
+    "urls": {
+      "raw": 2,
+      "unique": 2,
+      "bySource": {
+        "socialbeta-index": 2
+      },
+      "queueStages": {
+        "new": 2
+      },
+      "deferred": 0
+    },
+    "read": {
+      "complete": 2,
+      "posters": 0,
+      "withBody": 2,
+      "failed": 0,
+      "truncated": 0,
+      "conflict": 0,
+      "imageOnly": 0
+    },
+    "recognition": {
+      "applicable": false,
+      "reason": "模型关闭，免费路径"
+    },
+    "decisions": {
+      "matches": {
+        "ambiguous": 1,
+        "new": 1
+      },
+      "changes": {
+        "hold": 1,
+        "create": 1
+      },
+      "skipped": {
+        "重复或同组合待比": 1
+      }
+    },
+    "storage": {
+      "口径": "v2",
+      "complete": true,
+      "status": "complete",
+      "countPlan": {
+        "inserted": 1,
+        "filled": 0,
+        "sources": 1,
+        "products": 0
+      },
+      "countActual": {
+        "inserted": 1,
+        "filled": 0,
+        "sources": 1,
+        "products": 0
+      },
+      "confirmed": 1,
+      "planned": 1,
+      "actual": 1,
+      "reasons": []
+    },
+    "experience": {
+      "pageVerified": false,
+      "note": "页面展示需独立实测，未测标未验",
+      "pendingReview": 2
+    },
+    "cost": {
+      "realPaidYuan": 0,
+      "cloudWrites": 0,
+      "reserved": 488440,
+      "estimate": null,
+      "actual": null,
+      "simulatedCalls": 0,
+      "stopReason": null
+    }
+  }
+]

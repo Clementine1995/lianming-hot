@@ -86,21 +86,23 @@ export function parseDigestIndex(html, opts = {}) {
   for (const a of arr) {
     const docid = String(a.docid || a.postid || '').trim()
     const title = String(a.title || a.ltitle || '').replace(/\s+/g, ' ').trim()
-    if (!docid || seen.has(docid)) continue
-    if (opts.titleRe && !opts.titleRe.test(title)) continue
-    seen.add(docid)
+    if (!docid) { opts.onTitle?.({reason:'盘点缺少原文编号'});continue }
     const date = String(a.ptime || a.mtime || '').slice(0, 10)
     // 账号页 JSON 的 url 字段指向 www.163.com，**实测 fetch 直接连接超时**；
     // m 站是同一篇文章（同 docid 路径）的移动镜像，必须走它。这里做主机镜像归一，
     // 不是「取不到就换域名」的试错——docid 相同即同一篇，路径结构一致。
     const rawUrl = /^https?:\/\//.test(a.url || '') ? a.url : `https://m.163.com/dy/article/${docid}.html`
     const url = rawUrl.replace(/^https?:\/\/www\.163\.com\/dy\/article\//, 'https://m.163.com/dy/article/')
-    out.push({
+    const article={
       docid,
       title,
       date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '',
       url,
-    })
+    }
+    opts.onTitle?.(article)
+    if (seen.has(docid) || opts.titleRe && !opts.titleRe.test(title)) continue
+    seen.add(docid)
+    out.push(article)
   }
   // 新的在前（ptime 降序）；无日期的排最后
   out.sort((a, b) => (b.date || '').localeCompare(a.date || ''))

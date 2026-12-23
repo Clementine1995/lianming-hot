@@ -140,12 +140,14 @@ test('全量留额补掉出列表的缺口，已读降权，撤回、已结束�
       [701,702,703,704,705,706].map(i=>list('/campaign/'+i)).join(''):article}
   const ids=s=>s.raw.items.map(x=>Number(x.url.split('/').at(-1)))
   const first=await discover({...args,limit:5})
-  assert.deepEqual(ids(first),[701,702,703,704,500])
+  // 存量补缺让位新稿：同档（当天）时先读新稿，500/506 顺延到下一批。
+  assert.deepEqual(ids(first),[701,702,703,704,705])
   assert.equal(first.coverage.gaps.fromSnapshot,2)
-  assert.equal(first.coverage.gaps.complete,1)
+  assert.equal(first.coverage.gaps.complete,0)
   const second=await discover({...args,limit:3,recent:first.raw.items.map(x=>x.url)})
-  assert.deepEqual(ids(second),[705,706,506])
+  assert.deepEqual(ids(second),[706,500,506])
   assert.equal(second.coverage.repeated,0)
+  assert.equal(second.coverage.gaps.complete,2)
   assert.deepEqual(ids(await discover({...args,sourceIds:['socialbeta-index']})),[701,702,703,704,705,706])
   assert.deepEqual(ids(await discover(args)),[701,702,703,704,705,706,500,506])
 })
@@ -217,12 +219,26 @@ test('存量关联报道不占正文名额，补缺仍按原主链接，后续�
       return article
     }}
     const first=await discover(args)
-    assert.deepEqual(calls,[source.url+'/702',source.url+'/703',main])
+    // 701 关联去重；702/703/704 新稿优先；存量 500 顺延到下一批。
+    assert.deepEqual(calls,[source.url+'/702',source.url+'/703',source.url+'/704'])
     assert.equal(first.coverage.stats[0].duplicate,1)
-    assert.equal(first.coverage.gaps.read,1)
-    assert.deepEqual(first.coverage.pending.map(x=>x.url),[source.url+'/704'])
+    assert.equal(first.coverage.gaps.read,0)
+    assert.deepEqual(first.coverage.pending.map(x=>x.url),[main])
     const next=await discover({...args,recent:first.raw.items.map(x=>x.url),limit:1})
-    assert.deepEqual(next.raw.items.map(x=>x.url),[source.url+'/704'])
+    assert.deepEqual(next.raw.items.map(x=>x.url),[main])
     assert.ok(!calls.includes(url))
   }
+})
+
+test('B2 临近开售的存量提级排最前，新稿按时效随后',async()=>{
+  const old=(id,patch={})=>({id,url:'https://socialbeta.com/campaign/'+id,title,pub_date:date,
+    region:'cn',brand:'新雨茶馆',ip_name:'风灯邮局',...patch})
+  // 500 明天开售（P0 临近），列表 701/702 是当天新稿（P1）。
+  const base={...before,items:[old(500,{start_date:'2026-12-20'})]}
+  const args={...options,before:base,includeGaps:true,sources:[{id:'socialbeta-index',type:'socialbeta',
+    name:'SocialBeta',url:'https://socialbeta.com/campaign'}],
+    read:async u=>u.endsWith('/campaign')?[701,702].map(i=>list('/campaign/'+i)).join(''):article}
+  const ids=s=>s.raw.items.map(x=>Number(x.url.split('/').at(-1)))
+  const first=await discover({...args,limit:2})
+  assert.deepEqual(ids(first),[500,701],'P0 临近存量 500 先读，再 P1 新稿 701')
 })

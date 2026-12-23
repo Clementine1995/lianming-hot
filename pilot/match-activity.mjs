@@ -1,0 +1,876 @@
+// B6 · 统一活动匹配模块。判同场、分场与字段补充，输出可审核的 matches + changes。
+// 纯函数模块：不读磁盘、不访问网络、不碰云库、不付费、不执行 SQL。所有函数可离线重放。
+//
+// 职责边界（PRD v1.4 B6 / §4.4）：
+//   来源及内容版本比对 → 实体与别名解析 → 历史候选检索 → 同场/分场判定 → 字段级合并 →
+//   输出可审核变更计划。旧 pairKey / fingerprint / collisions 只用于召回候选，
+//   不再作为唯一判定标准——不能因同月同组合直接拦截真正的新活动。
+//
+// 匹配结论（§4.4）：
+//   unchanged     已确认交付且版本、目标、证据未变
+//   recheck       待补证、上次未交付、出现新证据或目标变化
+//   review_change 原文改稿、官方更正、撤回、延期等涉及已有事实的变化
+//   same          有充分依据证明同一场活动，追加来源/商品/补字段
+//   distinct      有明确证据证明独立活动、独立波次或不同企划
+//   ambiguous     可能相同但证据不足，保留待比候选，不自动合并或新增
+//   new           合作/参与方/市场已核实，无匹配，建立新活动计划
+import { normalizeName, resolveEntity, legacyParties } from './entities.mjs'
+import { associatedUrls, urlKey, revision, hash } from './store.mjs'
+import { bodyScenes, sentences } from './recognition-protocol.mjs'
+
+const norm = s => normalizeName(s ?? '')
+
+export const DECISIONS = ['unchanged', 'recheck', 'review_change', 'same', 'distinct', 'ambiguous', 'new']
+// change.kind 为主标签（按目标活动汇总），change.actions 为具体增量动作。
+export const CHANGE_KINDS = ['create', 'append', 'split', 'review_change', 'hold', 'unchanged']
+export const CHANGE_ACTIONS = ['create', 'append_source', 'fill_field', 'append_product', 'split',
+  'review_change', 'hold']
+
+// ──────────────────────────────────────────────────────────────────────
+// 参与方集合（稳定实体 ID 优先，缺失时回退规范化名称）
+// ──────────────────────────────────────────────────────────────────────
+
+export function partyKeys(parties) {
+  const e = [...new Set((parties ?? []).map(p => p?.entity_id).filter(Boolean))].sort().join('|')
+  const n = [...new Set((parties ?? []).map(p => norm(p?.name ?? p?.original_name ?? '')).filter(Boolean))]
+    .sort().join('|')
+  return { e, n }
+}
+const listOf = key => key ? key.split('|') : []
+const sameSet = (a, b) => a.e && b.e ? a.e === b.e : !!a.n && !!b.n && a.n === b.n
+// incoming 是否为 activity 的（真）子集：缺一方/多方。
+const isSubset = (a, b) => {
+  const ae = listOf(a.e), be = listOf(b.e), an = listOf(a.n), bn = listOf(b.n)
+  if (ae.length && be.length) return ae.length < be.length && ae.every(x => be.includes(x))
+  return an.length && bn.length && an.length < bn.length && an.every(x => bn.includes(x))
+}
+const overlap = (a, b) => {
+  const ae = listOf(a.e), be = listOf(b.e), an = listOf(a.n), bn = listOf(b.n)
+  return (ae.length && be.length && ae.some(x => be.includes(x))) ||
+    (an.length && bn.length && an.some(x => bn.includes(x)))
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 1. 历史候选索引（v2 优先，v1 降级）
+// ──────────────────────────────────────────────────────────────────────
+
+// 从 v1 主表行构造参与方（复用 B5 legacyParties 的实体解析）。
+function partiesFromLegacy(row, entities, entity_aliases) {
+  const ctx = { entities, entity_aliases }
+  const { participants, pending, reversed } = legacyParties(row)
+  const out = participants.map(p => ({ entity_id: p.entity?.entity_id ?? null, role: p.role, name: p.name }))
+  for (const p of pending) {
+    const role = reversed ? (p.field === 'brand' ? 'ip' : 'brand') : p.field
+    const r = resolveEntity({ name: p.name, role }, ctx, { verified: true })
+    out.push({ entity_id: r.entity?.entity_id ?? null, role, name: p.name })
+  }
+  return out
+}
+
+export function buildCandidateIndex(snapshot) {
+  const items = Array.isArray(snapshot?.items) ? snapshot.items : []
+  const rel = snapshot?.relations
+  const v2 = !!(rel && Array.isArray(rel.entities))
+  const entities = v2 ? rel.entities : []
+  const aliases = v2 ? rel.entity_aliases : []
+
+  const activities = new Map()       // collab_id -> activity 记录
+  const byUrl = new Map()            // urlKey -> [collab_id]
+  const byEntitySet = new Map()      // 参与方集合键 -> [collab_id]
+  const byEntity = new Map()         // entity_id / 名称 -> [collab_id]
+  const byFingerprint = new Map()    // fingerprint -> [collab_id]
+  const byTheme = new Map()          // norm(theme) -> [collab_id]
+  const byWave = new Map()           // norm(wave) -> [collab_id]
+  const byProduct = new Map()        // norm(product name) -> [collab_id]
+
+  const push = (map, key, id) => { if (key == null || key === '') return; if (!map.has(key)) map.set(key, []); map.get(key).push(id) }
+
+  const actMap = v2 ? new Map(rel.collection_activities.map(a => [a.collab_id, a])) : new Map()
+  const partMap = v2 ? Map.groupBy(rel.collab_participants, p => p.collab_id) : new Map()
+  const prodMap = v2 ? Map.groupBy(rel.collab_products, p => p.collab_id) : new Map()
+  const srcMap = v2 ? Map.groupBy(rel.collab_sources, s => s.collab_id) : new Map()
+
+  for (const item of items) {
+    const id = item.id
+    let participants
+    if (v2) {
+      participants = (partMap.get(id) ?? []).map(p => ({
+        entity_id: p.entity_id, role: p.role, name: p.original_name,
+      }))
+    } else {
+      participants = partiesFromLegacy(item, entities, aliases)
+    }
+    const act = actMap.get(id)
+    const products = (prodMap.get(id) ?? []).map(p => p.product?.name).filter(Boolean)
+    const sources = (srcMap.get(id) ?? []).map(s => ({
+      url: s.original_url, version: rel.sources.find(x => x.source_id === s.source_id)?.version,
+      fragment_id: s.fragment_id, doc_id: s.doc_id,
+    }))
+    const also = (() => { try { return associatedUrls(item.also_urls) } catch { return [] } })()
+
+    const activity = {
+      collab_id: id,
+      url: item.url,
+      alsoUrls: also,
+      brand: item.brand ?? null,
+      ip_name: item.ip_name ?? null,
+      region: item.region ?? null,
+      pub_date: item.pub_date ?? null,
+      start_date: item.start_date ?? null,
+      end_date: item.end_date ?? null,
+      title: item.title ?? null,
+      collab_type: item.collab_type ?? null,
+      fingerprint: item.fingerprint ?? null,
+      participants,
+      theme: act?.theme ?? null,
+      wave: act?.wave ?? null,
+      market: act?.market ?? item.region ?? null,
+      activity_key: act?.activity_key ?? null,
+      parent_id: act?.parent_id ?? null,
+      products,
+      sources,
+    }
+    activities.set(id, activity)
+
+    for (const u of [item.url, ...also, ...sources.map(s => s.url)]) {
+      if (u && URL.canParse(u)) push(byUrl, urlKey(u), id)
+    }
+    const keys = partyKeys(participants)
+    push(byEntitySet, keys.e || keys.n, id)
+    for (const p of participants) {
+      if (p.entity_id) push(byEntity, p.entity_id, id)
+      if (p.name) push(byEntity, norm(p.name), id)
+    }
+    push(byFingerprint, item.fingerprint, id)
+    if (activity.theme) push(byTheme, norm(activity.theme), id)
+    if (activity.wave) push(byWave, norm(activity.wave), id)
+    for (const p of products) push(byProduct, norm(p), id)
+  }
+
+  return { v2, items, entities, aliases, activities, byUrl, byEntitySet, byEntity, byFingerprint, byTheme, byWave, byProduct }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 2. incoming 参与方解析（复用 B5 实体解析，稳定 ID 一致）
+// ──────────────────────────────────────────────────────────────────────
+
+export function resolveParties(scene, index) {
+  const ctx = { entities: index?.entities ?? [], entity_aliases: index?.aliases ?? [] }
+  return (scene?.participants ?? []).map(p => {
+    const r = resolveEntity({ name: p.name, role: p.role }, ctx, { verified: true })
+    return { name: p.name, role: p.role, entity_id: r.entity?.entity_id ?? null,
+      candidates: r.candidates ?? [], refs: p.refs ?? [] }
+  })
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 3. 从日采产物构造 incoming（接入 pipeline：admission + input）
+// ──────────────────────────────────────────────────────────────────────
+
+export function collectIncoming({ input, admission, pool } = {}) {
+  const byUrl = new Map((admission?.items ?? []).map(x => [x.base?.url, x]))
+  const proposed = new Map((pool?.proposed ?? []).map(x => [x?.url, x]))
+  const incoming = []
+  for (const item of input?.items ?? []) {
+    const scenes = bodyScenes(item?.recognition)
+    const entry = byUrl.get(item.url)
+    const skip = (admission?.skipped ?? []).find(x => x.url === item.url)
+    if (scenes?.length) {
+      for (const scene of scenes) {
+        incoming.push({
+          url: item.url,
+          date: item.date ?? null,
+          docId: item.recognition?.docId,
+          version: item.recognition?.version,
+          fragmentId: scene.fragmentId ?? 's1',
+          scene,
+          base: entry?.base ?? null,
+          admitted: !!entry,
+          startScope: entry?.startScope,
+          endScope: entry?.endScope,
+          skipReason: skip?.reason ?? null,
+        })
+      }
+      continue
+    }
+    // 免费路径：程序核验的准入结果（已核官宣 / 原生报道）同样进入匹配与受保护写入，
+    // 不依赖付费模型。仅在有准入记录或旧查重跳过时建单元；证据逐句绑定原文，可独立复算。
+    if (!entry && skip?.reason !== LEGACY_DEDUP) continue
+    const unit = freeIncoming(item, proposed.get(item.url), entry, skip)
+    if (unit) incoming.push(unit)
+  }
+  return incoming
+}
+
+// 免费路径单元：参与方 / 市场 / 主题 / 波次全部取自程序已核验结果，refs 由原句计算，
+// 供 sceneEvidence 独立复核。不提取商品与活动日期（无独立核准，留待模型或人工补充）。
+function freeIncoming(item, row, entry, skip) {
+  if (!item.body || item.unavailable || item.truncated || item.snippet || item.conflict) return null
+  const base = entry?.base ?? null
+  const licensing = (base?.collab_type ?? row?.collab_type) === 'licensing'
+  const brand = base ? base.brand : row?.brand || null
+  const ip = base ? base.ip_name : row?.ip_name || null
+  const market = base?.region ?? row?.region
+  if (!ip || (!licensing && !brand) || !['cn', 'overseas'].includes(market)) return null
+  const lines = sentences(item.body)
+  const cite = name => {
+    const refs = lines.map((s, i) => s.includes(name) ? i + 1 : 0).filter(Boolean)
+    return refs.length ? refs.slice(0, 8) : null
+  }
+  const parties = licensing ? [{ name: ip, role: 'ip' }] : [{ name: brand, role: 'brand' }, { name: ip, role: 'ip' }]
+  const participants = []
+  for (const p of parties) {
+    const refs = cite(p.name)
+    if (!refs) return null // 原句定位不到名称时不伪造证据，放弃该免费单元
+    participants.push({ ...p, refs })
+  }
+  const version = revision(item)
+  const scene = {
+    docId: hash([item.url, version]), fragmentId: 's1',
+    type: licensing ? 'licensing' : 'collab',
+    participants,
+    announcement: entry ? (entry.report ? 'reported' : 'claimed') : (row?.official ? 'claimed' : 'reported'),
+    market, products: [], events: [], conflicts: [], missing: [],
+  }
+  // 主题 / 波次只在免费路径已核验（品牌帖 proof）且原句可定位时采信。
+  if (row?.theme) { const refs = cite(row.theme); if (refs) scene.theme = { text: row.theme, refs } }
+  if (row?.wave) scene.wave = row.wave
+  return {
+    url: item.url, date: item.date ?? null, docId: scene.docId, version,
+    fragmentId: 's1', scene, base, admitted: !!entry,
+    startScope: entry?.startScope, endScope: entry?.endScope,
+    skipReason: skip?.reason ?? null, free: true,
+  }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 4. 多维度候选检索
+// ──────────────────────────────────────────────────────────────────────
+
+export function retrieveCandidates(incoming, index) {
+  const scene = incoming.scene
+  const parties = incoming.parties ?? []
+  const ids = new Set()
+  const why = new Map()   // collab_id -> [命中维度]
+
+  const hit = (id, reason) => {
+    if (id == null) return
+    ids.add(id)
+    if (!why.has(id)) why.set(id, [])
+    if (!why.get(id).includes(reason)) why.get(id).push(reason)
+  }
+  const key = urlKey(incoming.url)
+  for (const id of index.byUrl.get(key) ?? []) hit(id, '主链接或关联链接')
+  const keys = partyKeys(parties)
+  for (const id of index.byEntitySet.get(keys.e || keys.n) ?? []) hit(id, '参与方集合')
+  for (const p of parties) {
+    if (p.entity_id) for (const id of index.byEntity.get(p.entity_id) ?? []) hit(id, '参与方子集')
+    if (p.name) for (const id of index.byEntity.get(norm(p.name)) ?? []) hit(id, '参与方子集(名称)')
+  }
+  if (scene.theme?.text) for (const id of index.byTheme.get(norm(scene.theme.text)) ?? []) hit(id, '主题')
+  if (scene.wave) for (const id of index.byWave.get(norm(scene.wave)) ?? []) hit(id, '波次')
+  for (const p of scene.products ?? []) if (p.name) for (const id of index.byProduct.get(norm(p.name)) ?? []) hit(id, '商品')
+
+  return [...ids].map(id => ({ collab_id: id, why: why.get(id) }))
+    .sort((a, b) => a.collab_id - b.collab_id)
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 5. 单场判定
+// ──────────────────────────────────────────────────────────────────────
+
+function sceneField(scene) {
+  return {
+    participants: (scene?.participants ?? []).map(p => ({ name: p.name })),
+    theme: scene?.theme?.text ? { text: scene.theme.text } : null,
+    wave: scene?.wave ?? null,
+    market: scene?.market ?? null,
+  }
+}
+function activityField(act) {
+  return {
+    participants: act.participants.map(p => ({ name: p.name })),
+    theme: act.theme ? { text: act.theme } : null,
+    wave: act.wave ?? null,
+    market: act.market ?? null,
+  }
+}
+
+// 严格商品名匹配：norm 完全相等，防止「主机价挂到主板」。
+function productMatch(scene, act) {
+  const inc = (scene?.products ?? []).map(p => norm(p.name)).filter(Boolean)
+  if (!inc.length) return { match: false, names: [] }
+  const actNames = (act.products ?? []).map(norm)
+  const hitNames = inc.filter(n => actNames.includes(n))
+  return { match: hitNames.length > 0, names: hitNames }
+}
+
+/**
+ * 判定 incoming 场次与历史活动的关系。
+ * 返回 { decision, reason, hit, conflicts, needsReview }。
+ * decision 含内部值 'unrelated'（参与方无关，候选检索误召回，跳过）。
+ * 顺序：明确分场依据 → 参与方无关 → 同场依据 → 待比/新。
+ */
+export function matchActivity(incoming, activity) {
+  const scene = incoming.scene
+  const incKeys = partyKeys(incoming.parties)
+  const actKeys = partyKeys(activity.participants)
+  const fieldA = sceneField(scene), fieldB = activityField(activity)
+
+  const hit = [], conflicts = []
+
+  // 参与方完全不重叠 → 检索误召回，与本次活动无关。
+  if (!sameSet(incKeys, actKeys) && !isSubset(incKeys, actKeys) && !isSubset(actKeys, incKeys) &&
+      !overlap(incKeys, actKeys)) {
+    return { decision: 'unrelated', reason: '参与方不同且无重叠', hit, conflicts, needsReview: [] }
+  }
+
+  // 明确分场依据（波次 / 市场 / 企划主题都非空且不同）。
+  const diffWave = fieldA.wave && fieldB.wave && norm(fieldA.wave) !== norm(fieldB.wave)
+  const diffMarket = fieldA.market && fieldB.market && fieldA.market !== 'unknown' &&
+    fieldB.market && fieldB.market !== 'unknown' && fieldA.market !== fieldB.market
+  const diffTheme = fieldA.theme && fieldB.theme && norm(fieldA.theme.text) !== norm(fieldB.theme.text)
+  if (diffWave) return { decision: 'distinct', reason: '不同波次', hit: ['波次'], conflicts, needsReview: [] }
+  if (diffMarket) return { decision: 'distinct', reason: '市场不同', hit: ['市场'], conflicts, needsReview: [] }
+  if (diffTheme) return { decision: 'distinct', reason: '不同企划（主题不同）', hit: ['主题'], conflicts, needsReview: [] }
+
+  const setEqual = sameSet(incKeys, actKeys)
+  const subset = isSubset(incKeys, actKeys) || isSubset(actKeys, incKeys)
+
+  // 同场依据：主题一致 / 波次一致 / 严格商品相符。
+  const sameTheme = fieldA.theme && fieldB.theme && norm(fieldA.theme.text) === norm(fieldB.theme.text)
+  const sameWave = fieldA.wave && fieldB.wave && norm(fieldA.wave) === norm(fieldB.wave)
+  const pm = productMatch(scene, activity)
+
+  // 参与方集合一致：有同场依据才 same，否则待比。
+  if (setEqual) {
+    if (sameTheme || sameWave || pm.match) {
+      const why = []
+      if (sameTheme) { why.push('主题一致'); hit.push('主题') }
+      if (sameWave) { why.push('波次一致'); hit.push('波次') }
+      if (pm.match) { why.push('商品相符:' + pm.names.join('/')); hit.push('商品') }
+      return { decision: 'same', reason: '同场（' + why.join('、') + '）', hit, conflicts, needsReview: [] }
+    }
+    return { decision: 'ambiguous', reason: '参与方相同但缺共同企划依据，待比', hit: ['参与方集合'], conflicts, needsReview: ['共同企划或商品依据'] }
+  }
+  // 部分参与方缺失（真子集）：即使主题一致也不自动合并，保留待比。
+  if (subset) {
+    return { decision: 'ambiguous', reason: '部分参与方缺失，待比', hit: ['参与方子集'], conflicts, needsReview: ['完整参与方'] }
+  }
+
+  // 参与方不同但重叠：只有同主题同市场才判同场。
+  const sameMarket = fieldA.market === fieldB.market ||
+    fieldA.market === 'unknown' || fieldB.market === 'unknown' ||
+    fieldA.market == null || fieldB.market == null
+  if (sameTheme && sameMarket) {
+    hit.push('主题')
+    return { decision: 'same', reason: '共同企划（同主题且参与方重叠）', hit, conflicts, needsReview: [] }
+  }
+  return { decision: 'distinct', reason: '参与方不同且无共同企划依据', hit, conflicts, needsReview: [] }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 6. 来源/内容版本比对（同网址：unchanged / recheck / review_change）
+// ──────────────────────────────────────────────────────────────────────
+
+// 同一原文可改稿，一稿可分多场。活动、商品和核对依据共用同一来源标识。
+const sourceRef = ({ url, version, fragmentId }) => ({ url, version: version ?? null, fragmentId: fragmentId ?? 's1' })
+const sourceKey = s => JSON.stringify([urlKey(s.url), s.version, s.fragmentId ?? s.fragment_id])
+const uniqueSources = (rows, key = sourceKey) => dedup(rows, key).sort((a, b) => key(a).localeCompare(key(b)))
+
+function versionDecision(incoming, activity) {
+  const scene = incoming.scene
+  // 撤回 / 非合作 / 未确认 → 涉及已有事实变化，须复核。
+  if (scene.type === 'non_collab' || scene.announcement === 'withdrawn') return 'review_change'
+  if (scene.type === 'rumor' || scene.announcement === 'unconfirmed' || scene.announcement === 'unknown')
+    return 'recheck'
+  // 官方更正 / 冲突（conflicts 里含否定/改期）→ review_change。
+  if (scene.conflicts?.length) return 'review_change'
+  // 同版本已确认交付且目标未变 → unchanged；否则 recheck（版本变化，重新核对）。
+  const key = sourceKey(sourceRef(incoming))
+  const knownVersion = incoming.version && (activity.sources ?? []).some(s => s.url && sourceKey(s) === key)
+  return knownVersion ? 'unchanged' : 'recheck'
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 证据门：区分「证据不足」与「旧查重机制跳过」
+// ──────────────────────────────────────────────────────────────────────
+
+const LEGACY_DEDUP = '重复或同组合待比'
+function evidenceGate(unit) {
+  if (unit.admitted) return { kind: 'verified', reason: null }
+  const r = (unit.skipReason ?? '').trim()
+  if (r === LEGACY_DEDUP) return { kind: 'legacy-dedup', reason: r }
+  return { kind: 'insufficient', reason: r || '无准入记录或独立核验依据，待核' }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 冲突暂停日期（延期/改期/更正/取消等语义，通用不针对具体品牌/商品）
+// ──────────────────────────────────────────────────────────────────────
+
+const DATE_CONFLICT = /延期|推迟|推遲|延后|延後|改期|改档|更正|调整|暂缓|择期|取消|终止|中止|撤回|撤销/
+function conflictPausesDate(conflicts) {
+  return (conflicts ?? []).some(c => DATE_CONFLICT.test(c?.text ?? ''))
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 7. 字段级合并（same 时的增量差异）
+// ──────────────────────────────────────────────────────────────────────
+
+function productRecord(p, incoming) {
+  return {
+    name: p.name, priceText: p.priceText ?? null, method: p.method ?? null,
+    channel: p.channel ?? null, limits: [...new Set(p.limits ?? [])].sort(),
+    refs: [...new Set(p.refs ?? [])].sort((a, b) => a - b),
+    market: incoming.scene?.market ?? null,
+    source: sourceRef(incoming),
+  }
+}
+
+const KNOWN_MARKET = ['cn', 'overseas']
+// 适用范围是否「可证明」：市场明确（cn/overseas）且渠道明确。二者缺一则无法证明范围不同。
+function provenScope(p) {
+  const market = p.market
+  const channel = p.channel != null && p.channel !== '' ? norm(p.channel) : null
+  if (!channel || !KNOWN_MARKET.includes(market)) return null
+  return market + '|' + channel
+}
+
+// 每个版本独立编号，冲突值必须与该版本的原句一起保留。
+function mergeOneScope(name, records, scopeUnclear) {
+  const conflicts = [], pending = []
+  const resolveField = field => {
+    const involved = records.filter(r => r[field]?.length)
+    // 限制按原文给出的整组比较，不将两份不同的限制拼成一条有效规则。
+    const vals = dedup(involved.map(r => r[field]), v => JSON.stringify(v))
+    if (vals.length <= 1) return vals[0] ?? null
+    const evidence = involved.map(r => ({ ...r.source, value: r[field], refs: r.refs }))
+    conflicts.push({
+      field,
+      values: vals.sort(),
+      sources: uniqueSources(evidence, s => JSON.stringify([sourceKey(s), s.value, s.refs])),
+      refs: [...new Set(involved.flatMap(r => r.refs ?? []))].sort((a, b) => a - b),
+    })
+    pending.push(field)
+    return null
+  }
+  const priceText = resolveField('priceText')
+  const method = resolveField('method')
+  const channel = resolveField('channel')
+  const limits = resolveField('limits') ?? []
+  const refs = [...new Set(records.flatMap(r => r.refs ?? []))].sort((a, b) => a - b)
+  const sources = uniqueSources(records.map(r => r.source))
+  const rec = { name, priceText, method, channel, limits, refs, sources }
+  if (conflicts.length) rec.conflicts = conflicts
+  if (pending.length) rec.pending = pending
+  if (scopeUnclear) rec.scopeUnclear = true
+  return rec
+}
+
+// 同商品按名分组，再按「可证明的适用范围」分场：不同范围分别保留；无法证明范围不同时合并并冲突待核。
+// 全程集合操作，与输入顺序无关。
+function mergeProductList(list) {
+  const byName = new Map()
+  for (const p of list) {
+    const key = norm(p?.name)
+    if (!key) continue
+    if (!byName.has(key)) byName.set(key, [])
+    byName.get(key).push(p)
+  }
+  const out = []
+  for (const [name, records] of byName) {
+    const scopes = [...new Set(records.map(provenScope).filter(Boolean))]
+    if (scopes.length <= 1) {
+      out.push(mergeOneScope(name, records, scopes.length === 0))
+    } else {
+      for (const s of scopes.sort()) {
+        out.push(mergeOneScope(name, records.filter(r => provenScope(r) === s), false))
+      }
+      const unproven = records.filter(r => !provenScope(r))
+      if (unproven.length) out.push(mergeOneScope(name, unproven, true))
+    }
+  }
+  return out.sort((a, b) => norm(a.name).localeCompare(norm(b.name)) || (a.channel ?? '').localeCompare(b.channel ?? ''))
+}
+
+const RESET_PROTECTED = ['id', 'url', 'pub_date']  // 主 ID / 主链接 / 原发布时间不可重置
+
+function mergeActivity(incoming, activity) {
+  const scene = incoming.scene
+  const base = incoming.base
+  const addedSources = [], addedProducts = [], filled = {}, conflicts = []
+
+  // 追加来源：同版本同片段不重复（版本计入去重键，改稿不丢证据）。
+  const source = sourceRef(incoming)
+  const key = sourceKey(source)
+  if (!(activity.sources ?? []).some(s => sourceKey(s) === key)) addedSources.push(source)
+
+  // 同一片段也可能包含多处报价，留到按范围合并时逐一核对。
+  const existingNames = new Set((activity.products ?? []).map(p => norm(p?.name ?? p)))
+  for (const p of scene.products ?? []) {
+    const key = norm(p?.name)
+    if (!key || existingNames.has(key)) continue
+    addedProducts.push(productRecord(p, incoming))
+  }
+
+  // 补空字段：已有字段空时，取得合格证据（base 准入通过）才补入。
+  if (base) {
+    if (!activity.start_date && base.start_date) filled.start_date = base.start_date
+    if (!activity.end_date && base.end_date) filled.end_date = base.end_date
+    if (!activity.region && base.region) filled.region = base.region
+    if (!activity.brand && base.brand) filled.brand = base.brand
+    if (!activity.ip_name && base.ip_name) filled.ip_name = base.ip_name
+  }
+  if (!activity.theme && scene.theme?.text) filled.theme = scene.theme.text
+  if (!activity.wave && scene.wave) filled.wave = scene.wave
+
+  // 冲突：同场出现价格/日期争议 → 只暂停受影响字段，不覆盖。
+  for (const c of scene.conflicts ?? []) conflicts.push({ text: c.text, refs: c.refs ?? [] })
+
+  return { addedSources, addedProducts, filled, conflicts }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 8. 稳定键（含市场/波次/主题，避免独立分场误合）
+// ──────────────────────────────────────────────────────────────────────
+
+function stableKey(incoming) {
+  const keys = partyKeys(incoming.parties)
+  const theme = incoming.scene?.theme?.text ?? ''
+  const wave = incoming.scene?.wave ?? ''
+  const market = incoming.scene?.market ?? ''
+  return (keys.e || keys.n) + '|theme:' + norm(theme) + '|wave:' + norm(wave) + '|market:' + market
+}
+
+// 同批 new 组的规范键：取各成员非空 theme/wave/market 的并集，保证同场（含主题缺失）共用一键。
+function groupStableKey(units) {
+  const keys = partyKeys(units[0].parties)
+  const theme = units.map(u => u.scene?.theme?.text).find(Boolean) ?? ''
+  const wave = units.map(u => u.scene?.wave).find(Boolean) ?? ''
+  const market = units.map(u => u.scene?.market).find(Boolean) ?? ''
+  return (keys.e || keys.n) + '|theme:' + norm(theme) + '|wave:' + norm(wave) + '|market:' + market
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 逐 unit 决策（历史匹配 + 证据门 + 版本比对）
+// ──────────────────────────────────────────────────────────────────────
+
+function decide(unit, index) {
+  const scene = unit.scene
+  const candidates = retrieveCandidates(unit, index)
+  const gate = evidenceGate(unit)
+  const isConfirmed = (scene.type === 'collab' || scene.type === 'licensing') &&
+    ['claimed', 'reported'].includes(scene.announcement)
+
+  const base = {
+    candidates: candidates.map(c => ({ collab_id: c.collab_id, why: c.why })),
+    decision: null, target: null, hit: [], conflicts: [], needsReview: [],
+    reason: null, candidateIds: null,
+  }
+
+  // 非确认（传闻/撤回/非合作）→ 版本复核，不建新。
+  if (!isConfirmed) {
+    const vt = candidates.filter(c => {
+      const act = index.activities.get(c.collab_id)
+      return act && (urlKey(act.url) === urlKey(unit.url) || c.why.includes('主链接或关联链接'))
+    })
+    if (vt.length) {
+      const vd = versionDecision(unit, index.activities.get(vt[0].collab_id))
+      base.decision = vd === 'review_change' ? 'review_change' : 'recheck'
+      base.target = vt[0].collab_id
+      base.needsReview = ['重新核实合作真实性或撤回状态']
+      base.reason = '非确认内容，须版本复核'
+    } else {
+      base.decision = 'hold'
+      base.needsReview = ['传闻或撤回，无对应已有活动']
+      base.reason = '传闻或撤回，无对应已有活动'
+    }
+    return base
+  }
+
+  // 已确认：先做同 URL 版本比对（改稿检查，不因已找到 same 就跳过）。
+  const urlTarget = candidates.find(c => c.why.includes('主链接或关联链接'))
+  if (urlTarget) {
+    const act = index.activities.get(urlTarget.collab_id)
+    const vd = versionDecision(unit, act)
+    if (vd === 'unchanged') {
+      base.decision = 'unchanged'
+      base.target = urlTarget.collab_id
+      base.hit = ['主链接或关联链接']
+      base.reason = '同来源同版本同片段已确认交付'
+      return base
+    }
+    if (vd === 'review_change') {
+      base.decision = 'review_change'
+      base.target = urlTarget.collab_id
+      base.hit = ['主链接或关联链接']
+      base.conflicts = (scene.conflicts ?? []).map(c => ({ text: c.text, refs: c.refs ?? [] }))
+      base.needsReview = ['更正、撤回或改稿须复核']
+      base.reason = '原链接改文、更正或撤回'
+      return base
+    }
+    // vd === 'recheck'：同 URL 版本变化但内容仍有效 → 继续场次判定（追加新版本来源）。
+  }
+
+  // 场次判定：综合所有候选，唯一充分依据才合并。
+  const sames = [], distincts = [], ambiguouss = []
+  for (const c of candidates) {
+    const act = index.activities.get(c.collab_id)
+    if (!act) continue
+    const r = matchActivity(unit, act)
+    if (r.decision === 'unrelated') continue
+    if (r.decision === 'same') sames.push({ collab_id: c.collab_id, ...r })
+    else if (r.decision === 'distinct') distincts.push({ collab_id: c.collab_id, ...r })
+    else if (r.decision === 'ambiguous') ambiguouss.push({ collab_id: c.collab_id, ...r })
+  }
+
+  // 唯一充分同场才合并；多场都可能匹配 → ambiguous（保留候选与待核原因）。
+  let chosen = null
+  if (sames.length === 1) {
+    chosen = sames[0]
+  } else if (sames.length > 1) {
+    const strong = sames.filter(s => (s.hit ?? []).includes('波次') || (s.hit ?? []).includes('商品'))
+    if (strong.length === 1) chosen = strong[0]
+    else {
+      base.decision = 'ambiguous'
+      base.target = null
+      base.candidateIds = sames.map(s => s.collab_id).sort((a, b) => a - b)
+      base.hit = [...new Set(sames.flatMap(s => s.hit))]
+      base.needsReview = ['多个历史活动均可能匹配，缺区分依据（波次/商品）']
+      base.reason = '多场都可能匹配'
+      return base
+    }
+  }
+
+  if (chosen) {
+    if (gate.kind === 'insufficient') {
+      base.decision = 'hold'
+      base.target = chosen.collab_id
+      base.needsReview = [gate.reason]
+      base.reason = gate.reason
+      return base
+    }
+    base.decision = 'same'
+    base.target = chosen.collab_id
+    base.hit = chosen.hit
+    base.conflicts = chosen.conflicts
+    return base
+  }
+
+  // 无 same → 分场。
+  if (distincts.length) {
+    const d = distincts[0]
+    if (gate.kind === 'insufficient') {
+      base.decision = 'hold'
+      base.target = d.collab_id
+      base.needsReview = [gate.reason]
+      base.reason = gate.reason
+      return base
+    }
+    base.decision = 'distinct'
+    base.target = d.collab_id
+    base.hit = d.hit
+    base.conflicts = d.conflicts
+    return base
+  }
+
+  // 参与方子集/证据不足 → ambiguous（保留待比）。
+  if (ambiguouss.length) {
+    base.decision = 'ambiguous'
+    base.target = ambiguouss[0].collab_id
+    base.hit = ambiguouss[0].hit
+    base.needsReview = ambiguouss[0].needsReview
+    base.reason = ambiguouss[0].reason
+    return base
+  }
+
+  // 无匹配 → 新建（须通过准入证据核实）。
+  if (gate.kind !== 'verified') {
+    base.decision = 'hold'
+    base.target = null
+    base.needsReview = [gate.reason]
+    base.reason = gate.reason
+    return base
+  }
+  base.decision = 'new'
+  base.target = null
+  return base
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// 9. 主入口：本批 incoming × 历史快照 → matches + changes
+// ──────────────────────────────────────────────────────────────────────
+
+// 同批 new 单元聚类：matchActivity 'same' 才 union，独立市场/波次/主题自然分离。
+function clusterNew(resolved, decisions) {
+  const idxs = decisions.map((d, i) => d.decision === 'new' ? i : -1).filter(i => i >= 0)
+  const n = idxs.length
+  if (!n) return []
+  const parent = Array.from({ length: n }, (_, i) => i)
+  const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])))
+  const union = (i, j) => { const ri = find(i), rj = find(j); if (ri !== rj) parent[ri] = rj }
+  const asActivity = u => ({ collab_id: null, url: u.url, participants: u.parties,
+    theme: u.scene?.theme?.text ?? null, wave: u.scene?.wave ?? null, market: u.scene?.market ?? null,
+    products: (u.scene?.products ?? []).map(p => p?.name).filter(Boolean) })
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+    if (matchActivity(resolved[idxs[a]], asActivity(resolved[idxs[b]])).decision === 'same') union(a, b)
+  }
+  const groups = new Map()
+  for (let a = 0; a < n; a++) { const r = find(a); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(idxs[a]) }
+  return [...groups.values()]
+}
+
+function snapshotBefore(act) {
+  return { url: act.url, brand: act.brand, ip_name: act.ip_name, region: act.region,
+    start_date: act.start_date, end_date: act.end_date, theme: act.theme, wave: act.wave,
+    products: act.products, title: act.title }
+}
+
+const KIND_OF = { same: 'append', distinct: 'split', ambiguous: 'hold', hold: 'hold', review_change: 'review_change' }
+
+function collectChange(byKey, unit, d, index) {
+  const decision = d.decision
+  if (decision === 'unchanged' || decision === 'recheck') return  // 零增量 / 待核不产生可执行动作
+
+  const kind = KIND_OF[decision]
+  let key, target = d.target, activityKey = null, parent = null, before = null
+  if (kind === 'split') {
+    key = 'split:' + d.target + ':' + stableKey(unit)
+    parent = d.target
+    target = null
+    const act = index.activities.get(d.target)
+    before = act ? snapshotBefore(act) : null
+  } else {
+    const act = index.activities.get(d.target)
+    if (act) { key = act.activity_key ?? 'legacy:' + act.collab_id; activityKey = act.activity_key ?? null; before = snapshotBefore(act) }
+    else key = d.target != null ? 'legacy:' + d.target : 'hold:' + stableKey(unit)
+    target = d.target
+  }
+
+  let change = byKey.get(key)
+  if (!change) {
+    change = { kind: null, actions: new Set(), target, key, activityKey, parent, before,
+      sources: [], products: [], filled: {}, conflicts: [], basis: [], candidates: [], holdReason: null }
+    byKey.set(key, change)
+  }
+  const rank = { review_change: 5, split: 4, create: 3, append: 2, hold: 1 }
+  if (!change.kind || rank[kind] > rank[change.kind]) change.kind = kind
+
+  if (kind === 'append') {
+    const act = index.activities.get(d.target)
+    const merged = mergeActivity(unit, act)
+    change.sources.push(...merged.addedSources)
+    for (const p of merged.addedProducts) change.products.push(p)
+    Object.assign(change.filled, merged.filled)
+    change.conflicts.push(...merged.conflicts)
+  } else if (kind === 'split') {
+    change.actions.add('split')
+    Object.assign(change.filled, { url: unit.url, pub_date: unit.date,
+      theme: unit.scene?.theme?.text ?? null, wave: unit.scene?.wave ?? null, market: unit.scene?.market ?? null })
+    if (unit.base) Object.assign(change.filled, { title: unit.base.title, brand: unit.base.brand,
+      ip_name: unit.base.ip_name, region: unit.base.region, start_date: unit.base.start_date,
+      end_date: unit.base.end_date, source: unit.base.source, category: unit.base.category })
+    for (const p of unit.scene?.products ?? []) change.products.push(productRecord(p, unit))
+    change.sources.push(sourceRef(unit))
+  } else if (kind === 'review_change') {
+    change.actions.add('review_change')
+    change.conflicts.push(...(unit.scene?.conflicts ?? []).map(c => ({ text: c.text, refs: c.refs ?? [] })))
+  } else if (kind === 'hold') {
+    change.actions.add('hold')
+    if (d.candidateIds?.length) change.candidates = [...new Set([...change.candidates, ...d.candidateIds])]
+    if (d.reason) change.holdReason = d.reason
+  }
+  change.basis.push({ ...sourceRef(unit), docId: unit.docId, decision, hit: d.hit })
+}
+
+// 同批 new 组：每组生成一份合并后的 create（主来源确定性选取，其余作来源）。
+function collectCreate(byKey, units) {
+  const sorted = [...units].sort((a, b) =>
+    (a.date ?? '').localeCompare(b.date ?? '') || (a.url ?? '').localeCompare(b.url ?? ''))
+  const primary = sorted[0]
+  const key = 'new:' + groupStableKey(units)
+  let change = byKey.get(key)
+  if (!change) {
+    change = { kind: 'create', actions: new Set(['create']), target: null, key, activityKey: null,
+      parent: null, before: null, sources: [], products: [], filled: {}, conflicts: [],
+      basis: [], candidates: [], holdReason: null }
+    byKey.set(key, change)
+  }
+  Object.assign(change.filled, { url: primary.url, pub_date: primary.date,
+    theme: primary.scene?.theme?.text ?? null, wave: primary.scene?.wave ?? null, market: primary.scene?.market ?? null })
+  if (primary.base) Object.assign(change.filled, { title: primary.base.title, brand: primary.base.brand,
+    ip_name: primary.base.ip_name, region: primary.base.region, start_date: primary.base.start_date,
+    end_date: primary.base.end_date, source: primary.base.source, category: primary.base.category })
+  for (const u of units) {
+    change.sources.push(sourceRef(u))
+    for (const p of u.scene?.products ?? []) change.products.push(productRecord(p, u))
+    change.conflicts.push(...(u.scene?.conflicts ?? []).map(c => ({ text: c.text, refs: c.refs ?? [] })))
+    change.basis.push({ ...sourceRef(u), docId: u.docId, decision: 'new', hit: [] })
+  }
+}
+
+// 顺序无关的收尾：来源按版本去重、商品按名合并、冲突暂停日期、重算 append 动作。
+function resolveChange(change) {
+  change.sources = uniqueSources(change.sources)
+  change.products = mergeProductList(change.products)
+  change.conflicts = dedup(change.conflicts, c => (c.text ?? '') + '#' + (c.refs ?? []).join(','))
+  change.basis = uniqueSources(change.basis)
+  for (const k of Object.keys(change.filled)) if (change.filled[k] == null || change.filled[k] === '') delete change.filled[k]
+  // 官方延期/更正冲突 → 暂停日期补入，保留历史值与延期依据，不虚构新日期。
+  if (conflictPausesDate(change.conflicts)) {
+    delete change.filled.start_date
+    delete change.filled.end_date
+    change.paused = { dates: true, reason: '延期或更正冲突，暂停日期补入' }
+  }
+  if (change.kind === 'append') {
+    const acts = new Set(change.actions)
+    if (change.sources.length) acts.add('append_source')
+    if (change.products.length) acts.add('append_product')
+    if (Object.keys(change.filled).length) acts.add('fill_field')
+    change.actions = acts
+  }
+  change.actions = [...change.actions]
+  return change
+}
+
+export function planActivities(incoming, snapshot, { now, batch } = {}) {
+  const index = buildCandidateIndex(snapshot)
+  const resolved = incoming.map(unit => ({ ...unit, parties: resolveParties(unit.scene, index) }))
+
+  // 1. 逐 unit 决策。
+  const decisions = resolved.map(unit => decide(unit, index))
+
+  // 2. 同批 new 单元聚类（同场合并为一个 create，独立市场/波次分离）。
+  const groups = clusterNew(resolved, decisions)
+
+  // 3. 构建 changes：非 new 单元逐条 collect，new 组逐组 collectCreate。
+  const changesByKey = new Map()
+  for (let i = 0; i < resolved.length; i++) {
+    if (decisions[i].decision === 'new') continue
+    collectChange(changesByKey, resolved[i], decisions[i], index)
+  }
+  for (const group of groups) collectCreate(changesByKey, group.map(i => resolved[i]))
+  const changes = [...changesByKey.values()].map(resolveChange)
+
+  // 4. 构建 matches（每 unit 一条，可回查候选/目标/结论/依据）。
+  const matches = resolved.map((unit, i) => {
+    const d = decisions[i]
+    return {
+      doc: { url: unit.url, docId: unit.docId, version: unit.version, fragmentId: unit.fragmentId },
+      input: { participants: unit.parties.map(p => ({ name: p.name, role: p.role, entity_id: p.entity_id })),
+        theme: unit.scene?.theme?.text ?? null, wave: unit.scene?.wave ?? null, market: unit.scene?.market ?? null },
+      candidates: d.candidates,
+      decision: d.decision, target: d.target, hit: d.hit, conflicts: d.conflicts, needsReview: d.needsReview,
+      admitted: unit.admitted, skipReason: unit.skipReason ?? null,
+      ...(d.candidateIds ? { candidateIds: d.candidateIds } : {}),
+    }
+  })
+
+  return { batch: batch ?? null, now: now ?? null, matches, changes }
+}
+
+function dedup(list, key) {
+  const seen = new Set(), out = []
+  for (const x of list) { const k = key(x); if (!seen.has(k)) { seen.add(k); out.push(x) } }
+  return out
+}

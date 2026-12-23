@@ -27,9 +27,9 @@ export function save(name, data) {
   renameSync(tmp,file)
 }
 
-function urlKey(url) {
+export function urlKey(url,documentOnly=false) {
   const u = new URL(url)
-  if (!/^#(?:d\d+|pair-)/.test(u.hash)) u.hash = ''
+  if (documentOnly || !/^#(?:d\d+|pair-)/.test(u.hash)) u.hash = ''
   for (const k of [...u.searchParams.keys()]) if (/^utm_|^fbclid$/i.test(k)) u.searchParams.delete(k)
   return u.href.replace(/\/$/,'')
 }
@@ -45,17 +45,33 @@ function pairs(names) {
   }
   return keys
 }
+export function associatedUrls(value) {
+  let also = value || []
+  if (typeof also === 'string' && !URL.canParse(also)) also = JSON.parse(also) || []
+  if (typeof also === 'string') also = [also]
+  if (!Array.isArray(also) || also.some(url=>typeof url!=='string' || !/^https?:\/\//i.test(url) || !URL.canParse(url)))
+    throw Error('关联网址格式异常，请核查历史数据')
+  return also
+}
 export function index(items) {
   const urls = new Set(), titles = new Map(), groups = new Map()
   const references = new Map(), originals = new Map()
+  // 只保留 v2 已核实的小节主链接。旧数据仍按原规则忽略普通页面锚点。
+  const sections = new Set()
+  const sectionKey = url => urlKey(url,true)+new URL(url).hash
+  function lookup(url) {
+    if (sections.size && url.includes('#')) {
+      const key = sectionKey(url)
+      if (sections.has(key)) return key
+    }
+    return urlKey(url)
+  }
   function add(item) {
-    let also = item.also_urls || []
-    if (typeof also === 'string' && !URL.canParse(also)) also = JSON.parse(also) || []
-    if (typeof also === 'string') also = [also]
-    if (!Array.isArray(also) || also.some(url=>typeof url!=='string' || !/^https?:\/\//i.test(url) || !URL.canParse(url)))
-      throw Error('关联网址格式异常，请核查历史数据')
+    const also = associatedUrls(item.also_urls)
     for (const url of [item.url,...also]) if (URL.canParse(url)) {
-      const key = urlKey(url)
+      if (url===item.url && /^v2:[a-f0-9]{64}$/.test(item.fingerprint) && new URL(url).hash)
+        sections.add(sectionKey(url))
+      const key = lookup(url)
       urls.add(key)
       originals.set(key,item.url)
     }
@@ -66,10 +82,10 @@ export function index(items) {
   }
   items.forEach(add)
   return {
-    count:items.length, urls, add, known:url => urls.has(urlKey(url)), reference:url=>references.get(url),
-    knownReference:url=>references.get(originals.get(urlKey(url))),
+    count:items.length, urls, add, known:url => urls.has(lookup(url)), reference:url=>references.get(url),
+    knownReference:url=>references.get(originals.get(lookup(url))),
     link(item) {
-      if (urls.has(urlKey(item.url))) return { kind:'已有网址' }
+      if (urls.has(lookup(item.url))) return { kind:'已有网址' }
       const title = titles.get(norm(item.title))
       if (title) return { kind:'同题待比', other:title }
       for (const key of pairs(item.names || [])) {
