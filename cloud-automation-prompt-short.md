@@ -1,5 +1,7 @@
 # 联名速递每日采集 · WorkBuddy 精简版
 
+> B9 使用 [一次性接入手册](pilot/B9-WORKBUDDY.md) 和 [新版日采正文](pilot/WORKBUDDY-B9-DAILY.txt)。以下为旧版对照，禁止用它替换 B9 任务。
+
 > 此模板默认只读，模型关闭。手动验证见[独立试跑](pilot/WORKBUDDY-TRIAL.md)。切换日采请按[配置补丁](pilot/WORKBUDDY-PATCH.md)核对授权，使用[正式任务正文](pilot/WORKBUDDY-ACTIVE.md)。另见[操作说明](pilot/WORKBUDDY-DAILY.md)。
 
 ===== 以下为任务正文 =====

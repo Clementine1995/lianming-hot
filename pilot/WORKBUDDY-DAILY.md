@@ -1,5 +1,7 @@
 # WorkBuddy 日采操作说明
 
+B9 生产接入和恢复见 [B9-WORKBUDDY.md](B9-WORKBUDDY.md)。通过生产验证后，原任务只使用 [WORKBUDDY-B9-DAILY.txt](WORKBUDDY-B9-DAILY.txt)。新版由 `cloud-daily.mjs` 在首次规划前调用 `--recognize`，再核对冻结计划、受保护事务、真实回执和独立回读。下文两表流程只用于旧版对照，不可用作 B9 生产入口。
+
 唯一日采任务为 `5095a1e4-e5e8-44d7-a440-0f991cb59eb4`，北京时间每日 21:00。按[配置补丁](WORKBUDDY-PATCH.md)核对并保存[正式任务正文](WORKBUDDY-ACTIVE.md)全文。ACTIVE 仅代表定时器启用，须回读确认「执行模式 = 基础新增」「模型授权 = 关闭」。[精简版](../cloud-automation-prompt-short.md)和[完整版](../cloud-automation-prompt.md)默认只读，均不可直接替换正式任务。本页仅供核对。
 
 ## 程序负责日采，平台只负责启动与存储

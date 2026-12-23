@@ -19,6 +19,11 @@ const has = (text, terms) => {
 
 const tasks = [daily, full, active, workflow, patch, trial]
 const taskId = '5095a1e4-e5e8-44d7-a440-0f991cb59eb4'
+const b9 = read('pilot/WORKBUDDY-B9-DAILY.txt')
+has(b9,[taskId,'北京时间每日 21:00','--recognize','独立','cloud-receipts','pilot/cloud-daily.mjs collect B',
+  'pilot/cloud-daily.mjs plan B','pilot/cloud-daily.mjs commit B D','probe B'])
+assert.doesNotMatch(b9,/--max-calls|cloud-daily\.mjs install/)
+assert.ok(b9.indexOf(' collect B') < b9.indexOf(' plan B') && b9.indexOf(' plan B') < b9.indexOf(' commit B D'))
 const readme = read('README.md').split('## WorkBuddy 日采接入 DeepSeek')[1].split('\n## ')[0]
 const release = read('guide/RELEASE.md').split('## A7 ')[1].split('\n## ')[0]
 for (const text of [...tasks, readme, release]) {

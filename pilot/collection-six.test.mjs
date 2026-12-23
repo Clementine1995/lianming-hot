@@ -32,17 +32,18 @@ const specs = [
     body: '喜茶今日官宣携手《原神》推出冬雪系列第二波联名。上海门店开售冬雪礼盒，售价29元。' },
   { url: S + '10006', brand: '庚品牌', ip: '辛动漫', nonCollab: true,
     title: '庚品牌官宣《辛动漫》出任品牌代言人',
-    body: '庚品牌今日官宣《辛动漫》出任品牌代言人，代言合约即日起生效，不涉及联名商品。' },
+    body: '庚品牌今日官宣《辛动漫》出任品牌代言人，代言合约即日起生效。' },
 ]
 
-function makeSource() {
+function makeSource({ denial = false } = {}) {
   const site = S, sourceId = 'socialbeta-index'
   const read = async url => {
     if (url === site.slice(0, -1))
       return specs.map(d => '<li><div class="tit"><a href="' + d.url + '">' + d.title + '</a></div><div class="date">' + date + '</div></li>').join('')
     const d = specs.find(d => d.url === url)
     if (!d || d.fail) throw Error('读取失败')
-    return '<title>' + d.title + '｜SocialBeta</title><div class="info_cam">' + date + '</div><div class="cont_cam"><div class="content">' + d.body + '</div></div>'
+    const body = denial && d.nonCollab ? d.body.slice(0, -1) + '，不涉及联名商品。' : d.body
+    return '<title>' + d.title + '｜SocialBeta</title><div class="info_cam">' + date + '</div><div class="cont_cam"><div class="content">' + body + '</div></div>'
   }
   const collect = opts => discover({ ...opts, sourceIds: [sourceId], read, delayMs: 0 })
   return { site, sourceId, date, docs: specs, read, collect }
@@ -55,7 +56,10 @@ function makeModel() {
     const { stage, documents } = JSON.parse(JSON.parse(p).messages[1].content)
     const results = documents.map(d => {
       const x = specs.find(s => s.url === d.url) ?? specs.find(s => JSON.stringify(d).includes(s.brand))
-      if (x.nonCollab) return { docId: d.docId, type: 'non_collab', participants: [], announcement: 'claimed', market: 'cn', missing: [] }
+      if (x.nonCollab) return { docId: d.docId, type: 'non_collab', participants: [],
+        announcement: 'unknown', market: 'unknown', missing: [],
+        ...(stage === 'title' ? { needsBody: false } : { fragmentId: 's1', issuer: null, theme: null,
+          wave: null, marketEvidence: [], products: [], events: [], conflicts: [] }) }
       const refs = stage === 'title' ? [0] : [1]
       const base = { docId: d.docId, type: 'collab',
         participants: [{ name: x.brand, role: 'brand', refs }, { name: x.ip, role: 'ip', refs }],
@@ -132,7 +136,11 @@ test('B8二次整改·六网址：建档1/更新1/仅补来源0/待补图1/非�
   assert.equal(sk.find(x => x.url === S + '10002').reason, '待核、冲突、已结束或撤回')        // 待补图1
   assert.equal(sk.find(x => x.url === S + '10006').reason, '主记录身份、地区、日期或分类不明')  // 非合作1
   assert.equal(Object.values(s.decisions.skipped).reduce((a, b) => a + b, 0), 5)
-  assert.equal(s.experience.pendingReview, 5)
+  assert.equal(s.decisions.nonCollab, 1)
+  const endorsement = r.get('recognition').items.find(i => i.url === S + '10006')
+  assert.equal(endorsement.title.status, 'recognized')
+  assert.equal(endorsement.body.status, 'skipped')
+  assert.equal(s.experience.pendingReview, 4)
 
   // 同输入完整重跑：新增/更新/来源均零增量。
   const r2 = await rehearsal(t, { recognize: true, id: '2026-12-23-six2', db: r.db, source: makeSource(), model: makeModel() })
@@ -141,6 +149,15 @@ test('B8二次整改·六网址：建档1/更新1/仅补来源0/待补图1/非�
   const check2 = reconcileEvidence({ before: r2.before, plan: r2.get('change-plan'),
     receipts: r2.get('change-receipts'), after: r2.get('change-after'), now })
   assert.deepEqual(check2.countActual, { inserted: 0, filled: 0, sources: 0, products: 0 })
+
+  // 同样的代言稿若明写“不涉及联名商品”，出现关键词后仍须核读正文。只余 hold 时不能报安全空跑。
+  const r3 = await rehearsal(t, { recognize: true, id: '2026-12-23-six3', db: r.db,
+    source: makeSource({ denial: true }), model: makeModel() })
+  assert.equal(r3.get('recognition').items.find(i => i.url === S + '10006').body.status, 'recognized')
+  assert.equal(r3.get('changes').find(c => c.kind === 'hold').basis[0].url, S + '10006')
+  assert.equal(r3.get('change-plan').status, 'blocked')
+  assert.equal(r3.get('collection-summary').decisions.nonCollab, 1)
+  assert.notEqual(r3.get('collection-summary').execution.conclusion, 'zero_write')
 })
 
 test('B8二次整改·六网址：独立模拟审核后冬雪礼盒29元写入 collab_products，重跑零增量', async t => {

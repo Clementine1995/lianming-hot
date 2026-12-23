@@ -1,5 +1,7 @@
 # 联名速递 2.0 · WorkBuddy 上线与回退手册
 
+> B9 使用 [一次性接入手册](../pilot/B9-WORKBUDDY.md) 和 [新版日采正文](../pilot/WORKBUDDY-B9-DAILY.txt)。以下为旧版对照，禁止用它替换 B9 任务。
+
 **正式包仅发布 Guide 2.0。** 首页和 `/guide/` 共用一套静态文件。旧管理页仅保留在本机开发环境。2026 年 12 月 19 日首发版本 `f5554a8c955987a6` 当时在 WorkBuddy 原应用完成验收。当前线上状态以当次清单和实测为准。
 
 本次补缺使用 [固定清单](../data/migration/0c51d7bee7e5453c/manifest.json)，以 [生产核对记录](../data/preflight-1219/production.json) 为准。早期目录 `a90d7c7036855d84` 和当时的 `latest.json` 只用于追溯，不能用来接续写入。历史冲突和新增候选未纳入此次写入。重新规划前须拉取当前快照，保护已有扩展。以下命令不会向云端提交 SQL、替换任务或部署网站。

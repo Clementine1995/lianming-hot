@@ -10,7 +10,7 @@ import {recognize} from './recognition.mjs'
 import {protocol} from './recognition-protocol.mjs'
 import { priorRotation,listDaily,deferredReason } from './rotation.mjs'
 import {prepareCovers} from './covers.mjs'
-import { checkId,dailyBatch,historyIndex } from './batch.mjs'
+import { checkId,dailyBatch,historyIndex,processBatch } from './batch.mjs'
 import { checkedSnapshot,planDelivery } from './delivery.mjs'
 import { reconcileRun } from './reconcile.mjs'
 import { writeCollectionSummary } from './report.mjs'
@@ -304,7 +304,10 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
       maxCalls=callLimit(config,Number(v['max-calls']??100))
       checkFiles()
     }
-    review=await dailyBatch(input,{batch,now,base:historyIndex(before),live:!!v.live,
+    // 与 prepareRun 首次冻结使用同一个纯核验入口。dailyBatch 额外的 replay
+    // 只表示付费执行状态，不能混进冻结的 review 或改变同批材料。
+    const reviewBatch=protectedBatch && !v.live?processBatch:dailyBatch
+    review=await reviewBatch(input,{batch,now,base:historyIndex(before),live:!!v.live,
       ledger,excerpts,decisions,maxCalls,model:{...model,clock,config,round:recognition?batch:undefined}},storage)
     checkFiles()
     unchanged('input',input)

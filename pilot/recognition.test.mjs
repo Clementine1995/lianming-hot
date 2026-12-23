@@ -65,6 +65,26 @@ function simulate(rows,respond=mockReply) {
     tomorrow:()=>{time+=86400000},rows}
 }
 
+test('B9 渠道与购买方式的 null 等价于缺省，缓存不改写，非空非法值仍隔离',async()=>{
+  const m=simulate([doc(1),doc(2)],input=>{
+    const output=mockReply(input)
+    if(input.stage==='body') {
+      const p=output.results[0].products[0]
+      p.channel=null
+      p.method=input.documents[0].title.endsWith('1')?null:42
+    }
+    return output
+  })
+  await m.scan('nullable')
+  await m.run('recognize')
+  const [a,b]=m.get('recognition').items
+  assert.equal(a.body.status,'recognized')
+  assert.equal(b.body.status,'failed')
+  const product=a.body.results[0].products[0]
+  assert.ok(!Object.hasOwn(product,'channel') && !Object.hasOwn(product,'method'))
+  assert.equal(m.data['ledger.json'][a.body.requestId].object.results[0].products[0].channel,null)
+})
+
 const hundred=()=>{
   const rows=Array.from({length:100},(_,i)=>doc(i,i<30?{}:{title:'天气观察 '+i,body:'今日多云。'}))
   rows.push(rows[0],rows[1],doc(100,{title:'联系 service@example.org'}))

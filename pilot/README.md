@@ -1,6 +1,6 @@
 # 联名速递 · 本地核心与审核
 
-日常使用 [独立日采手册](DAILY.md)。`npm run daily:local` 可脱离 WorkBuddy 和付费模型，从公开信源采集到本机。批次统一存入 `pilot/local/daily/<批次号>/`。日采主表只认 [admission.mjs](admission.mjs) 和同一基线，攻略与节点按 [A6 审核](DELIVERY.md) 交付。另见[图片核验](COVERS.md)、[只读试跑](WORKBUDDY-TRIAL.md)和[定时任务适配](WORKBUDDY-PATCH.md)。
+日常使用 [独立日采手册](DAILY.md)。`npm run daily:local` 可脱离 WorkBuddy 和付费模型，从公开信源采集到本机。批次统一存入 `pilot/local/daily/<批次号>/`。日采主表只认 [admission.mjs](admission.mjs) 和同一基线，攻略与节点按 [A6 审核](DELIVERY.md) 交付。另见[图片核验](COVERS.md)、[只读试跑](WORKBUDDY-TRIAL.md)和[定时任务适配](WORKBUDDY-PATCH.md)。B9 已迁移项目使用 [生产接入与独立验收](B9-WORKBUDDY.md) 和 [新版日采正文](WORKBUDDY-B9-DAILY.txt)。原 B9 上线提示词仅作历史核对，禁止重跑迁移。
 
 智能采集开发按[当前 PRD 与来源对照](COLLECTION-PRD.md#公开来源与分工)和[分批验收手册](COLLECTION-ACCEPTANCE.md#51-b3-与-b4-交接)推进。[独立攻略补全计划](GUIDE-BACKFILL.md)暂缓。下文的旧攻略摘录和研究命令不决定一手联名预告能否建档。
 

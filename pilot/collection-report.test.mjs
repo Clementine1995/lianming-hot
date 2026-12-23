@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { rehearsal, syntheticSource, database, rights, now } from './activity-fixture.mjs'
 import { collectionSnapshot } from './collection-migration.mjs'
 import { execute } from './daily.mjs'
-import { collectionSummary, renderSummaryMd } from './report.mjs'
+import { collectionSummary, renderSummaryMd, writeCollectionSummary } from './report.mjs'
 
 // 把批次材料整理成「文件名 → 对象」映射（日报与诊断同口径）。
 function filesOf(r) {
@@ -207,8 +207,80 @@ test('二次整改#7：云写入离线模拟明确 0；真实模型无证据标�
   assert.equal(real.cost.basis, 'real-model')
   assert.equal(real.cost.realCloudWrites, null, '真实模型无云写入证据 → 未知，不硬编码 0')
   assert.ok(/未知/.test(real.cost.cloudWriteBasis))
-  const withProof = collectionSummary('2026-12-23-fix7', { 'recognition.json': rec, 'cloud-receipts.json': { confirmed: 5 } }, { mode: 'model', now })
-  assert.equal(withProof.cost.realCloudWrites, 5, '有真实云写入回执 → 按证据计数')
+  const unbound = collectionSummary('2026-12-23-fix7', { 'recognition.json': rec, 'cloud-receipts.json': { confirmed: 5 } }, { mode: 'model', now })
+  assert.equal(unbound.cost.realCloudWrites, null, '单个 confirmed 数字不能充当受信云回执')
   const offline = collectionSummary('2026-12-23-fix7', { 'recognition.json': { mode: 'mock', summary: { calls: 3 } } }, { mode: 'model', now })
   assert.equal(offline.cost.realCloudWrites, 0, '离线模拟 → 明确 0')
+})
+
+test('B9 · 自动日报只接受同批封签、独立回读及云回执三者一致的写入数', async t => {
+  const id = '2026-12-23-daily221500'
+  // 离线演练云端文件协议，所有输入由内存库与合成源产生。
+  const r = await rehearsal(t, { id, count: 3, recognize: false })
+  await r.run('apply-changes')
+  const check = r.get('change-check')
+  assert.ok(check.complete && check.actual > 0)
+  const cloud = { batch: id, status: 'success', planDigest: check.planDigest, receiptDigest: check.receiptDigest,
+    confirmed: check.actual, readback: { confirmed: check.actual } }
+  const storage = { read: k => r.data[k], save: (k, v) => { r.data[k] = v } }
+  r.data[r.path + 'cloud-receipts.json'] = cloud
+  const s = writeCollectionSummary(storage, id, { now: now + 1000 })
+  assert.equal(s.cost.realCloudWrites, check.actual)
+  assert.equal(s.cost.memoryWrites, 0)
+  assert.deepEqual(s.storage.countActual, check.countActual)
+  assert.equal(s.execution.conclusion, 'complete')
+
+  const files = filesOf(r)
+  function unknown(patch) {
+    const summary = collectionSummary(id, { ...files, ...patch }, { now: now + 1000 })
+    assert.equal(summary.cost.realCloudWrites, null)
+    assert.equal(summary.storage.countActual, null)
+    assert.notEqual(summary.execution.conclusion, 'complete')
+    assert.match(renderSummaryMd(summary), /实际新增活动 未知/)
+  }
+  for (const name of ['cloud-receipts', 'change-after', 'change-receipts', 'change-check'])
+    unknown({ [name + '.json']: null })
+  for (const patch of [
+    { batch: undefined }, { batch: id + 'x' }, { status: undefined }, { status: 'pending' }, { status: 'failed' },
+    { planDigest: '' }, { receiptDigest: '' }, { readback: null }, { readback: { confirmed: 999 } },
+    ...['1', -1, 0.5, 999].map(confirmed => ({ confirmed, readback: { confirmed } })),
+  ]) unknown({ 'cloud-receipts.json': { ...cloud, ...patch } })
+  unknown({ 'change-check.json': { ...check, countActual: { ...check.countActual, inserted: 999 } } })
+  unknown({ 'change-check.json': { ...check, batch: id + 'x' } })
+  unknown({ 'recognition.json': { mode: 'deepseek', batch: id + 'x' } })
+  unknown({ 'change-after.json': r.before })
+  const mock = collectionSummary(id, { ...files, 'recognition.json': { mode: 'mock', batch: id } }, { now })
+  assert.equal(mock.cost.realCloudWrites, 0)
+
+  const repeat = '2026-12-23-daily221501'
+  const r2 = await rehearsal(t, { id: repeat, count: 0, recognize: false, db: r.db })
+  await r2.run('apply-changes')
+  const zero = r2.get('change-check')
+  assert.equal(zero.status, 'zero')
+  const complete = { ...filesOf(r2), 'cloud-receipts.json': { batch: repeat, status: 'success',
+    planDigest: zero.planDigest, receiptDigest: zero.receiptDigest, confirmed: 0, readback: { confirmed: 0 } } }
+  const summary = collectionSummary(repeat, complete, { now })
+  assert.equal(summary.cost.realCloudWrites, 0)
+  assert.equal(summary.storage.status, 'zero')
+  assert.equal(summary.execution.conclusion, 'no_candidates')
+  delete complete['cloud-receipts.json']
+  assert.equal(collectionSummary(repeat, complete, { now }).cost.realCloudWrites, null)
+})
+
+test('B9 · 正文失败或延期不退回标题判非合作，按真实 basis 网址去重待核', () => {
+  const items = ['failed', 'deferred', 'excluded', 'skipped'].map((status, i) => ({
+    docId: 'd' + i, url: 'https://example.test/' + i,
+    title: { status: 'cached', results: [{ docId: 'd' + i, type: 'non_collab', needsBody: false,
+      participants: [], announcement: 'unknown', market: 'unknown', missing: [] }] },
+    body: { status },
+  }))
+  const id = '2026-12-23-reviews'
+  const s = collectionSummary(id, {
+    'recognition.json': { batch: id, mode: 'mock', items },
+    'admission.json': { skipped: items.map(({url}) => ({ url })) },
+    'changes.json': [{ kind: 'hold', basis: [{url: items[0].url}, {url: items[1].url}] },
+      { kind: 'review_change', basis: [{url: items[2].url}] }],
+  }, { now })
+  assert.equal(s.decisions.nonCollab, 1)
+  assert.equal(s.experience.pendingReview, 3)
 })

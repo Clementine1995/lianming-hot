@@ -6,6 +6,7 @@ import {prepareCovers} from './covers.mjs'
 import {applyLocalBase,qualify} from './pipeline.mjs'
 import {select} from './intake.mjs'
 import {execute} from './daily.mjs'
+import {collectionSummary} from './report.mjs'
 
 const date='2026-12-20',batch=date+'-notices',now=Date.parse(date+'T01:00:00Z')
 const before={local:true,readAt:new Date(now).toISOString(),items:[],details:[],detailsAvailable:true}
@@ -33,6 +34,9 @@ async function plan(raw,opts=images,native=true) {
 test('官方列表与图片公告相符可自动新增，图文不伪装正文，不生成价格、日历或付费请求',async()=>{
   const {raw,coverage}=await scan()
   assert.deepEqual([coverage.complete,coverage.posters],[0,1])
+  const summary=collectionSummary(batch,{'raw.json':raw,'discovery.json':coverage},{now})
+  assert.equal(summary.read.imageOnly,1)
+  assert.equal(summary.experience.noticeOnly,1)
   const {admission,input,calendar}=await plan(raw)
   assert.equal(admission.items.length,1)
   const {base}=admission.items[0]

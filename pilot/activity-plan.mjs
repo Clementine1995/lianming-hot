@@ -134,6 +134,11 @@ export function productDecision(change,{batch,permissions,approvals=[],units}) {
 }
 
 const filled=(fields,old,values)=>Object.fromEntries(fields.filter(k=>old[k]==null && typeof values[k]==='string' && values[k].trim()).map(k=>[k,values[k]]))
+// bindResult 对新响应和缓存逐篇重验原句。失败时即使保留了部分线索，也不能签发写入。
+function verifiedBody(body) {
+  return ['recognized','cached'].includes(body?.status) && Array.isArray(body.results) &&
+    body.results.length>0 && !body.partial && !body.reason
+}
 function operation(change,ctx) {
   const {before,units,permissions:p,batch,decisions}=ctx
   const {kind,target,basis}=change, r=before.relations
@@ -146,7 +151,7 @@ function operation(change,ctx) {
   const selected=change.sources.map(s=>units.find(u=>key(u)===key(s)))
   if (!selected.length || selected.length!==basis.length || selected.some(u=>!u?.base ||
       !basis.some(b=>key(b)===key(u) && b.docId===u.docId && b.decision===({append:'same',create:'new',split:'distinct'})[kind]) ||
-      !u.reviewed && (u.free ? !(u.admitted || u.skipReason==='重复或同组合待比') : u.doc.recognition?.status!=='recognized') ||
+      !u.reviewed && (u.free ? !(u.admitted || u.skipReason==='重复或同组合待比') : !verifiedBody(u.doc.recognition)) ||
       u.scene.market!==u.base.region ||
       decisions?.items?.some(d=>d.url===u.url && ['跳过','撤回'].includes(d.action)))) return '缺可信依据、版本或片段'
   const primary=selected.find(u=>u.url===change.filled.url)??selected[0]

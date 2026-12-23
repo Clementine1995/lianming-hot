@@ -60,6 +60,8 @@
 
 ## WorkBuddy 日采接入 DeepSeek
 
+> B9 使用 [一次性接入手册](pilot/B9-WORKBUDDY.md) 和 [新版日采正文](pilot/WORKBUDDY-B9-DAILY.txt)。以下为旧版对照，禁止用它替换 B9 任务。
+
 唯一日采任务为 `5095a1e4-e5e8-44d7-a440-0f991cb59eb4`，北京时间每日 21:00。运行时保持本机和调度器可用。ACTIVE 只表示调度已启用，任务正文若为「只读试跑」，每天只生成计划，云库不会新增。静态发布和本地文件更新都不会改动已保存的任务。
 
 - [只读试跑](pilot/WORKBUDDY-TRIAL.md)用于手动验证。确认授权基础新增并验证写入条件后，可将下一句交给 WorkBuddy 切换到[正式任务正文](pilot/WORKBUDDY-ACTIVE.md)。

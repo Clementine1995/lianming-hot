@@ -1,5 +1,7 @@
 # 独立日采与本地站点
 
+B9 生产接入和恢复见 [B9-WORKBUDDY.md](B9-WORKBUDDY.md)。通过生产验证后，原任务只使用 [WORKBUDDY-B9-DAILY.txt](WORKBUDDY-B9-DAILY.txt)。新版由 `cloud-daily.mjs` 在首次规划前调用 `--recognize`，再核对冻结计划、受保护事务、真实回执和独立回读。下文两表流程只用于旧版对照，不可用作 B9 生产入口。
+
 项目根目录使用 Node 24 和 `npm ci` 安装的依赖。核心入口为 [daily.mjs](daily.mjs)。本手册说明当前代码能运行的步骤。[PRD 来源与分工](COLLECTION-PRD.md#公开来源与分工)列出目标与修复前的来源对照，[验收手册](COLLECTION-ACCEPTANCE.md#51-b3-与-b4-交接)列出复验样例。发布网页、更新任务和变更数据库是独立操作。
 
 ## 离开 WorkBuddy 运行

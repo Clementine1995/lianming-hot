@@ -113,7 +113,17 @@ export function bindResult(row,part) {
     return {reason:'数量或场次编号异常'}
   // 先验 B1 结构。正文行号上界在 supported 按场次核对，再由 resolveRefs 复验剩余结果。
   // 这样单件商品或单个节点引用了不存在的行时，不会连带丢失已核对的合作方。
-  const checked=validateBatch({...object,results:own})
+  // 未提到的购买方式和渠道在协议中可省略。只在校验副本上把显式 null
+  // 还原为缺省，不替模型推断任何值，也不改变缓存中保存的原始响应。
+  const normalized=stage==='body'?structuredClone(own):own
+  if (stage==='body') for (const scene of normalized) {
+    if (!Array.isArray(scene?.products)) continue
+    for (const product of scene.products) {
+      if (product?.channel===null) delete product.channel
+      if (product?.method===null) delete product.method
+    }
+  }
+  const checked=validateBatch({...object,results:normalized})
   const results=checked.valid.map(r=>({...r,docId})),isolated=[]
   if (checked.errors.length || !own.length || results.length!==own.length || stage==='title' && results.length!==1)
     return {reason:'缺号、重号、错篇或结构校验失败'}

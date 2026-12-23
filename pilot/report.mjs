@@ -1,4 +1,7 @@
+import { isDeepStrictEqual } from 'node:util'
 import { yuan, totals } from './ledger.mjs'
+import { seal } from './activity-plan.mjs'
+import { validateResult } from './collection-schema.mjs'
 import { markets, marketOrder } from './market.mjs'
 import { diagnoseBatch } from './baseline-diagnose.mjs'
 import { reconcileEvidence, reconcileRun } from './reconcile.mjs'
@@ -9,17 +12,44 @@ import { reconcileEvidence, reconcileRun } from './reconcile.mjs'
 const n = x => Number.isFinite(x) ? x : null
 const countBy = (list, key) => (list ?? []).reduce((m, x) => { const k = x?.[key] ?? '未知'; m[k] = (m[k] ?? 0) + 1; return m }, {})
 
+// 云端回执只能确认本批已独立复算的结果。回执内自报的两个相等数字不能代替写后快照。
+function cloudProblem(f, r, now) {
+  const cloud = f('cloud-receipts.json'), check = f('change-check.json')
+  if (['scan.json', 'raw.json', 'recognition.json'].some(name => f(name) && f(name).batch !== r.batch))
+    return '采集或识别材料异批'
+  if (!r.complete || !['complete', 'zero'].includes(r.status) || r.actual !== r.confirmed ||
+      r.planned !== r.actual || !isDeepStrictEqual(r.countPlan, r.countActual))
+    return '写后独立回读未完整通过'
+  if (!cloud || cloud.batch !== r.batch || cloud.status !== 'success')
+    return '缺同批成功云回执'
+  if (cloud.planDigest !== r.planDigest || cloud.receiptDigest !== r.receiptDigest)
+    return '云回执与计划或写入回执摘要不符'
+  if (cloud.confirmed !== r.actual || cloud.readback?.confirmed !== r.actual)
+    return '云回执与独立回读数量不符'
+  // checkedAt 随重算时刻变化，比较时还原已保存的核对时间，连同逐项结果及封签一起校验。
+  const checkedAt = Date.parse(check?.checkedAt)
+  const { digest, ...result } = r
+  if (!(checkedAt >= Date.parse(f('change-after.json').readAt) && checkedAt <= now) ||
+      !isDeepStrictEqual(check, seal({ ...result, checkedAt: check.checkedAt })))
+    return '缺同批完整对账，或与独立重算不符'
+  return null
+}
+
 // 存储层独立复核：v2 用 reconcileEvidence（重算计划/回执/写后），v1 用 reconcileRun。
-function independentStorage(f, batchId, now) {
+function independentStorage(f, batchId, now, cloud) {
   const before = f('before.json'), plan = f('change-plan.json')
   const admission = f('admission.json')
   if (plan && (plan.schemaVersion === 2 || Array.isArray(plan.operations))) {
     const r = reconcileEvidence({ before, plan, receipts: f('change-receipts.json'), after: f('change-after.json'), now })
     // 异批防护：材料内部自洽但批次与日报批次不符时，实际数仍标未知，不把他批完整材料当本批完成。
-    if (r.batch && r.batch !== batchId)
+    if (r.batch !== batchId)
       return { 口径: 'v2', independent: true, complete: null, status: 'unknown', countPlan: null, countActual: null,
         confirmed: null, planned: n(r.planned), actual: null,
         reasons: ['异批材料：计划批次 ' + r.batch + ' 与日报批次 ' + batchId + ' 不符，实际数未知'] }
+    const problem = cloud && cloudProblem(f, r, now)
+    if (problem) return { 口径: 'v2', independent: true, complete: false, status: 'unknown',
+      countPlan: r.countPlan, countActual: null, planned: n(r.planned), actual: null, confirmed: null,
+      reasons: [...r.reasons, problem + '，云写入数未知'] }
     return { 口径: 'v2', independent: true, complete: r.complete, status: r.status,
       countPlan: r.countPlan, countActual: r.countActual, confirmed: n(r.confirmed),
       planned: n(r.planned), actual: n(r.actual), reasons: r.reasons ?? [] }
@@ -73,7 +103,7 @@ function classifyExecution(batchId, f, storage, diag, trial, modelOn, error) {
 }
 
 // 成本层：真实发送/模拟调用/估算/预留/实扣分列；无账本依据标未知，不硬编码零冒充已核实。
-function computeCost(f, recognition, modelOn, storage, now) {
+function computeCost(f, recognition, modelOn, storage, now, cloud) {
   const ledger = f('ledger.json'), config = f('deepseek.json') ?? {}
   let daily = null
   if (ledger && typeof ledger === 'object' && !Array.isArray(ledger)) {
@@ -81,22 +111,20 @@ function computeCost(f, recognition, modelOn, storage, now) {
   }
   const simulated = recognition?.mode === 'mock'
   const calls = n(recognition?.summary?.calls)
-  // 云写入：离线（免费或模拟模型，PGlite 内存库）可明确为 0；真实模型路径按真实云写入回执计数，无证据标未知，不硬编码 0。
-  const offline = !modelOn || simulated
-  const cloudReceipts = f('cloud-receipts.json')
-  const realCloudWrites = offline ? 0
-    : (cloudReceipts && Number.isFinite(cloudReceipts.confirmed) ? cloudReceipts.confirmed : null)
-  const cloudWriteBasis = offline ? 'offline-pglite（内存库，无真实云写入）'
-    : (realCloudWrites != null ? '按真实云写入回执计数' : '无真实云写入证据，未知')
+  const realCloudWrites = !cloud ? 0 : storage.口径 === 'v2' && storage.complete ? storage.actual : null
+  const cloudWriteBasis = !cloud ? '离线或只读流程，无真实云写入'
+    : realCloudWrites == null ? '缺有效云回执或完整独立回读，未知' : '同批云回执与独立回读一致'
   return {
     basis: modelOn ? (simulated ? 'simulated-model' : 'real-model') : 'free',
     simulatedCalls: modelOn && simulated ? (calls ?? 0) : 0,
     realSendCalls: modelOn && !simulated ? (calls ?? 0) : 0,
     estimateYuan: daily ? yuan(daily.estimate) : null,
     reservedYuan: daily ? yuan(daily.reserved) : null,
-    paidYuan: simulated ? 0 : (daily ? yuan(daily.paid) : null),
+    remainingYuan: daily ? yuan(daily.remaining) : null,
+    // totals().daily.paid 是已结算请求数，不是金额。没有官方账单时不能把请求数伪装成已付金额。
+    paidYuan: simulated ? 0 : null,
     actualYuan: simulated ? null : (daily && daily.actual != null ? yuan(daily.actual) : null),
-    memoryWrites: n(storage?.actual),
+    memoryWrites: cloud ? 0 : n(storage?.actual),
     realCloudWrites, cloudWriteBasis,
     stopReason: recognition?.summary?.stopped || null,
     note: modelOn && simulated ? '模拟模型，无真实付费；实扣以账本结算为准'
@@ -114,7 +142,10 @@ export function collectionSummary(batchId, files, { mode, now = Date.now(), erro
   const items = raw?.items ?? []
   const urls = [...new Set(items.map(x => x.url))]
 
-  const storage = independentStorage(f, batchId, now)
+  const scan = f('scan.json')
+  const cloud = !trial && scan?.local !== true && recognition?.mode !== 'mock' &&
+    (modelOn || !!f('cloud-receipts.json') || (scan?.local === false && /^\d{4}-\d\d-\d\d-daily/.test(batchId)))
+  const storage = independentStorage(f, batchId, now, cloud)
   const diag = diagnoseBatch(batchId, files)
   const execution = classifyExecution(batchId, f, storage, diag, trial, modelOn, error)
 
@@ -123,13 +154,16 @@ export function collectionSummary(batchId, files, { mode, now = Date.now(), erro
     queueStages: countBy(queue, 'stage'),
     deferred: n(discovery?.deferred) ?? (queue ?? []).filter(x => x.stage === 'deferred').length,
   }
-  const chunks = discovery?.chunks ?? []
+  // 生产图文公告在 discover 中以 notice 保存。imageOnly 仅是旧回归夹具字段，
+  // 两种字段统一计入，且不把读取失败的公告重复算入待补图。
+  const noticeOnly = items.filter(x => x?.notice && !x?.unavailable && !x?.readError).length
+  const imageOnly = items.filter(x => (x?.imageOnly || x?.notice) && !x?.unavailable && !x?.readError).length
   const readLayer = {
-    complete: n(discovery?.complete), posters: n(discovery?.posters),
+    complete: n(discovery?.complete), posters: Math.max(n(discovery?.posters) ?? 0, noticeOnly),
     withBody: items.filter(x => x.body && !x.unavailable).length,
     failed: n(discovery?.failed) ?? items.filter(x => x.unavailable || x.readError).length,
     truncated: items.filter(x => x.truncated).length, conflict: items.filter(x => x.conflict).length,
-    imageOnly: items.filter(x => x.imageOnly).length,
+    imageOnly,
   }
   const rs = recognition?.summary
   const recognitionLayer = modelOn && recognition ? {
@@ -137,18 +171,48 @@ export function collectionSummary(batchId, files, { mode, now = Date.now(), erro
     title: rs?.title ?? null, body: rs?.body ?? null,
     bySource: rs?.bySource ?? [], items: (recognition.items ?? []).length,
   } : { applicable: false, reason: modelOn ? '缺识别产物' : '模型关闭，免费路径' }
-  const decisionLayer = {
-    matches: countBy(matches, 'decision'), changes: countBy(changes, 'kind'),
-    skipped: countBy(admission?.skipped, 'reason'),
+  const cost = computeCost(f, recognition, modelOn, storage, now, cloud)
+  const validStageResults = stage => {
+    if (!stage || !['recognized', 'cached'].includes(stage.status) || !Array.isArray(stage.results)) return []
+    return stage.results
   }
-  const cost = computeCost(f, recognition, modelOn, storage, now)
+  // 只有协议校验通过的结果才计非合作。正文结果优先于标题结果，避免正文失败或补读结果
+  // 把同一网址重复计入，也避免把失败误报为 non_collab。
+  const nonCollab = new Set()
+  for (const item of recognition?.items ?? []) {
+    // 仅明确无需读正文时才用标题判定。正文失败、延期、拒发均不得回退到标题。
+    const titleOnly = item.body?.status === 'skipped'
+    const results = validStageResults(titleOnly ? item.title : item.body)
+    if (results.length && results.every(r => r?.type === 'non_collab' && (!titleOnly || r.needsBody === false) &&
+        r.docId === item.docId && validateResult(r, { stage: titleOnly ? 'title' : 'body' }).ok))
+      nonCollab.add(item.url || item.docId)
+  }
+  const skipped = admission?.skipped ?? []
+  const reviewKeys = new Set()
+  skipped.forEach((x, i) => {
+    if (!nonCollab.has(x?.url)) reviewKeys.add(x?.url || x?.operation_id || `skip:${i}`)
+  })
+  for (const [i, x] of (changes ?? []).entries()) {
+    if (!['hold', 'review_change'].includes(x?.kind)) continue
+    const keys = (x.basis ?? []).map(b => b.url).filter(Boolean)
+    if (!keys.length) keys.push(x.url || x.operation_id || x.id || x.key || `hold:${i}`)
+    for (const key of keys) {
+      // 已有活动的更正和撤回仍须复核，未关联旧活动的普通非合作只做分类。
+      if (x.kind === 'review_change' || !nonCollab.has(key)) reviewKeys.add(key)
+    }
+  }
   const experience = {
     pageVerified: false, note: '页面展示需独立实测，未测标未验',
-    pendingReview: (admission?.skipped ?? []).length + (changes ?? []).filter(c => c.kind === 'hold').length,
+    pendingReview: reviewKeys.size,
+    noticeOnly,
+  }
+  const decisions = {
+    matches: countBy(matches, 'decision'), changes: countBy(changes, 'kind'),
+    skipped: countBy(skipped, 'reason'), nonCollab: nonCollab.size,
   }
   return { batch: batchId, generatedAt: new Date(now).toISOString(),
     execution, urls: urlLayer, read: readLayer, recognition: recognitionLayer,
-    decisions: decisionLayer, storage, experience, cost }
+    decisions, storage, experience, cost }
 }
 
 // 日采接入：从存储读取本批真实材料，独立复核后写同源 collection-summary.json / .md。
@@ -156,7 +220,7 @@ export function collectionSummary(batchId, files, { mode, now = Date.now(), erro
 const SUMMARY_FILES = ['scan.json', 'schedule.json', 'before.json', 'raw.json', 'queue.json', 'discovery.json', 'titles.json',
   'recognition.json', 'recognition-queue.json', 'recognition-pin.json', 'pool.json', 'admission.json',
   'input.json', 'covers.json', 'evidence.json', 'matches.json', 'changes.json', 'change-plan.json',
-  'change-start.json', 'change-receipts.json', 'change-after.json', 'change-check.json',
+  'change-start.json', 'change-receipts.json', 'change-after.json', 'change-check.json', 'cloud-receipts.json',
   'receipts.json', 'after.json', 'base-check.json', 'delivery.json', 'final.json', 'final-check.json']
 
 export function batchFiles(storage, batch) {
@@ -221,6 +285,7 @@ export function renderSummaryMd(s) {
       + `\n- 按来源：${(s.recognition.bySource ?? []).map(b => `${b.sourceId} 列 ${b.listed}/标题发 ${b.title?.sent ?? 0}/正文发 ${b.body?.sent ?? 0}`).join('；') || '无'}`
     : `- 不适用：${s.recognition.reason}`, '')
   L.push('## 决策', `- 匹配结论：${mdCount(s.decisions.matches)}`, `- 变更类型：${mdCount(s.decisions.changes)}`,
+    `- 明确非合作（仅协议通过结果）：${s.decisions.nonCollab ?? '未知'}`,
     `- 跳过原因：${mdCount(s.decisions.skipped)}`, '')
   L.push('## 存储（独立复核）', `- 口径 ${s.storage.口径}　独立重算 ${s.storage.independent ? '是' : '否'}　complete ${s.storage.complete ?? '未知'}　状态 ${s.storage.status ?? '—'}`,
     `- 计划：${s.storage.countPlan ? JSON.stringify(s.storage.countPlan) : (s.storage.planned != null ? JSON.stringify(s.storage.planned) : '未知')}`,
@@ -229,8 +294,8 @@ export function renderSummaryMd(s) {
   L.push('## 体验与成本', `- 页面实测：${s.experience.pageVerified ? '已验' : '未验'}　${s.experience.note}`,
     `- 待核队列 ${s.experience.pendingReview}`,
     `- 口径 ${s.cost.basis}　真实发送 ${s.cost.realSendCalls ?? 0} 次　模拟调用 ${s.cost.simulatedCalls ?? 0} 次`,
-    `- 估算 ¥${s.cost.estimateYuan ?? '未知'}　预留 ¥${s.cost.reservedYuan ?? '未知'}　已付 ¥${s.cost.paidYuan ?? '未知'}　实扣 ${s.cost.actualYuan == null ? '未知/未结算' : '¥' + s.cost.actualYuan}`,
-    `- 内存库写入 ${s.cost.memoryWrites ?? '未知'}　真实云写入 ${s.cost.realCloudWrites}（${s.cost.cloudWriteBasis}）`,
+    `- 当日估算 ¥${s.cost.estimateYuan ?? '未知'}　逐次预留合计 ¥${s.cost.reservedYuan ?? '未知'}　剩余额度 ¥${s.cost.remainingYuan ?? '未知'}　实扣 ${s.cost.actualYuan == null ? '未知/未结算' : '¥' + s.cost.actualYuan}`,
+    `- 内存库写入 ${s.cost.memoryWrites ?? '未知'}　真实云写入 ${s.cost.realCloudWrites ?? '未知'}（${s.cost.cloudWriteBasis}）`,
     `- 停付 ${s.cost.stopReason ?? '无'}　${s.cost.note}`, '')
   return L.join('\n')
 }
