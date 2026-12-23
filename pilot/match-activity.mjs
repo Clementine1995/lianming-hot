@@ -685,7 +685,9 @@ function decide(unit, index) {
   }
 
   // 无匹配 → 新建（须通过准入证据核实）。
-  if (gate.kind !== 'verified') {
+  // 旧查重跳过（legacy-dedup）不等于证据不足：已确认场景仍交由场次判定与同批聚类，
+  // 同场不同网址聚合为一个新活动的多来源；不同波次/企划/市场由 matchActivity 分离，不误合并。
+  if (gate.kind === 'insufficient') {
     base.decision = 'hold'
     base.target = null
     base.needsReview = [gate.reason]
@@ -784,8 +786,10 @@ function collectChange(byKey, unit, d, index) {
 }
 
 // 同批 new 组：每组生成一份合并后的 create（主来源确定性选取，其余作来源）。
+// 主行须有已准入 base；若整组都无 base（仅旧查重跳过单元），不生成可执行新建，保留待核。
 function collectCreate(byKey, units) {
   const sorted = [...units].sort((a, b) =>
+    (b.admitted ? 1 : 0) - (a.admitted ? 1 : 0) ||
     (a.date ?? '').localeCompare(b.date ?? '') || (a.url ?? '').localeCompare(b.url ?? ''))
   const primary = sorted[0]
   const key = 'new:' + groupStableKey(units)
@@ -795,6 +799,16 @@ function collectCreate(byKey, units) {
       parent: null, before: null, sources: [], products: [], filled: {}, conflicts: [],
       basis: [], candidates: [], holdReason: null }
     byKey.set(key, change)
+  }
+  if (!primary.base) {
+    change.kind = 'hold'
+    change.actions = new Set(['hold'])
+    change.holdReason = '同批新场缺已准入主记录依据，待核'
+    for (const u of units) {
+      change.sources.push(sourceRef(u))
+      change.basis.push({ ...sourceRef(u), docId: u.docId, decision: 'new', hit: [] })
+    }
+    return
   }
   Object.assign(change.filled, { url: primary.url, pub_date: primary.date,
     theme: primary.scene?.theme?.text ?? null, wave: primary.scene?.wave ?? null, market: primary.scene?.market ?? null })

@@ -1,108 +1,211 @@
-import { yuan } from './ledger.mjs'
+import { yuan, totals } from './ledger.mjs'
 import { markets, marketOrder } from './market.mjs'
 import { diagnoseBatch } from './baseline-diagnose.mjs'
-import { reconcileEvidence } from './reconcile.mjs'
+import { reconcileEvidence, reconcileRun } from './reconcile.mjs'
 
-// B8/A33 · 分层采集日报。输入是「文件名 → 已解析对象」的批次材料映射（与 diagnoseBatch 同口径）。
-// 纯函数：不读磁盘、不访问网络。缺件标未知，模型关闭标不适用，正式与试跑分列。
+// B8 整改 · 分层采集日报。输入是「文件名 → 已解析对象」的批次材料映射。
+// 纯函数：不读磁盘、不访问网络。存储层一律用真实批次材料独立复核（reconcileEvidence/reconcileRun），
+// 绝不直接信任 change-check/base-check 的汇总数字；缺件、矛盾或异批时实际数标未知。
 const n = x => Number.isFinite(x) ? x : null
 const countBy = (list, key) => (list ?? []).reduce((m, x) => { const k = x?.[key] ?? '未知'; m[k] = (m[k] ?? 0) + 1; return m }, {})
 
-export function collectionSummary(batchId, files, { mode, now = Date.now() } = {}) {
+// 存储层独立复核：v2 用 reconcileEvidence（重算计划/回执/写后），v1 用 reconcileRun。
+function independentStorage(f, batchId, now) {
+  const before = f('before.json'), plan = f('change-plan.json')
+  const admission = f('admission.json')
+  if (plan && (plan.schemaVersion === 2 || Array.isArray(plan.operations))) {
+    const r = reconcileEvidence({ before, plan, receipts: f('change-receipts.json'), after: f('change-after.json'), now })
+    // 异批防护：材料内部自洽但批次与日报批次不符时，实际数仍标未知，不把他批完整材料当本批完成。
+    if (r.batch && r.batch !== batchId)
+      return { 口径: 'v2', independent: true, complete: null, status: 'unknown', countPlan: null, countActual: null,
+        confirmed: null, planned: n(r.planned), actual: null,
+        reasons: ['异批材料：计划批次 ' + r.batch + ' 与日报批次 ' + batchId + ' 不符，实际数未知'] }
+    return { 口径: 'v2', independent: true, complete: r.complete, status: r.status,
+      countPlan: r.countPlan, countActual: r.countActual, confirmed: n(r.confirmed),
+      planned: n(r.planned), actual: n(r.actual), reasons: r.reasons ?? [] }
+  }
+  if (admission && before) {
+    try {
+      const r = reconcileRun({ before, admission, receipts: f('receipts.json') ?? [], after: f('after.json'),
+        delivery: f('delivery.json') ?? null, now })
+      return { 口径: 'v1', independent: true, complete: r.complete, displayMatches: r.displayMatches,
+        status: r.complete ? 'complete' : 'partial', planned: r.planned, actual: r.actual, reasons: [] }
+    } catch (e) {
+      return { 口径: 'v1', independent: true, complete: null, status: 'unknown', planned: null, actual: null,
+        reasons: ['独立复核异常：' + (e.message ?? e)] }
+    }
+  }
+  return { 口径: plan ? 'v2' : 'v1', independent: false, complete: null, status: 'unknown',
+    countPlan: null, countActual: null, reasons: ['缺计划或回读材料，实际值未知'] }
+}
+
+// 执行层结论：区分未启动/未知/全源失败/正常无稿/全拒/只有更新/部分/完整/展示不符/试跑/异常。
+function classifyExecution(batchId, f, storage, diag, trial, modelOn, error) {
+  const scan = f('scan.json'), raw = f('raw.json'), plan = f('change-plan.json'), admission = f('admission.json')
+  const stages = ['scan.json', 'recognition.json', 'admission.json', 'change-plan.json', 'change-receipts.json',
+    'change-after.json', 'change-check.json', 'receipts.json', 'after.json', 'base-check.json']
+  const lastStage = stages.filter(k => f(k)).at(-1)?.replace('.json', '') ?? null
+  let conclusion, reason
+  if (error) { conclusion = 'error'; reason = String(error?.message ?? error) }
+  else if (!raw && !scan) {
+    // A33：缺证据时正式状态未知；仅有明确调度依据（schedule.json 记录本批已调度）才报未启动。
+    const schedule = f('schedule.json')
+    if (schedule && schedule.batch === batchId) { conclusion = 'not_started'; reason = '有调度记录但无取证材料，任务未启动' }
+    else { conclusion = 'unknown'; reason = '缺运行材料且无调度依据，无法判定是否启动（不臆断未启动）' }
+  }
+  else if (trial) { conclusion = 'read_only'; reason = '试跑批次，只读不写' }
+  else if (diag.conclusion === 'read_failed') { conclusion = 'read_failed'; reason = diag.reason }
+  else if (diag.conclusion === 'no_candidates') { conclusion = 'no_candidates'; reason = diag.reason }
+  else if (diag.conclusion === 'all_rejected') { conclusion = 'all_rejected'; reason = diag.reason }
+  else if ((plan || admission) && storage.status === 'unknown') { conclusion = 'unknown'; reason = (storage.reasons ?? []).join('；') || '材料不足、矛盾或异批，实际数未知' }
+  else if (storage.status === 'zero') { conclusion = 'zero_write'; reason = '已核实零写入（计划与回读均为 0）' }
+  else if (storage.status === 'complete' || storage.complete === true) {
+    const cp = storage.countPlan
+    if (cp && cp.inserted === 0 && cp.filled > 0) { conclusion = 'only_update'; reason = '仅补充已有活动，无新建' }
+    else if (storage.displayMatches === false) { conclusion = 'display_mismatch'; reason = '写入回读一致但页面展示不符，单列展示问题' }
+    else { conclusion = 'complete'; reason = '独立回读一致，写入成功' }
+  }
+  else if (storage.status === 'partial') { conclusion = 'partial'; reason = (storage.reasons ?? []).join('；') || '部分写入成功' }
+  else { conclusion = diag.conclusion ?? 'unknown'; reason = diag.reason ?? '状态未知' }
+  return { batch: batchId, kind: trial ? 'trial' : 'formal', mode: modelOn ? 'model' : 'free',
+    date: batchId.slice(0, 10), lastStage, conclusion, reason,
+    missing: diag.missing ?? [], stopped: scan?.stopped ?? null, error: error ? String(error?.message ?? error) : null }
+}
+
+// 成本层：真实发送/模拟调用/估算/预留/实扣分列；无账本依据标未知，不硬编码零冒充已核实。
+function computeCost(f, recognition, modelOn, storage, now) {
+  const ledger = f('ledger.json'), config = f('deepseek.json') ?? {}
+  let daily = null
+  if (ledger && typeof ledger === 'object' && !Array.isArray(ledger)) {
+    try { daily = totals(ledger, now, config).daily } catch { daily = null }
+  }
+  const simulated = recognition?.mode === 'mock'
+  const calls = n(recognition?.summary?.calls)
+  // 云写入：离线（免费或模拟模型，PGlite 内存库）可明确为 0；真实模型路径按真实云写入回执计数，无证据标未知，不硬编码 0。
+  const offline = !modelOn || simulated
+  const cloudReceipts = f('cloud-receipts.json')
+  const realCloudWrites = offline ? 0
+    : (cloudReceipts && Number.isFinite(cloudReceipts.confirmed) ? cloudReceipts.confirmed : null)
+  const cloudWriteBasis = offline ? 'offline-pglite（内存库，无真实云写入）'
+    : (realCloudWrites != null ? '按真实云写入回执计数' : '无真实云写入证据，未知')
+  return {
+    basis: modelOn ? (simulated ? 'simulated-model' : 'real-model') : 'free',
+    simulatedCalls: modelOn && simulated ? (calls ?? 0) : 0,
+    realSendCalls: modelOn && !simulated ? (calls ?? 0) : 0,
+    estimateYuan: daily ? yuan(daily.estimate) : null,
+    reservedYuan: daily ? yuan(daily.reserved) : null,
+    paidYuan: simulated ? 0 : (daily ? yuan(daily.paid) : null),
+    actualYuan: simulated ? null : (daily && daily.actual != null ? yuan(daily.actual) : null),
+    memoryWrites: n(storage?.actual),
+    realCloudWrites, cloudWriteBasis,
+    stopReason: recognition?.summary?.stopped || null,
+    note: modelOn && simulated ? '模拟模型，无真实付费；实扣以账本结算为准'
+      : (daily ? '费用按账本统计，实扣以官方账单为准' : '无账本费用依据，实际费用未知'),
+  }
+}
+
+export function collectionSummary(batchId, files, { mode, now = Date.now(), error = null } = {}) {
   const f = k => Object.hasOwn(files, k) ? files[k] : null
-  const raw = f('raw.json'), scan = f('scan.json'), discovery = f('discovery.json')
-  const queue = f('queue.json'), admission = f('admission.json'), recognition = f('recognition.json')
+  const raw = f('raw.json'), discovery = f('discovery.json'), queue = f('queue.json')
+  const admission = f('admission.json'), recognition = f('recognition.json')
   const matches = f('matches.json'), changes = f('changes.json')
-  const plan = f('change-plan.json'), check = f('change-check.json'), receipts = f('change-receipts.json')
-  const after = f('change-after.json'), before = f('before.json'), baseCheck = f('base-check.json')
-  const ledger = f('ledger.json')
   const trial = /-trial/i.test(batchId)
   const modelOn = mode === 'model' || (mode == null && !!recognition)
   const items = raw?.items ?? []
   const urls = [...new Set(items.map(x => x.url))]
 
-  // 执行层：复用诊断口径；v2 以 change-check 为准。
+  const storage = independentStorage(f, batchId, now)
   const diag = diagnoseBatch(batchId, files)
-  const v2 = !!plan || !!check
-  const stages = ['scan.json', 'recognition.json', 'admission.json', 'change-plan.json', 'change-receipts.json', 'change-check.json']
-  const lastStage = stages.filter(k => f(k)).at(-1)?.replace('.json', '') ?? null
-  const execution = {
-    batch: batchId, kind: trial ? 'trial' : 'formal', mode: modelOn ? 'model' : 'free',
-    date: batchId.slice(0, 10), lastStage, conclusion: v2 ? (check?.status ?? plan?.status ?? 'unknown') : diag.conclusion,
-    reason: v2 ? (check?.reasons?.join('；') || plan?.reason || null) : diag.reason,
-    missing: v2 ? (check?.reasons ?? []) : diag.missing, stopped: scan?.stopped ?? null,
-  }
+  const execution = classifyExecution(batchId, f, storage, diag, trial, modelOn, error)
 
-  // 网址层：唯一网址按最终状态互斥计数。
   const urlLayer = {
     raw: items.length, unique: urls.length, bySource: countBy(items, 'sourceId'),
     queueStages: countBy(queue, 'stage'),
     deferred: n(discovery?.deferred) ?? (queue ?? []).filter(x => x.stage === 'deferred').length,
   }
-
-  // 已读层：每个已尝试网址一个最终读取状态。
   const chunks = discovery?.chunks ?? []
   const readLayer = {
     complete: n(discovery?.complete), posters: n(discovery?.posters),
     withBody: items.filter(x => x.body && !x.unavailable).length,
-    failed: n(discovery?.failed) ?? chunks.reduce((s, c) => s + (c.failed ?? 0), 0) + items.filter(x => x.unavailable || x.readError).length,
+    failed: n(discovery?.failed) ?? items.filter(x => x.unavailable || x.readError).length,
     truncated: items.filter(x => x.truncated).length, conflict: items.filter(x => x.conflict).length,
     imageOnly: items.filter(x => x.imageOnly).length,
   }
-
-  // 识别层：模型关闭标不适用；免费路径无识别产物。
   const rs = recognition?.summary
   const recognitionLayer = modelOn && recognition ? {
-    applicable: true, calls: n(rs?.calls),
+    applicable: true, calls: n(rs?.calls), mode: recognition.mode ?? null,
     title: rs?.title ?? null, body: rs?.body ?? null,
     bySource: rs?.bySource ?? [], items: (recognition.items ?? []).length,
   } : { applicable: false, reason: modelOn ? '缺识别产物' : '模型关闭，免费路径' }
-
-  // 决策层：每个片段一项主结论。
   const decisionLayer = {
-    matches: countBy(matches, 'decision'),
-    changes: countBy(changes, 'kind'),
+    matches: countBy(matches, 'decision'), changes: countBy(changes, 'kind'),
     skipped: countBy(admission?.skipped, 'reason'),
   }
-
-  // 存储层：仅回读通过者计实际；未回读标未知。
-  let storage
-  if (v2 && check) {
-    storage = {
-     口径: 'v2', complete: check.complete, status: check.status,
-      countPlan: check.countPlan ?? null, countActual: check.countActual ?? null,
-      confirmed: n(check.confirmed), planned: n(check.planned), actual: n(check.actual),
-      reasons: check.reasons ?? [],
-    }
-  } else if (baseCheck) {
-    storage = { 口径: 'v1', complete: baseCheck.complete, displayMatches: baseCheck.displayMatches ?? null,
-      planned: baseCheck.planned ?? null, actual: baseCheck.actual ?? null }
-  } else {
-    storage = { 口径: v2 ? 'v2' : 'v1', complete: null, countPlan: null, countActual: null, reason: '缺回读材料，实际值未知' }
-  }
-
-  // 体验与成本层：估算/预留/实扣分列；页面未测标未验。
-  const cost = {
-    realPaidYuan: 0, cloudWrites: 0,
-    reserved: n(ledger?._meta?.historicalReserved) ?? null,
-    estimate: n(ledger?.estimate) ?? null, actual: n(ledger?.actual) ?? null,
-    simulatedCalls: modelOn ? n(recognition?.summary?.calls) : 0,
-    stopReason: ledger?.stopped ?? null,
-  }
+  const cost = computeCost(f, recognition, modelOn, storage, now)
   const experience = {
     pageVerified: false, note: '页面展示需独立实测，未测标未验',
     pendingReview: (admission?.skipped ?? []).length + (changes ?? []).filter(c => c.kind === 'hold').length,
   }
-
   return { batch: batchId, generatedAt: new Date(now).toISOString(),
     execution, urls: urlLayer, read: readLayer, recognition: recognitionLayer,
     decisions: decisionLayer, storage, experience, cost }
 }
 
+// 日采接入：从存储读取本批真实材料，独立复核后写同源 collection-summary.json / .md。
+// 尽力而为，绝不抛错（成功或异常均保留可确认的最后阶段、数量与原因）。
+const SUMMARY_FILES = ['scan.json', 'schedule.json', 'before.json', 'raw.json', 'queue.json', 'discovery.json', 'titles.json',
+  'recognition.json', 'recognition-queue.json', 'recognition-pin.json', 'pool.json', 'admission.json',
+  'input.json', 'covers.json', 'evidence.json', 'matches.json', 'changes.json', 'change-plan.json',
+  'change-start.json', 'change-receipts.json', 'change-after.json', 'change-check.json',
+  'receipts.json', 'after.json', 'base-check.json', 'delivery.json', 'final.json', 'final-check.json']
+
+export function batchFiles(storage, batch) {
+  const path = 'daily/' + batch + '/'
+  const files = {}
+  for (const name of SUMMARY_FILES) {
+    const v = storage.read(path + name)
+    if (v !== undefined && v !== null) files[name] = v
+  }
+  for (const name of ['ledger.json', 'deepseek.json']) {
+    const v = storage.read(name)
+    if (v !== undefined && v !== null) files[name] = v
+  }
+  return files
+}
+
+export function writeCollectionSummary(storage, batch, { now = Date.now(), mode, error = null } = {}) {
+  try {
+    if (!batch || typeof batch !== 'string') return null
+    const files = batchFiles(storage, batch)
+    const summary = collectionSummary(batch, files, { now, mode, error })
+    const path = 'daily/' + batch + '/'
+    storage.save(path + 'collection-summary.json', summary)
+    storage.save(path + 'collection-summary.md', renderSummaryMd(summary))
+    return summary
+  } catch { return null }
+}
+
 const mdCount = obj => obj && Object.keys(obj).length ? Object.entries(obj).map(([k, v]) => `${k} ${v}`).join('，') : '无'
 export function renderSummaryMd(s) {
   const L = []
-  L.push(`# 采集日报 · ${s.batch}`, '', `生成时间 ${s.generatedAt}（离线合成，真实付费与云写入均为 0）`, '')
+  L.push(`# 采集日报 · ${s.batch}`, '', `生成时间 ${s.generatedAt}　·　存储数字经独立复核（不直接采信 change-check）`, '')
+  // 用户速读：直接回答今日采多少、新增/补充多少场、来源商品、待核、失败、花费、是否真写入。
+  // 实际数仅取独立回读通过的 countActual；未知不得用计划数兜底。计划另列并标明≠实际。
+  const cp = s.storage.countPlan
+  const ca = s.storage.countActual
+  const act = k => ca ? (ca[k] ?? 0) : '未知'
+  const plan = k => cp ? (cp[k] ?? 0) : '未知'
+  const wroteMap = { complete: '是（回读一致）', only_update: '是（仅更新，回读一致）',
+    display_mismatch: '是（写入一致，展示不符）', zero_write: '否（零写入）', partial: '部分成功' }
+  const wrote = wroteMap[s.execution.conclusion] ?? '未知/未写入（材料不足或未进入写入）'
+  L.push('## 用户速读',
+    `- 今日读到稿件 ${s.urls.raw} 篇（唯一网址 ${s.urls.unique}）`,
+    `- 实际新增活动 ${act('inserted')} 场　实际补充已有活动 ${act('filled')} 场`,
+    `- 实际新增来源 ${act('sources')} 个　实际新增商品 ${act('products')} 个`,
+    `- 计划新增 ${plan('inserted')} 场　计划补充 ${plan('filled')} 场（计划≠实际，未回读通过不计实际）`,
+    `- 待核 ${s.experience.pendingReview} 项　读取失败 ${s.read.failed} 篇`,
+    `- 实际花费 ${s.cost.actualYuan == null ? '未知/未结算' : '¥' + s.cost.actualYuan}（模拟调用 ${s.cost.simulatedCalls ?? 0} 次）`,
+    `- 是否真正写入：${wrote}`, '')
   L.push('## 执行', `- 类型：${s.execution.kind}（${s.execution.kind === 'trial' ? '试跑' : '正式'}）　模式：${s.execution.mode}`,
     `- 日期：${s.execution.date}　最后完成阶段：${s.execution.lastStage ?? '未知'}`,
     `- 结论：${s.execution.conclusion}${s.execution.reason ? '　原因：' + s.execution.reason : ''}`,
@@ -119,14 +222,16 @@ export function renderSummaryMd(s) {
     : `- 不适用：${s.recognition.reason}`, '')
   L.push('## 决策', `- 匹配结论：${mdCount(s.decisions.matches)}`, `- 变更类型：${mdCount(s.decisions.changes)}`,
     `- 跳过原因：${mdCount(s.decisions.skipped)}`, '')
-  L.push('## 存储', `- 口径 ${s.storage.口径}　complete ${s.storage.complete ?? '未知'}　状态 ${s.storage.status ?? '—'}`,
-    `- 计划：${s.storage.countPlan ? JSON.stringify(s.storage.countPlan) : (s.storage.planned ? JSON.stringify(s.storage.planned) : '未知')}`,
-    `- 实际（仅回读通过）：${s.storage.countActual ? JSON.stringify(s.storage.countActual) : (s.storage.actual ? JSON.stringify(s.storage.actual) : '未知')}`,
-    `- 原因：${s.storage.reasons?.length ? s.storage.reasons.join('；') : (s.storage.reason ?? '无')}`, '')
+  L.push('## 存储（独立复核）', `- 口径 ${s.storage.口径}　独立重算 ${s.storage.independent ? '是' : '否'}　complete ${s.storage.complete ?? '未知'}　状态 ${s.storage.status ?? '—'}`,
+    `- 计划：${s.storage.countPlan ? JSON.stringify(s.storage.countPlan) : (s.storage.planned != null ? JSON.stringify(s.storage.planned) : '未知')}`,
+    `- 实际（仅回读通过）：${s.storage.countActual ? JSON.stringify(s.storage.countActual) : (s.storage.actual != null ? JSON.stringify(s.storage.actual) : '未知')}`,
+    `- 原因：${s.storage.reasons?.length ? s.storage.reasons.join('；') : '无'}`, '')
   L.push('## 体验与成本', `- 页面实测：${s.experience.pageVerified ? '已验' : '未验'}　${s.experience.note}`,
     `- 待核队列 ${s.experience.pendingReview}`,
-    `- 真实付费 ¥${s.cost.realPaidYuan}　云写入 ${s.cost.cloudWrites}　模拟调用 ${s.cost.simulatedCalls ?? 0}`,
-    `- 预留 ${s.cost.reserved ?? '未知'}　估算 ${s.cost.estimate ?? '未知'}　实扣 ${s.cost.actual ?? '未知'}　停付 ${s.cost.stopReason ?? '无'}`, '')
+    `- 口径 ${s.cost.basis}　真实发送 ${s.cost.realSendCalls ?? 0} 次　模拟调用 ${s.cost.simulatedCalls ?? 0} 次`,
+    `- 估算 ¥${s.cost.estimateYuan ?? '未知'}　预留 ¥${s.cost.reservedYuan ?? '未知'}　已付 ¥${s.cost.paidYuan ?? '未知'}　实扣 ${s.cost.actualYuan == null ? '未知/未结算' : '¥' + s.cost.actualYuan}`,
+    `- 内存库写入 ${s.cost.memoryWrites ?? '未知'}　真实云写入 ${s.cost.realCloudWrites}（${s.cost.cloudWriteBasis}）`,
+    `- 停付 ${s.cost.stopReason ?? '无'}　${s.cost.note}`, '')
   return L.join('\n')
 }
 

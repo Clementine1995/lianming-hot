@@ -23,7 +23,9 @@ export function save(name, data) {
   const file = new URL(name,root)
   const tmp = new URL(name+'.tmp',root)
   mkdirSync(new URL('.',file), { recursive:true })
-  writeFileSync(tmp,JSON.stringify(data,null,2)+'\n')
+  // 字符串（如 Markdown 日报）按正常文本保存，不做 JSON.stringify，避免变成带引号转义换行的单行串。
+  const text = typeof data === 'string' ? data.replace(/\n*$/,'\n') : JSON.stringify(data,null,2)+'\n'
+  writeFileSync(tmp,text)
   renameSync(tmp,file)
 }
 

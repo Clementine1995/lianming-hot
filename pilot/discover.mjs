@@ -14,7 +14,7 @@ import {article as social} from './social.mjs'
 import {article as prtimes} from './prtimes.mjs'
 import {allowed,sourceOf,sensitive} from './intake.mjs'
 import {cleanBody} from '../src/article-text.js'
-import {marketOf} from './market.mjs'
+import {marketOf,markets} from './market.mjs'
 import {day,hash,index,revision,shanghai} from './store.mjs'
 import {publicLink} from './review.mjs'
 import {byline} from './literal.mjs'
@@ -393,6 +393,9 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
 
   // 同档通用排序键（非 brand-posts 候选）。
   const carriedSet=new Set([...changed,...waiting].map(r=>key(r.url)))
+  // B8 整改 · 同档活动市场优先：中国大陆 > 地区待核 > 海外。按活动实际适用市场（region），
+  // 非网站国家/语言；与 intake.select 的「档位后市场」口径一致。置于防积压/轮转保护键之后。
+  const marketIndex=r=>markets.indexOf(r.region==='cn'?'cn':r.region==='overseas'?'overseas':'unknown')
   const cmp=(a,b)=>{
     if (changedSet.has(a)!==changedSet.has(b)) return changedSet.has(a)?-1:1
     // 已读降权：未读优先，避免重复占用名额。
@@ -404,6 +407,9 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
     // 失败重试靠后：普通未读续读先读，失败项与可审未写入项稍后再取证。
     const ta=entry(a),tb=entry(b)
     if (!!ta?.retry!==!!tb?.retry) return ta?.retry?1:-1
+    // 同档活动市场：国内 > 待核 > 海外（其他条件一致时国内先读，正逆序均成立）。
+    const ma=marketIndex(a),mb=marketIndex(b)
+    if (ma!==mb) return ma-mb
     // 同档标题线索质量：明确联名优先。
     const tta=titleRank(a),ttb=titleRank(b)
     if (tta!==ttb) return tta-ttb

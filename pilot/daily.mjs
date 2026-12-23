@@ -13,6 +13,7 @@ import {prepareCovers} from './covers.mjs'
 import { checkId,dailyBatch,historyIndex } from './batch.mjs'
 import { checkedSnapshot,planDelivery } from './delivery.mjs'
 import { reconcileRun } from './reconcile.mjs'
+import { writeCollectionSummary } from './report.mjs'
 import { applyLocalBase,applyLocalDetails,makeEvidence,makeMatch,makeProtectedChangePlan,recheckProtectedChangePlan,prepareRun,qualify } from './pipeline.mjs'
 
 const actions=['check','init-local','scan','local-run','recognize','inspect','plan','live','apply-local','restore-local','reconcile','details','verify-details','apply-changes']
@@ -48,8 +49,8 @@ function offlineLedger(storage) {
   return {ledger:{},notice:'未配置模型账本，仅离线处理'}
 }
 
-export async function execute(args,{storage={read,save,listDaily},clock=Date.now,load=file,collect=discover,
-  model,images={},readArticle,delayMs,settings,activityWrite}={}) {
+async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,load=file,collect=discover,
+  model,images={},readArticle,delayMs,settings,activityWrite}={},ctx={}) {
   const {values:v}=parseArgs({args,options:Object.fromEntries([['no-images',{type:'boolean'}],['include-gaps',{type:'boolean'}],...actions.map(k=>[k,{type:'boolean'}]),
     ...strings.map(k=>[k,{type:'string'}])])})
   const modes=actions.filter(k=>v[k])
@@ -86,6 +87,7 @@ export async function execute(args,{storage={read,save,listDaily},clock=Date.now
   const batch=v.batch??(v.from?imported?.batch:scan?today+'-'+randomUUID():null)
   checkId(batch,v['restore-local'] && typeof batch==='string'?batch.slice(0,10):today)
   const path='daily/'+batch+'/'
+  ctx.batch=batch
   Object.assign(status,{batch,folder:'pilot/local/'+path})
   const get=k=>storage.read(path+k+'.json')
   const put=(k,x)=>storage.save(path+k+'.json',x)
@@ -385,6 +387,20 @@ export async function execute(args,{storage={read,save,listDaily},clock=Date.now
   if (local && !same(storage.read(site),final)) throw Error('本地站点与扩展回执不符')
   put('final-check',report)
   return {...status,actual:report.actual,complete:report.complete,displayMatches:report.displayMatches}
+}
+
+// B8 整改 · 日采主流程接入自动日报：成功或异常均用本批真实材料独立复核，
+// 生成同源 collection-summary.json / .md，保留可确认的最后阶段、数量与原因。绝不抛错。
+export async function execute(args,deps={}) {
+  const ctx={}
+  let error=null
+  try { return await executeInner(args,deps,ctx) }
+  catch(e) { error=e; throw e }
+  finally {
+    const storage=deps.storage??{read,save,listDaily}
+    const clock=deps.clock??Date.now
+    if (ctx.batch) writeCollectionSummary(storage,ctx.batch,{now:clock(),error})
+  }
 }
 
 export async function main(args=process.argv.slice(2)) {

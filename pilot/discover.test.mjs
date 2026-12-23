@@ -242,3 +242,24 @@ test('B2 临近开售的存量提级排最前，新稿按时效随后',async()=>
   const first=await discover({...args,limit:2})
   assert.deepEqual(ids(first),[500,701],'P0 临近存量 500 先读，再 P1 新稿 701')
 })
+
+test('B8整改 · 同档同日同等证据补缺：正逆序均国内先读（附录C，A07/A30）',async()=>{
+  const day='2026-12-20',at=day+'T13:00:00Z',clockNow=Date.parse(at)
+  const mk=(id,region,brand,ip)=>({id,url:'https://socialbeta.com/campaign/'+id,
+    title:brand+' × 《'+ip+'》 联名礼盒',brand,ip_name:ip,region,pub_date:day,source:'SocialBeta'})
+  const cn=mk(500,'cn','新雨茶馆','风灯邮局'),jp=mk(701,'overseas','月光茶馆','夏日花园')
+  const root='https://socialbeta.com/campaign'
+  const run=items=>discover({now:clockNow,batch:day+'-offline',clock:()=>clockNow,delayMs:0,
+    before:{readAt:at,local:true,items,details:[],detailsAvailable:true},limit:1,includeGaps:true,
+    sources:[{id:'socialbeta-index',type:'socialbeta',name:'SocialBeta',url:root}],
+    read:async u=>{
+      if(u===root)return ''
+      const x=items.find(i=>i.url===u)
+      return '<title>'+x.title+'｜SocialBeta</title><div class="info_cam">'+day+'</div><div class="cont_cam"><div class="content">'+x.brand+'携手《'+x.ip_name+'》在'+(x.region==='cn'?'上海':'日本东京')+'门店正式推出联名礼盒。</div></div>'
+    }})
+  for(const items of [[jp,cn],[cn,jp]]){
+    const r=await run(items)
+    assert.deepEqual(r.raw.items.map(x=>x.region),['cn'],'输入 '+items.map(i=>i.region)+' 限读1篇应先读国内')
+    assert.deepEqual(r.coverage.pending.map(x=>x.priority),['P1'],'海外同档延期，跨档优先级保留')
+  }
+})

@@ -45,7 +45,7 @@ export function syntheticSource(count=2){
   const collect=opts=>discover({...opts,sourceIds:[sourceId],read,delayMs:0})
   return {site,sourceId,date,docs,read,collect}
 }
-export async function rehearsal(t, { count=2, permissions=rights, db, atomic=true, id=batch, recognize=true, source, model:customModel }={}) {
+export async function rehearsal(t, { count=2, permissions=rights, db, atomic=true, id=batch, recognize=true, source, model:customModel, approvals }={}) {
   db ??= await database(t)
   const before=await collectionSnapshot(db,now)
   const {sourceId,docs,read,collect}=source ?? syntheticSource(count)
@@ -67,7 +67,7 @@ export async function rehearsal(t, { count=2, permissions=rights, db, atomic=tru
   }}
   const path='daily/'+id+'/'
   const get=k=>data[path+k+'.json']
-  const activityWrite={db,permissions,atomic}
+  const activityWrite={db,permissions,atomic,approvals}
   const run=(mode,...extra)=>execute(['--'+mode,'--batch',id,...extra],{storage,clock:()=>now,collect,readArticle:read,
     delayMs:0,model,load:()=>before,activityWrite})
   await run('scan','--managed','x')

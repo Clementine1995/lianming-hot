@@ -19,6 +19,8 @@ const oldTables=async db=>({
   items:(await query(db,'SELECT to_jsonb(c) AS x FROM collabs c ORDER BY id')).map(r=>r.x),
   details:(await query(db,'SELECT to_jsonb(d) AS x FROM collab_details d ORDER BY collab_id')).map(r=>r.x)
 })
+// B8 整改 · §3 后公开投影新增已核活动(theme/wave/market)与来源署名。基础公开字段仍须逐行不变。
+const baseView=proj=>({...proj,items:proj.items.map(({activity,sources,...rest})=>rest)})
 
 async function oldDatabase(t) {
   const db=new PGlite()
@@ -116,7 +118,11 @@ test('A19 拒绝计划漂移，事务失败恢复，二次增量为零，旧主�
   assert.deepEqual(parties(2).map(p=>p.role),['ip','brand'])
   assert.deepEqual(parties(3).map(p=>p.role),['ip'])
   assert.deepEqual(parties(4),[])
-  assert.deepEqual(snapshotForPreview(first.after),snapshotForPreview(v1))
+  assert.deepEqual(baseView(snapshotForPreview(first.after)),snapshotForPreview(v1))
+  // §3：legacy 迁移后公开记录新增已核来源署名与活动占位（theme/wave 旧库为空，不虚构）。
+  const legacyView=snapshotForPreview(first.after)
+  assert.ok(legacyView.items[0].sources.length>=1)
+  assert.deepEqual(legacyView.items[0].activity,{theme:null,wave:null,market:'cn'})
   assert.ok(linkedPurchase(first.after.items[0],first.after.details[0]))
   assert.doesNotMatch(JSON.stringify(snapshotForPreview(v1)),/PRIVATE|withheld/)
   checkedSnapshot(v1,now)
@@ -330,7 +336,7 @@ test('A20 同文两场独立版本片段与商品，错挂拒绝，无锚点待�
   assert.equal(after.items.length,7)
   const fallback=await oldTables(db)
   const view=snapshotForPreview(after)
-  assert.deepEqual(view,snapshotForPreview({...fallback,readAt:after.readAt,detailsAvailable:true}))
+  assert.deepEqual(baseView(view),snapshotForPreview({...fallback,readAt:after.readAt,detailsAvailable:true}))
   assert.doesNotMatch(JSON.stringify(view),/PRIVATE|候选|单品价|29元|99元|节日系列|withheld|raw_response/)
   assert.deepEqual(await collectionSnapshot(db,now),after)
   const access=[]

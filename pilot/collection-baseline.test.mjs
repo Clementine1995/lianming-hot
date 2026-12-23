@@ -90,8 +90,11 @@ function filesOf(patch = {}) {
   }, patch)
 }
 
-test('A01 未启动：无 raw 与 scan 材料 → not_started', () => {
-  const d = diagnoseBatch(B, {})
+test('A01/A33 缺证据无调度依据 → unknown；有调度记录 → not_started', () => {
+  // A33：缺证据时正式状态未知，不臆断未启动。
+  assert.equal(diagnoseBatch(B, {}).conclusion, 'unknown')
+  // 有明确调度依据（schedule.json 记录本批已调度）才报未启动。
+  const d = diagnoseBatch(B, { 'schedule.json': { batch: B, scheduledAt: '2026-12-21T13:00:00Z', status: 'scheduled' } })
   assert.equal(d.conclusion, 'not_started')
 })
 
@@ -177,7 +180,7 @@ test('A01 多批次分别核对：每个批次独立出结论', () => {
   const trialFiles = filesOf({'scan.json': {batch: T, native: true, local: false}})
   delete trialFiles['receipts.json']; delete trialFiles['after.json']; delete trialFiles['base-check.json']
   const batches = {
-    '2026-12-21-daily210001': {},
+    '2026-12-21-daily210001': { 'schedule.json': { batch: '2026-12-21-daily210001', status: 'scheduled' } },
     [B]: filesOf(),
     [T]: trialFiles,
   }

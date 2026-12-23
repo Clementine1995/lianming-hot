@@ -55,6 +55,21 @@ function article(item) {
   return out
 }
 
+// B8 整改 · 已核活动信息的公开投影。主题/波次/市场来自 collection_activities（仅已建档活动），
+// 来源署名来自 collab_sources（仅公开署名 url/publisher/date，不含 evidence/doc_id/片段）。
+// 管理关系表、原稿、审核记录、待核候选与商品价格一律不暴露（商品仍走既有策展路径）。
+function enrichPublic(rows, relations) {
+  const acts=new Map(relations.collection_activities.map(a=>[a.collab_id,a]))
+  const srcs=Map.groupBy(relations.collab_sources, x=>x.collab_id)
+  for (const row of rows) {
+    const a=acts.get(row.id)
+    if (a) row.activity={theme:scalar(a.theme),wave:scalar(a.wave),market:scalar(a.market)}
+    const ss=srcs.get(row.id)
+    if (ss?.length) row.sources=ss.map(s=>({url:link(s.original_url,true),publisher:scalar(s.publisher),date:scalar(s.published_on)}))
+  }
+  return rows
+}
+
 export function snapshotForPreview(snapshot) {
   const {items,details,readAt,detailsAvailable}=snapshot
   if (typeof readAt!=='string' || !Number.isFinite(Date.parse(readAt)) || !Array.isArray(items) ||
@@ -66,6 +81,7 @@ export function snapshotForPreview(snapshot) {
       new Set(details.map(d=>d.collab_id)).size!==details.length ||
       details.some(d=>!ids.has(d.collab_id) || !['withheld','published'].includes(d.state)))
     throw Error('主记录或扩展归属不一致')
+  if (snapshot.schemaVersion===2 && snapshot.relations) enrichPublic(rows, snapshot.relations)
   const published=details.filter(d=>d.state==='published').map(d=>({
     ...pick(d,'collab_id image_source checked_at state revision updated_at'),
     guide:d.guide.map(guide),events:d.events.map(event),images:d.images.map(link)

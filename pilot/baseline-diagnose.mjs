@@ -22,8 +22,9 @@ import {isDeepStrictEqual as equal} from 'node:util'
 import {writeStatus} from './activity-check.mjs'
 
 // 一份批次目录内应出现的材料键（用于缺失判断）。
-export const MATERIAL_KEYS = ['scan.json', 'before.json', 'raw.json', 'queue.json',
-  'discovery.json', 'admission.json', 'receipts.json', 'after.json', 'base-check.json']
+export const MATERIAL_KEYS = ['scan.json', 'schedule.json', 'before.json', 'raw.json', 'queue.json',
+  'discovery.json', 'admission.json', 'receipts.json', 'after.json', 'base-check.json',
+  'change-plan.json', 'change-receipts.json', 'change-after.json', 'change-check.json']
 
 const isArr = x => Array.isArray(x)
 const num = x => (Number.isFinite(x) ? x : null)
@@ -55,10 +56,14 @@ export function diagnoseBatch(batchId, files) {
   // 这两种情况下 scan 阶段即停，不可能产生写入回执。
   const readOnly = Boolean(scan?.stopped) || isTrial
 
-  // 1) 未启动：完全没有 raw 与 scan（连取证都没做），或只有 before（准备阶段即停）。
+  // 1) 未启动 vs 未知（A33）：完全没有 raw 与 scan 时，缺证据默认未知；
+  //    仅当有明确调度依据（schedule.json 记录本批已调度）才报未启动。
   if (!raw && !scan) {
-    return conclude(batchId, 'not_started', missing, {
-      reason: '无 raw.json 与 scan.json，任务未进入取证',
+    const schedule = present('schedule.json') ? files['schedule.json'] : null
+    const scheduled = schedule && schedule.batch === batchId
+    return conclude(batchId, scheduled ? 'not_started' : 'unknown', missing, {
+      reason: scheduled ? '有调度记录但无 raw/scan，任务未进入取证'
+        : '缺运行材料且无调度依据，无法判定是否启动（不臆断未启动）',
       received, complete, posters, plannedInserted, skippedCount, receiptCount, actualInserted,
       readOnly,
     })
@@ -94,8 +99,22 @@ export function diagnoseBatch(batchId, files) {
     })
   }
 
-  // 3) 无稿：有 scan 但 raw 为空（received===0）。
+  // 3) 无稿 vs 全源失败：raw 为空时，若有信源失败证据则判 read_failed，否则才是正常无稿。
   if (received === 0) {
+    const stats = discovery?.stats ?? []
+    const chunks = discovery?.chunks ?? []
+    const scans = scan?.scans ?? []
+    const sourceFailed = stats.some(s => s?.error || (s?.failures?.length ?? 0) > 0 || (s?.failures ?? 0) > 0) ||
+      chunks.some(c => (c?.failed ?? 0) > 0) || scans.some(s => (s?.failures ?? 0) > 0) ||
+      (discovery?.failed ?? 0) > 0
+    if (sourceFailed) {
+      missing.push('raw 为空且存在信源请求失败，判全源失败而非正常无稿')
+      return conclude(batchId, 'read_failed', missing, {
+        reason: '所有信源请求失败，未发现可处理稿件',
+        received, complete, posters, plannedInserted, skippedCount, receiptCount, actualInserted,
+        readOnly,
+      })
+    }
     missing.push('raw.items 为空，未发现可处理稿件（noNewCandidates）')
     return conclude(batchId, 'no_candidates', missing, {
       reason: '有源产出但无可处理稿件',
@@ -112,6 +131,34 @@ export function diagnoseBatch(batchId, files) {
       received, complete, posters, plannedInserted, skippedCount, receiptCount, actualInserted,
       readOnly,
     })
+  }
+
+  // v2 关系层批次：写入材料是 change-plan/change-receipts/change-after/change-check，
+  // 不存在旧版 receipts/after/base-check。此处按 v2 材料判阶段，绝不套用旧版缺件警示。
+  const isV2 = present('change-plan.json') || present('change-after.json') || present('change-receipts.json')
+  if (isV2) {
+    const vplan = files['change-plan.json'], vrec = files['change-receipts.json'],
+      vafter = files['change-after.json'], vcheck = files['change-check.json']
+    const vops = num(vplan?.operations?.length)
+    const vrecCount = num(vrec?.receipts?.length)
+    const metrics = { received, complete, posters, plannedInserted, skippedCount,
+      receiptCount: vrecCount, actualInserted: null, readOnly }
+    if (vops > 0 && !vafter) {
+      missing.push('v2 有计划但缺 change-after.json，写入中断')
+      return conclude(batchId, 'write_interrupted', missing, { reason: 'v2 计划已冻结但未见写后快照', ...metrics })
+    }
+    if (vcheck && vcheck.complete === false) {
+      missing.push('v2 回读不符（change-check.complete=false）')
+      return conclude(batchId, 'write_interrupted', missing, { reason: 'v2 回读与计划不符', ...metrics })
+    }
+    if ((vafter || vcheck) && vrecCount === null && vops > 0) {
+      missing.push('v2 缺 change-receipts.json')
+      return conclude(batchId, 'missing_receipts', missing, { reason: 'v2 有写后快照但缺回执，无法判定写入', ...metrics })
+    }
+    if (vops === 0 && vafter) return conclude(batchId, 'zero_write', missing, { reason: 'v2 已核实零写入', ...metrics })
+    if (vcheck && vcheck.complete === true) return conclude(batchId, 'reconciled', missing, { reason: 'v2 写入回读完整一致', ...metrics })
+    if (vafter && vrec) return conclude(batchId, 'reconciled', missing, { reason: 'v2 写后材料齐全，计数由独立复核裁定', ...metrics })
+    return conclude(batchId, 'unknown', missing, { reason: 'v2 材料不足以判定该批次所处阶段', ...metrics })
   }
 
   const before=files['before.json']

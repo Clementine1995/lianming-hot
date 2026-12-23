@@ -84,3 +84,42 @@ test('A32 · 公开投影保留已发布人工攻略、排除撤回项', async t
   assert.equal(d1.guide[0].text, '联名陶瓷杯 29元')
   assert.ok(!projected.details.some(d => d.collab_id === 2)) // 撤回项不进入公开投影
 })
+
+test('B8整改 · 已核主题/波次/来源补充经公开投影传到前端（§3 展示路径）', async t => {
+  const r = await rehearsal(t, { recognize: true, id: '2026-12-23-b8disp', count: 3 })
+  await r.run('apply-changes')
+  const beforeProj = snapshotForPreview(r.before)
+  const afterProj = snapshotForPreview(r.get('change-after'))
+
+  // 新建活动乙（id3）的已核主题/波次/市场与来源进入公开记录。
+  const yi = afterProj.items.find(x => x.id === 3)
+  assert.ok(yi, '新建活动应进入公开投影')
+  assert.deepEqual(yi.activity, { theme: '冬雪系列', wave: '第二波', market: 'cn' })
+  assert.ok(yi.sources.some(s => s.url === 'https://socialbeta.com/campaign/10002'))
+  // 商品须独立核准才正式写入；未核商品不凑数（§8），此处不断言商品已写入。
+
+  // 旧活动甲（id1）补充的来源进入公开记录，写前写后公开记录确有变化。
+  const jiaAfter = afterProj.items.find(x => x.id === 1)
+  const jiaBefore = beforeProj.items.find(x => x.id === 1)
+  assert.ok(jiaAfter.sources.some(s => s.url === 'https://socialbeta.com/campaign/10001'))
+  assert.ok(!jiaBefore.sources?.some(s => s.url === 'https://socialbeta.com/campaign/10001'))
+  assert.notDeepEqual(jiaAfter, jiaBefore)
+  // 身份保留：收藏/分享/别名搜索依赖的 id 与 url 不变。
+  assert.equal(jiaAfter.url, 'https://example.test/old')
+  assert.equal(jiaAfter.brand, '喜茶')
+
+  // 不暴露管理关系表、原稿与审核记录。
+  assert.ok(!afterProj.relations)
+  const json = JSON.stringify(afterProj)
+  for (const leak of ['evidence', 'raw_response', 'collection_candidates', 'collection_operations', 'fragment_id', 'doc_id'])
+    assert.ok(!json.includes(leak), '公开投影泄露私有字段 ' + leak)
+  // 撤回项仍不公开。
+  assert.ok(!afterProj.details.some(d => d.collab_id === 2))
+
+  // 完整路径：公开快照经前端 publicData 后仍携带已核活动信息。
+  const { publicData } = await import('../guide/cloud.js')
+  const view = publicData(afterProj)
+  const yiView = view.items.find(x => x.id === 3)
+  assert.deepEqual(yiView.activity, { theme: '冬雪系列', wave: '第二波', market: 'cn' })
+  assert.ok(yiView.sources.some(s => s.url === 'https://socialbeta.com/campaign/10002'))
+})
