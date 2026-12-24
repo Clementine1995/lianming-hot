@@ -195,6 +195,7 @@ export const IP_ALIASES = {
 }
 
 export const BRAND_ALIASES = {
+  'ROG玩家国度': 'ROG', '华硕玩家国度': 'ROG', '华硕玩家国度（ROG）': 'ROG',
   'Pop Mart': '泡泡玛特',
   'POP MART': '泡泡玛特',
   MINISO: '名创优品',

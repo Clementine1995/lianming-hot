@@ -58,22 +58,19 @@ test('A30 · 三模式同输入两轮对照，第二轮零增量，真实付费�
 
   // 逐条判定差异（/10001 喜茶×原神第二波 与历史活动 1 同场）。
   const u1 = source.docs[0].url, u2 = source.docs[1].url, u3 = source.docs[2].url
-  assert.equal(decisions(free1.get)[u1], 'ambiguous') // 免费缺波次证据 → 待比
+  assert.deepEqual(decisions(free1.get), {})
   assert.equal(decisions(model1.get)[u1], 'same')     // 模型提取第二波 → 同场追加
-  assert.equal(decisions(free1.get)[u2], 'new')
   assert.equal(decisions(model1.get)[u2], 'new')
-  assert.equal(decisions(free1.get)[u3], 'new')
   assert.equal(decisions(model1.get)[u3], 'new')
 
   // 存储层计数。
-  const freeCheck1 = reconcileEvidence({ before: free1.before, plan: free1.get('change-plan'), receipts: free1.get('change-receipts'), after: free1.get('change-after'), now })
   const modelCheck1 = reconcileEvidence({ before: model1.before, plan: model1.get('change-plan'), receipts: model1.get('change-receipts'), after: model1.get('change-after'), now })
-  assert.equal(freeCheck1.status, 'complete')
+  assert.equal(free1.get('change-plan').executable, false)
   assert.equal(modelCheck1.status, 'complete')
-  assert.deepEqual(freeCheck1.countActual, { inserted: 2, filled: 0, sources: 2, products: 0 })
+  assert.equal(free1.get('change-receipts'), undefined)
   assert.deepEqual(modelCheck1.countActual, { inserted: 2, filled: 1, sources: 3, products: 0 })
   assert.equal(oldApply1.actual.inserted, 2) // 旧流程仅基础新增，无来源/更新
-  assert.equal(freeApply1.writes, 2)
+  assert.equal(freeApply1.writes, 0)
   assert.equal(modelApply1.writes, 3)
 
   // 第二轮零增量。
@@ -97,7 +94,7 @@ test('A30 · 三模式同输入两轮对照，第二轮零增量，真实付费�
     baselineRows: baseline.items.length,
     modes: {
       old: { inserted: oldApply1.actual.inserted, updated: 0, sources: 0, products: 0, round2Inserted: oldApply2.actual.inserted },
-      free: { ...freeCheck1.countActual, round2Writes: freeApply2.writes, hold: [u1] },
+      free: { writes: freeApply1.writes, round2Writes: freeApply2.writes, hold: [u1, u2, u3] },
       model: { ...modelCheck1.countActual, round2Writes: modelApply2.writes, same: [u1] },
     },
     realPaidYuan: 0, cloudWrites: 0,

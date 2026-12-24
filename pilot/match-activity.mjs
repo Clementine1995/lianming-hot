@@ -15,8 +15,8 @@
 //   ambiguous     可能相同但证据不足，保留待比候选，不自动合并或新增
 //   new           合作/参与方/市场已核实，无匹配，建立新活动计划
 import { normalizeName, resolveEntity, legacyParties } from './entities.mjs'
-import { associatedUrls, urlKey, revision, hash } from './store.mjs'
-import { bodyScenes, sentences } from './recognition-protocol.mjs'
+import { associatedUrls, urlKey, hash } from './store.mjs'
+import { verifiedBody, sceneText } from './recognition-protocol.mjs'
 
 const norm = s => normalizeName(s ?? '')
 
@@ -112,6 +112,7 @@ export function buildCandidateIndex(snapshot) {
       collab_id: id,
       url: item.url,
       alsoUrls: also,
+      offers:(srcMap.get(id)??[]).filter(s=>Array.isArray(s.evidence?.offers)).map(s=>({date:s.published_on,keys:s.evidence.offers})),
       brand: item.brand ?? null,
       ip_name: item.ip_name ?? null,
       region: item.region ?? null,
@@ -125,6 +126,7 @@ export function buildCandidateIndex(snapshot) {
       theme: act?.theme ?? null,
       wave: act?.wave ?? null,
       market: act?.market ?? item.region ?? null,
+      markets: (srcMap.get(id)??[]).flatMap(s=>marketAreas({market:act?.market,marketEvidence:s.evidence?.marketEvidence})),
       activity_key: act?.activity_key ?? null,
       parent_id: act?.parent_id ?? null,
       products,
@@ -167,80 +169,32 @@ export function resolveParties(scene, index) {
 // 3. 从日采产物构造 incoming（接入 pipeline：admission + input）
 // ──────────────────────────────────────────────────────────────────────
 
-export function collectIncoming({ input, admission, pool } = {}) {
-  const byUrl = new Map((admission?.items ?? []).map(x => [x.base?.url, x]))
-  const proposed = new Map((pool?.proposed ?? []).map(x => [x?.url, x]))
+export function collectIncoming({ input, admission } = {}) {
   const incoming = []
   for (const item of input?.items ?? []) {
-    const scenes = bodyScenes(item?.recognition)
-    const entry = byUrl.get(item.url)
-    const skip = (admission?.skipped ?? []).find(x => x.url === item.url)
-    if (scenes?.length) {
-      for (const scene of scenes) {
-        incoming.push({
-          url: item.url,
-          date: item.date ?? null,
-          docId: item.recognition?.docId,
-          version: item.recognition?.version,
-          fragmentId: scene.fragmentId ?? 's1',
-          scene,
-          base: entry?.base ?? null,
-          admitted: !!entry,
-          startScope: entry?.startScope,
-          endScope: entry?.endScope,
-          skipReason: skip?.reason ?? null,
-        })
-      }
-      continue
+    if (!verifiedBody(item?.recognition)) continue
+    for (const scene of item.recognition.results) {
+      const fragment=item.recognition.sections?scene.fragmentId:undefined
+      const entry=admission?.items?.find(x=>(x.sourceUrl??x.base?.url)===item.url && x.fragmentId===fragment)
+      const skip=admission?.skipped?.find(x=>x.url===item.url && x.fragmentId===fragment)
+      incoming.push({
+        url: item.url,
+        date: item.date ?? null,
+        text:sceneText(item.body??'',item.recognition),
+        launched: /正式(?:上线|上市|开售|发售|推出)/.test(sceneText(item.body??'',item.recognition)),
+        docId: item.recognition?.docId,
+        version: item.recognition?.version,
+        fragmentId: scene.fragmentId ?? 's1',
+        scene,
+        base: entry?.base ?? skip?.activityBase ?? null,
+        admitted: !!entry,
+        startScope: entry?.startScope,
+        endScope: entry?.endScope,
+        skipReason: skip?.reason ?? null,
+      })
     }
-    // 免费路径：程序核验的准入结果（已核官宣 / 原生报道）同样进入匹配与受保护写入，
-    // 不依赖付费模型。仅在有准入记录或旧查重跳过时建单元；证据逐句绑定原文，可独立复算。
-    if (!entry && skip?.reason !== LEGACY_DEDUP) continue
-    const unit = freeIncoming(item, proposed.get(item.url), entry, skip)
-    if (unit) incoming.push(unit)
   }
   return incoming
-}
-
-// 免费路径单元：参与方 / 市场 / 主题 / 波次全部取自程序已核验结果，refs 由原句计算，
-// 供 sceneEvidence 独立复核。不提取商品与活动日期（无独立核准，留待模型或人工补充）。
-function freeIncoming(item, row, entry, skip) {
-  if (!item.body || item.unavailable || item.truncated || item.snippet || item.conflict) return null
-  const base = entry?.base ?? null
-  const licensing = (base?.collab_type ?? row?.collab_type) === 'licensing'
-  const brand = base ? base.brand : row?.brand || null
-  const ip = base ? base.ip_name : row?.ip_name || null
-  const market = base?.region ?? row?.region
-  if (!ip || (!licensing && !brand) || !['cn', 'overseas'].includes(market)) return null
-  const lines = sentences(item.body)
-  const cite = name => {
-    const refs = lines.map((s, i) => s.includes(name) ? i + 1 : 0).filter(Boolean)
-    return refs.length ? refs.slice(0, 8) : null
-  }
-  const parties = licensing ? [{ name: ip, role: 'ip' }] : [{ name: brand, role: 'brand' }, { name: ip, role: 'ip' }]
-  const participants = []
-  for (const p of parties) {
-    const refs = cite(p.name)
-    if (!refs) return null // 原句定位不到名称时不伪造证据，放弃该免费单元
-    participants.push({ ...p, refs })
-  }
-  const version = revision(item)
-  const scene = {
-    docId: hash([item.url, version]), fragmentId: 's1',
-    type: licensing ? 'licensing' : 'collab',
-    participants,
-    announcement: entry ? (entry.report ? 'reported' : 'claimed') : (row?.official ? 'claimed' : 'reported'),
-    market, products: [], events: [], conflicts: [], missing: [],
-  }
-  // 主题 / 波次只在免费路径已核验（品牌帖 proof）且原句可定位时采信。
-  if (row?.theme) { const refs = cite(row.theme); if (refs) scene.theme = { text: row.theme, refs } }
-  if (row?.wave) scene.wave = row.wave
-  return {
-    url: item.url, date: item.date ?? null, docId: scene.docId, version,
-    fragmentId: 's1', scene, base, admitted: !!entry,
-    startScope: entry?.startScope, endScope: entry?.endScope,
-    skipReason: skip?.reason ?? null, free: true,
-  }
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -260,7 +214,12 @@ export function retrieveCandidates(incoming, index) {
     if (!why.get(id).includes(reason)) why.get(id).push(reason)
   }
   const key = urlKey(incoming.url)
-  for (const id of index.byUrl.get(key) ?? []) hit(id, '主链接或关联链接')
+  for (const id of index.byUrl.get(key) ?? []) {
+    const links=index.activities.get(id).sources.filter(s=>urlKey(s.url)===key)
+    if (links.length && !links.some(s=>s.fragment_id===incoming.fragmentId) &&
+        links.every(s=>/^s\d+$/.test(s.fragment_id) && s.version===incoming.version)) continue
+    hit(id, '主链接或关联链接')
+  }
   const keys = partyKeys(parties)
   for (const id of index.byEntitySet.get(keys.e || keys.n) ?? []) hit(id, '参与方集合')
   for (const p of parties) {
@@ -305,6 +264,44 @@ function productMatch(scene, act) {
   return { match: hitNames.length > 0, names: hitNames }
 }
 
+// 相同优惠仅作为同场依据，不据此合并不同商品或推导活动日期。
+export function offerKeys(scene) {
+  const keys=[]
+  for (const p of scene.products??[]) {
+    const name=norm(p.name)
+    if (name.length<3 || !p.priceText || !p.limits?.length) continue
+    for (const e of scene.events??[]) {
+      if (e.kind!=='sale' || e.scope!==p.name ||
+          !/\d{1,2}[月./-]\d{1,2}日?\s*[-~至—]\s*\d{1,2}[月./-]\d{1,2}/.test(e.raw)) continue
+      keys.push(hash([name.slice(-3),p.priceText,p.method,e.raw,p.limits.toSorted()]))
+    }
+  }
+  return keys
+}
+
+function sharedOffer(incoming,activity) {
+  const offers=activity.offers??[]
+  if (!offers.length) return false
+  const keys=offerKeys(incoming.scene)
+  return offers.some(o=>Math.abs(Date.parse(incoming.date)-Date.parse(o.date))<=14*86400000 &&
+    keys.some(k=>o.keys.includes(k)))
+}
+
+// 仅采用已核对过原句的销售范围，不从币种、文章语言或媒体所在地推测市场。
+export function marketAreas(scene) {
+  if (scene?.market!=='overseas') return []
+  const scope=(scene.marketEvidence??[]).map(m=>m.scope).join(' ')
+  const areas=[['hk',/香港|港版|港服/],['tw',/台湾|台灣|台版|台服/],['mo',/澳门|澳門/],
+    ['jp',/日本|日版|日服|美欧日/],['us',/美国|美國|美版|美服|美欧|北美/],
+    ['eu',/欧洲|歐洲|欧版|欧服|美欧/],['vn',/越南/],['kr',/韩国|韓國|韩版|韩服/]]
+  return areas.filter(([,re])=>re.test(scope)).map(([code])=>code).sort()
+}
+
+export function asActivity(u) {
+  return {markets:marketAreas(u.scene),participants:u.parties,theme:u.scene.theme?.text,wave:u.scene.wave,market:u.scene.market,
+    products:(u.scene.products??[]).map(p=>p.name), offers:[{date:u.date,keys:offerKeys(u.scene)}]}
+}
+
 /**
  * 判定 incoming 场次与历史活动的关系。
  * 返回 { decision, reason, hit, conflicts, needsReview }。
@@ -334,6 +331,16 @@ export function matchActivity(incoming, activity) {
   if (diffMarket) return { decision: 'distinct', reason: '市场不同', hit: ['市场'], conflicts, needsReview: [] }
   if (diffTheme) return { decision: 'distinct', reason: '不同企划（主题不同）', hit: ['主题'], conflicts, needsReview: [] }
 
+  const areas=marketAreas(scene),prior=[...new Set(activity.markets??[])]
+  if (areas.length && prior.length) {
+    if (!areas.some(a=>prior.includes(a))) return {decision:'distinct',reason:'海外适用地区不同',hit:['市场'],conflicts,needsReview:[]}
+    if (areas.length!==prior.length || !areas.every(a=>prior.includes(a)))
+      return {decision:'ambiguous',reason:'海外适用地区仅部分重叠',hit:['市场'],conflicts,needsReview:['核实地区版本']}
+  }
+  if (incKeys.e && actKeys.e && incKeys.n && incKeys.n===actKeys.n && incKeys.e!==actKeys.e)
+    return {decision:'ambiguous',reason:'相同名称对应不同身份',hit:['参与方名称'],conflicts,needsReview:['核对参与方角色']}
+  if (possibleShortName(incKeys,actKeys))
+    return {decision:'ambiguous',reason:'疑似简称，待核身份',hit:['参与方名称'],conflicts,needsReview:['核对简称']}
   const setEqual = sameSet(incKeys, actKeys)
   const subset = isSubset(incKeys, actKeys) || isSubset(actKeys, incKeys)
 
@@ -344,8 +351,10 @@ export function matchActivity(incoming, activity) {
 
   // 参与方集合一致：有同场依据才 same，否则待比。
   if (setEqual) {
-    if (sameTheme || sameWave || pm.match) {
+    const offer=sharedOffer(incoming,activity)
+    if (sameTheme || sameWave || pm.match || offer) {
       const why = []
+      if (offer) { why.push('同款价格、限制和时段一致'); hit.push('商品价格、限制和时段') }
       if (sameTheme) { why.push('主题一致'); hit.push('主题') }
       if (sameWave) { why.push('波次一致'); hit.push('波次') }
       if (pm.match) { why.push('商品相符:' + pm.names.join('/')); hit.push('商品') }
@@ -358,14 +367,7 @@ export function matchActivity(incoming, activity) {
     return { decision: 'ambiguous', reason: '部分参与方缺失，待比', hit: ['参与方子集'], conflicts, needsReview: ['完整参与方'] }
   }
 
-  // 参与方不同但重叠：只有同主题同市场才判同场。
-  const sameMarket = fieldA.market === fieldB.market ||
-    fieldA.market === 'unknown' || fieldB.market === 'unknown' ||
-    fieldA.market == null || fieldB.market == null
-  if (sameTheme && sameMarket) {
-    hit.push('主题')
-    return { decision: 'same', reason: '共同企划（同主题且参与方重叠）', hit, conflicts, needsReview: [] }
-  }
+  if (sameTheme) return { decision: 'ambiguous', reason: '同主题但核心合作方不同', hit: ['主题'], conflicts, needsReview: ['完整参与方'] }
   return { decision: 'distinct', reason: '参与方不同且无共同企划依据', hit, conflicts, needsReview: [] }
 }
 
@@ -539,7 +541,8 @@ function stableKey(incoming) {
   const theme = incoming.scene?.theme?.text ?? ''
   const wave = incoming.scene?.wave ?? ''
   const market = incoming.scene?.market ?? ''
-  return (keys.e || keys.n) + '|theme:' + norm(theme) + '|wave:' + norm(wave) + '|market:' + market
+  const areas=marketAreas(incoming.scene)
+  return (keys.e || keys.n) + '|theme:' + norm(theme) + '|wave:' + norm(wave) + '|market:' + market + (areas.length?'|areas:'+areas.join(','):'')
 }
 
 // 同批 new 组的规范键：取各成员非空 theme/wave/market 的并集，保证同场（含主题缺失）共用一键。
@@ -547,8 +550,9 @@ function groupStableKey(units) {
   const keys = partyKeys(units[0].parties)
   const theme = units.map(u => u.scene?.theme?.text).find(Boolean) ?? ''
   const wave = units.map(u => u.scene?.wave).find(Boolean) ?? ''
-  const market = units.map(u => u.scene?.market).find(Boolean) ?? ''
-  return (keys.e || keys.n) + '|theme:' + norm(theme) + '|wave:' + norm(wave) + '|market:' + market
+  const market = units.map(u => u.scene?.market).find(m=>m && m!=='unknown') ?? units[0].scene?.market ?? ''
+  const areas=units.map(u=>marketAreas(u.scene)).find(a=>a.length)??[]
+  return (keys.e || keys.n) + '|theme:' + norm(theme) + '|wave:' + norm(wave) + '|market:' + market + (areas.length?'|areas:'+areas.join(','):'')
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -657,6 +661,16 @@ function decide(unit, index) {
     return base
   }
 
+  // 参与方子集/证据不足 → ambiguous（保留待比）。
+  if (ambiguouss.length) {
+    base.decision = 'ambiguous'
+    base.target = ambiguouss[0].collab_id
+    base.hit = ambiguouss[0].hit
+    base.needsReview = ambiguouss[0].needsReview
+    base.reason = ambiguouss[0].reason
+    return base
+  }
+
   // 无 same → 分场。
   if (distincts.length) {
     const d = distincts[0]
@@ -671,16 +685,6 @@ function decide(unit, index) {
     base.target = d.collab_id
     base.hit = d.hit
     base.conflicts = d.conflicts
-    return base
-  }
-
-  // 参与方子集/证据不足 → ambiguous（保留待比）。
-  if (ambiguouss.length) {
-    base.decision = 'ambiguous'
-    base.target = ambiguouss[0].collab_id
-    base.hit = ambiguouss[0].hit
-    base.needsReview = ambiguouss[0].needsReview
-    base.reason = ambiguouss[0].reason
     return base
   }
 
@@ -703,23 +707,72 @@ function decide(unit, index) {
 // 9. 主入口：本批 incoming × 历史快照 → matches + changes
 // ──────────────────────────────────────────────────────────────────────
 
-// 同批 new 单元聚类：matchActivity 'same' 才 union，独立市场/波次/主题自然分离。
+function possibleShortName(a,b) {
+  const left=listOf(a.n),right=listOf(b.n)
+  if (left.length!==2 || right.length!==2 || sameSet(a,b)) return false
+  const x=left.filter(n=>!right.includes(n)),y=right.filter(n=>!left.includes(n))
+  return x.length===1 && y.length===1 && Math.min(x[0].length,y[0].length)>=2 &&
+    (x[0].endsWith(y[0]) || y[0].endsWith(x[0]))
+}
+
+// 同系列硬件的总览须能逐篇核对完整型号或品类组合，不能靠另一篇单品稿传递合并。
+function hardware(u) {
+  const text=(u.text??'').replace(/\s/g,'').toUpperCase()
+  const kinds=[...new Set(text.replace(/NUC(?:主机)?/g,'迷你主机').match(/迷你主机|显示器|键盘|鼠标|耳机|机箱|主板|显卡|路由器|水冷/g))]
+  const models=text.match(/[A-Z0-9-]{18,}/g)?.filter(v=>/\d/.test(v) && /[A-Z]/.test(v))??[]
+  const overview=kinds.length>=5 && /联名(?:系列|装备|定制|产品)|系列联名/.test(text)
+  return {kinds,models,overview}
+}
+
+function seriesMember(a,b) {
+  if (!b.hardware.overview || !sameSet(partyKeys(a.parties),partyKeys(b.parties)) ||
+      !(Math.abs(Date.parse(a.date)-Date.parse(b.date))<=21*86400000) ||
+      a.scene.market==='overseas' || b.scene.market==='overseas') return false
+  const common=a.hardware.kinds.filter(t=>b.hardware.kinds.includes(t))
+  return a.hardware.models.some(m=>b.hardware.models.includes(m)) ||
+    common.length>=4 || common.length===3 && common.includes('迷你主机') && /联名系列/.test(a.text)
+}
+
+// 组内逐对确认，避免未知市场或缺波次的报道把两个不同场次串起来。
 function clusterNew(resolved, decisions) {
+  const groups = []
   const idxs = decisions.map((d, i) => d.decision === 'new' ? i : -1).filter(i => i >= 0)
-  const n = idxs.length
-  if (!n) return []
-  const parent = Array.from({ length: n }, (_, i) => i)
-  const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])))
-  const union = (i, j) => { const ri = find(i), rj = find(j); if (ri !== rj) parent[ri] = rj }
-  const asActivity = u => ({ collab_id: null, url: u.url, participants: u.parties,
-    theme: u.scene?.theme?.text ?? null, wave: u.scene?.wave ?? null, market: u.scene?.market ?? null,
-    products: (u.scene?.products ?? []).map(p => p?.name).filter(Boolean) })
-  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
-    if (matchActivity(resolved[idxs[a]], asActivity(resolved[idxs[b]])).decision === 'same') union(a, b)
+  const activities=resolved.map(asActivity)
+  for (const i of idxs) resolved[i].hardware=hardware(resolved[i])
+  const order = u => [u.scene.market==='overseas' && u.scene.events?.some(e=>e.kind==='presale' && e.scope) && marketAreas(u.scene).length?2:u.hardware.overview?0:1, u.hardware.overview?20-u.hardware.kinds.length:20, u.base?0:1,
+    u.scene.market==='unknown'?1:0, u.scene.events?.some(e=>e.kind==='sale')?0:1, u.scene.wave?0:1, u.scene.theme?0:1, u.url, u.fragmentId, u.version].join('|')
+  for (const i of idxs.sort((a,b)=>order(resolved[a]).localeCompare(order(resolved[b])))) {
+    // 有具体境外零售商、型号与预购证据的发售，和不同渠道已开售的系列单独成场。
+    const u=resolved[i]
+    const localPreorder=marketAreas(u.scene).length && u.scene.products?.some(p=>p.channel &&
+      u.scene.marketEvidence.some(m=>m.scope.includes(p.channel)) &&
+      u.scene.events?.some(e=>e.kind==='presale' && e.scope===p.name))
+    const separate=g=>localPreorder && resolved[g[0]].hardware.overview && g.some(j=>
+      resolved[j].scene.market==='unknown' && /开售/.test(resolved[j].text) &&
+      resolved[j].scene.marketEvidence?.some(m=>/商城/.test(m.scope))) &&
+      g.every(j=>resolved[j].scene.market!=='overseas' && !resolved[j].scene.products?.some(p=>u.scene.products.some(q=>q.name===p.name)))
+    const matches=groups.filter(group=>{
+      if (separate(group)) return false
+      const anchor=seriesMember(resolved[i],resolved[group[0]])
+      return group.every(j=>{
+        const decision=matchActivity(resolved[i],activities[j]).decision
+        return decision==='same' || anchor && decision==='ambiguous' && sameSet(partyKeys(resolved[i].parties),partyKeys(resolved[j].parties))
+      })
+    })
+    if (matches.length===1) {
+      const group=matches[0],hit=matchActivity(resolved[i],activities[group[0]]).hit
+      if (seriesMember(resolved[i],resolved[group[0]])) hit.push('系列总览的硬件型号或品类组合')
+      decisions[i].hit=hit
+      if (resolved[i].url!==resolved[group[0]].url) resolved[i].groupHit=hit
+      group.push(i)
+    } else if (matches.length || groups.some(g=>!separate(g) && g.some(j=>matchActivity(resolved[i],activities[j]).decision==='ambiguous' &&
+        (sameSet(partyKeys(resolved[i].parties),partyKeys(resolved[j].parties)) ||
+          possibleShortName(partyKeys(resolved[i].parties),partyKeys(resolved[j].parties)) ||
+          partyKeys(resolved[i].parties).n===partyKeys(resolved[j].parties).n))) || groups.some(g=>groupStableKey(g.map(j=>resolved[j]))===groupStableKey([resolved[i]]))) {
+      Object.assign(decisions[i],{decision:'ambiguous',reason:'同组合缺唯一同场依据',needsReview:['共同企划或商品依据']})
+    } else groups.push([i])
   }
-  const groups = new Map()
-  for (let a = 0; a < n; a++) { const r = find(a); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(idxs[a]) }
-  return [...groups.values()]
+  return groups
 }
 
 function snapshotBefore(act) {
@@ -790,6 +843,7 @@ function collectChange(byKey, unit, d, index) {
 function collectCreate(byKey, units) {
   const sorted = [...units].sort((a, b) =>
     (b.admitted ? 1 : 0) - (a.admitted ? 1 : 0) ||
+    Number(!!b.launched) - Number(!!a.launched) ||
     (a.date ?? '').localeCompare(b.date ?? '') || (a.url ?? '').localeCompare(b.url ?? ''))
   const primary = sorted[0]
   const key = 'new:' + groupStableKey(units)
@@ -806,7 +860,7 @@ function collectCreate(byKey, units) {
     change.holdReason = '同批新场缺已准入主记录依据，待核'
     for (const u of units) {
       change.sources.push(sourceRef(u))
-      change.basis.push({ ...sourceRef(u), docId: u.docId, decision: 'new', hit: [] })
+      change.basis.push({ ...sourceRef(u), docId: u.docId, decision: 'new', hit: u.groupHit??[] })
     }
     return
   }
@@ -819,7 +873,7 @@ function collectCreate(byKey, units) {
     change.sources.push(sourceRef(u))
     for (const p of u.scene?.products ?? []) change.products.push(productRecord(p, u))
     change.conflicts.push(...(u.scene?.conflicts ?? []).map(c => ({ text: c.text, refs: c.refs ?? [] })))
-    change.basis.push({ ...sourceRef(u), docId: u.docId, decision: 'new', hit: [] })
+    change.basis.push({ ...sourceRef(u), docId: u.docId, decision: 'new', hit: u.groupHit??[] })
   }
 }
 
@@ -853,6 +907,19 @@ export function planActivities(incoming, snapshot, { now, batch } = {}) {
 
   // 1. 逐 unit 决策。
   const decisions = resolved.map(unit => decide(unit, index))
+
+  // 同一历史活动的多个分场建议不能仅凭稳定键相同合并。
+  const splits=new Map()
+  for (const [i,d] of decisions.entries()) if (d.decision==='distinct') {
+    const u=resolved[i],key=d.target+':'+stableKey(u)
+    const group=splits.get(key)??[]
+    if (group.some(a=>matchActivity(u,a).decision!=='same')) {
+      Object.assign(d,{decision:'ambiguous',reason:'分场缺共同企划依据',needsReview:['缺少同场证据']})
+    } else {
+      group.push(asActivity(u))
+      splits.set(key,group)
+    }
+  }
 
   // 2. 同批 new 单元聚类（同场合并为一个 create，独立市场/波次分离）。
   const groups = clusterNew(resolved, decisions)

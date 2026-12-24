@@ -96,12 +96,12 @@ async function run([cmd,batch,digest,...rest]) {
     const scan=await execute(['--scan','--managed',fileURLToPath(new URL(folder+'before.json',root)),
       '--include-gaps','--batch',batch,...(cmd==='sample'?['--sources','socialbeta-index']:[])])
     if (get('before')?.digest!==before.digest || !get('scan')?.native) throw Error('扫描与管理基线不符')
-    const r=await execute(['--recognize','--batch',batch])
+    const r=await execute(['--recognize','--batch',batch],{continueRounds:cmd==='collect'})
     budget()
     validRecognition(get,batch)
-    const {title,body,stopped}=r.summary
+    const {title,body,recheck,waiting,stopped}=r.summary
     return {batch,listed:scan.listed,received:scan.received,complete:scan.complete,posters:scan.posters,
-      pending:scan.pending,failedSources:scan.failedOrEmpty,title,body,stopped,usage:r.usage}
+      pending:scan.pending,failedSources:scan.failedOrEmpty,rounds:r.summary.rounds,title,body,recheck,waiting,stopped,usage:r.usage}
   }
   const before=get('before')
   const verified=read(folder+'verified.json')

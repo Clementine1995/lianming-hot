@@ -65,6 +65,311 @@ function simulate(rows,respond=mockReply) {
     tomorrow:()=>{time+=86400000},rows}
 }
 
+test('正文角色、组织和产品线须逐句核验，仅核心合作方进入匹配',async()=>{
+  for (const bad of [false,true]) {
+    const m=simulate([doc(1,{body:first+second+'邮差兔出镜，由雪花协会支持，另有极光系列。'})],input=>{
+      const reply=mockReply(input)
+      if (input.stage==='body') reply.results[0].contextParties=[
+        {name:'邮差兔',role:'character',refs:[bad?2:3]},
+        {name:'雪花协会',role:'organization',refs:[3]},
+        {name:'极光系列',role:'product_line',refs:[3]}]
+      return reply
+    })
+    await m.scan('contexts')
+    await m.run('recognize')
+    await m.run('plan','--no-images')
+    const matches=m.get('matches')
+    if (bad) assert.equal(matches.length,0)
+    else {
+      assert.equal(matches[0].input.participants.length,2)
+      assert.equal(m.get('recognition').items[0].body.results[0].contextParties.length,3)
+    }
+  }
+})
+
+test('二次解析仍未确认，按合作方补搜并独立核读。摘要和重复网址不参与识别',async()=>{
+  const target=doc(2)
+  const m=simulate([doc(1)],input=>{
+    const reply=mockReply(input)
+    if (input.stage==='body' && input.documents[0].title.endsWith(' 1')) reply.results[0].announcement='unconfirmed'
+    return reply
+  })
+  m.options.sourceId=sourceId+',so-news'
+  m.data['deepseek.json'].recognition={titles:[sourceId,'so-news'],bodies:[sourceId,'so-news']}
+  const reads=[]
+  m.options.readArticle=async url=>{
+    reads.push(url)
+    if (url.startsWith('https://news.so.com/')) return [target.url,target.url,'https://invalid.example/post'].map(u=>
+      '<div class="res-list"><a href="'+u+'" title="错误摘要"></a><p class="summary">摘要不可采信</p></div>').join('')
+    if (url===target.url) return page(target)
+    throw Error('越界读取')
+  }
+  await m.scan('supplement')
+  await m.run('recognize')
+  const report=m.get('recognition')
+  assert.equal(report.summary.recheck.calls,1)
+  assert.equal(report.summary.searches.length,1)
+  assert.deepEqual(report.summary.searches[0].urls,[target.url])
+  assert.equal(reads.length,2)
+  assert.equal(report.items.at(-1).listTitle,target.title)
+  assert.equal(report.items.at(-1).body.status,'recognized')
+  await m.run('plan','--no-images')
+  assert.deepEqual(m.get('admission').items.map(i=>i.base.url),[target.url])
+})
+
+test('标题仅有品牌，合作对象取自正文识别，正文失败时不能用旧报道规则补签',async()=>{
+  for (const failed of [false,true]) {
+    const m=simulate([doc(1,{title:'新雨茶馆邀你共赴冬雪之约'})],input=>{
+      const response=mockReply(input)
+      const [row]=response.results
+      if (input.stage==='title') Object.assign(row,{participants:[row.participants[0]],needsBody:true,missing:['ip']})
+      else if (failed) row.participants[1].refs=[99]
+      return response
+    })
+    await m.scan('brandonly')
+    await m.run('recognize')
+    assert.deepEqual(m.calls.map(x=>x.stage),failed?['title','body','body']:['title','body'])
+    const plan=await m.run('plan','--no-images')
+    assert.equal(plan.planned,failed?0:1)
+    if (failed) assert.deepEqual(m.get('matches'),[])
+    else assert.equal(m.get('admission').items[0].base.ip_name,'风灯邮局')
+  }
+})
+
+test('媒体署名被误当宣布方时重读正文，不能把转述者当作合作方',async()=>{
+  const m=simulate([doc(1,{body:first+second+'冬日周刊报道。'})],input=>{
+    const reply=mockReply(input)
+    if (input.stage==='body' && !input.recheck) reply.results[0].issuer={name:'冬日周刊',refs:[3]}
+    return reply
+  })
+  await m.scan('issuer')
+  const run=await m.run('recognize')
+  assert.equal(run.summary.recheck.fresh,1)
+  assert.equal((await m.run('plan','--no-images')).planned,1)
+})
+
+function incomplete(input) {
+  const reply=mockReply(input)
+  if (input.stage==='body' && !input.recheck) {
+    const r=reply.results[0]
+    r.participants.pop()
+    r.missing=['second_party']
+    r.issuer=null
+  }
+  return reply
+}
+
+test('二次解析只传缺项和同版原句，独立绑定与计费，重算及跨日缓存不重发',async()=>{
+  const m=simulate([doc(1)],incomplete)
+  await m.scan('repair')
+  const run=await m.run('recognize')
+  assert.equal(run.calls,3)
+  assert.deepEqual(m.calls[2].documents,m.calls[1].documents)
+  assert.match(m.calls[2].recheck,/参与方/)
+  assert.match(m.calls[2].recheck,/宣布主体/)
+  const {firstBody,body}=m.get('recognition').items[0]
+  assert.notEqual(firstBody.key,body.key)
+  assert.equal(firstBody.inputHash,body.inputHash)
+  assert.equal(firstBody.partial[0].participants.length,1)
+  assert.equal(body.results[0].participants.length,2)
+  assert.equal(run.summary.recheck.fresh,1)
+  assert.equal(run.summary.body.calls,2)
+  assert.equal(totals(m.data['ledger.json']).paid,3)
+  assert.equal((await m.run('plan','--no-images')).planned,1)
+  assert.equal((await m.run('plan')).planned,1)
+  m.tomorrow()
+  await m.scan('cached')
+  const again=await m.run('recognize')
+  assert.equal(again.calls,0)
+  assert.equal(again.summary.recheck.cached,1)
+  assert.equal((await m.run('plan','--no-images')).planned,1)
+})
+
+test('次数耗尽时仅排队二次解析，跨日恢复只付一次，正文变化则按新版重新识别',async()=>{
+  for(const changed of [false,true]){
+    const m=simulate([doc(1)],input=>changed && input.documents[0].sentences?.length===3?mockReply(input):incomplete(input))
+    await m.scan('defer')
+    await m.run('recognize','--max-calls','2')
+    const prior=m.get('recognition')
+    assert.equal(prior.items[0].body.status,'deferred')
+    assert.deepEqual(prior.waiting.map(x=>x.stage),['recheck'])
+    assert.equal((await m.run('plan','--no-images')).planned,0)
+    if (changed) m.rows[0].body+='门店另行公告。'
+    m.tomorrow()
+    await m.scan('next')
+    const run=await m.run('recognize')
+    assert.equal(run.calls,1)
+    assert.equal(!!m.calls[2].recheck,!changed)
+    assert.deepEqual(m.get('recognition').waiting,[])
+    assert.equal((await m.run('plan','--no-images')).planned,1)
+  }
+})
+
+test('已结算坏响应最多补解析一次，第二次仍错保留待核，次日不循环扣费',async()=>{
+  const m=simulate([doc(1)],input=>input.stage==='body'?{}:mockReply(input))
+  await m.scan('badbody')
+  assert.equal((await m.run('recognize')).calls,3)
+  assert.equal(m.get('recognition').summary.recheck.failed,1)
+  assert.equal((await m.run('plan','--no-images')).planned,0)
+  m.tomorrow()
+  await m.scan('badagain')
+  assert.equal((await m.run('recognize')).calls,0)
+  assert.equal(m.get('recognition').items[0].body.status,'failed')
+  assert.deepEqual(m.get('recognition').waiting,[])
+})
+
+test('跨日续处理重新核对来源授权，掉榜按当日详情续读，旧队列不包含正文',async()=>{
+  const d=doc(1)
+  const m=simulate([d],incomplete)
+  await m.scan('wait')
+  await m.run('recognize','--max-calls','2')
+  const prior=m.get('recognition').waiting
+  assert.deepEqual(Object.keys(prior[0]).sort(),['date','lastFailure','listTitle','next','reason','since','sourceId','stage','url'])
+  for (const stage of ['titles','bodies']) {
+    m.tomorrow()
+    m.data['deepseek.json'].recognition={titles:[sourceId],bodies:[sourceId],[stage]:['other']}
+    await m.scan('disabled'+stage)
+    assert.equal((await m.run('recognize')).calls,0)
+    assert.deepEqual(m.get('recognition').waiting,prior)
+  }
+  m.tomorrow()
+  m.data['deepseek.json'].recognition={titles:[sourceId],bodies:[sourceId]}
+  const reads=[]
+  const read=async url=>{
+    reads.push(url)
+    return url===d.url?page(d):list([doc(2,{title:'天气预报'})])
+  }
+  m.options.readArticle=read
+  m.options.collect=opts=>discover({...opts,read,delayMs:0})
+  await m.scan('return')
+  const run=await m.run('recognize')
+  assert.equal(run.summary.recheck.fresh,1)
+  assert.equal(run.summary.waiting,0)
+  assert.equal(m.calls.filter(c=>c.stage==='body').length,2)
+  assert.equal(reads.filter(u=>u===d.url).length,1)
+  const articles=m.get('raw').items.concat(m.get('recognition').supplement).filter(x=>x.url===d.url)
+  assert.equal(articles.length,1)
+  assert.equal(articles[0].checkedAt.slice(0,10),'2026-12-23')
+})
+
+test('二次解析未结算跨日停付，结算后进程退出则只读缓存恢复',async()=>{
+  for (const interrupt of [false,true]) {
+    const m=simulate([doc(1)],input=>{
+      if (!interrupt && input.recheck) throw Error('中途断线')
+      return incomplete(input)
+    })
+    await m.scan('interrupt')
+    if (interrupt) {
+      const {save}=m.options.storage
+      m.options.storage.save=(name,value)=>{
+        save(name,value)
+        if (name==='ledger.json' && totals(value).paid===3) throw Error('进程中断')
+      }
+      await assert.rejects(m.run('recognize'),/进程中断/)
+      m.options.storage.save=save
+    } else {
+      assert.match((await m.run('recognize')).stopped,/未结算/)
+      assert.equal(m.get('recognition').waiting[0].stage,'recheck')
+    }
+    m.tomorrow()
+    await m.scan('continue')
+    const again=await m.run('recognize')
+    assert.equal(again.calls,0)
+    assert.equal(m.calls.length,3)
+    if (interrupt) assert.equal(again.summary.recheck.cached,1)
+    else assert.match(again.stopped,/未结算/)
+    assert.equal((await m.run('plan','--no-images')).planned,interrupt?1:0)
+  }
+})
+
+test('预算只够预留一次正文，补解析等下个上海自然日，未改文不付首轮费用',async()=>{
+  const m=simulate([doc(1)],incomplete)
+  const {makeRequest}=await import('./recognition-protocol.mjs')
+  const sample=makeRequest('','body',[{docId:'d1',input:{title:doc(1).title,date,sentences:[[1,first],[2,second]]}}])
+  // 二次解析只取活动事实，预留可能小于首轮。让首轮真实结算占用足够金额。
+  const send=m.options.model.send
+  m.options.model.send=async (...args)=>{
+    const response=await send(...args)
+    if (response.usage && JSON.parse(args[1]).messages[1].content.includes('"stage":"body"'))
+      response.usage.output=1000
+    return response
+  }
+  const used=cap-600-reserve(sample.payload)
+  m.data['ledger.json'].prior={reserved:used,at:date+'T05:00:00Z',usage:{input:used/2,output:0,hit:0}}
+  await m.scan('limited')
+  const run=await m.run('recognize')
+  assert.equal(run.calls,2)
+  assert.equal(run.summary.recheck.deferred,1)
+  assert.equal(run.summary.body.sent,1)
+  assert.equal(run.summary.recheck.sent,0)
+  assert.match(m.get('recognition').waiting[0].reason,/上海自然日/)
+  m.tomorrow()
+  await m.scan('resume')
+  const next=await m.run('recognize')
+  assert.equal(next.calls,1)
+  assert.equal(next.summary.recheck.fresh,1)
+  assert.equal(m.calls.length,3)
+})
+
+test('仅模型未确认触发复核，撤回、无关、传闻或缺价格日期不重试',async()=>{
+  const m=simulate(Array.from({length:5},(_,i)=>doc(i)),input=>{
+    const reply=mockReply(input)
+    if (input.stage==='body') {
+      const r=reply.results[0]
+      Object.assign(r,[{announcement:'withdrawn',issuer:null},{type:'non_collab'},{type:'rumor'},
+        {announcement:'unconfirmed'},{events:[],products:[],missing:['price','start_date','end_date']}][Number(r.docId.slice(1))-1])
+    }
+    return reply
+  })
+  await m.scan('negative')
+  const run=await m.run('recognize')
+  assert.equal(run.summary.body.calls,6)
+  assert.equal(run.summary.recheck.eligible,1)
+})
+
+test('首次识别优先于二次解析，老稿保留补解析进度',async()=>{
+  const m=simulate([doc(1)],incomplete)
+  await m.scan('before')
+  await m.run('recognize','--max-calls','2')
+  m.tomorrow()
+  m.rows.unshift(doc(2))
+  await m.scan('after')
+  const run=await m.run('recognize','--max-calls','1')
+  assert.equal(run.summary.recheck.deferred,1)
+  assert.equal(run.summary.title.fresh,1)
+  assert.equal(m.calls[2].documents[0].title,doc(2).title)
+  assert.ok(m.get('recognition').waiting.some(w=>w.url===doc(1).url && w.stage==='recheck'))
+})
+
+test('编号后预留超限只隔离本篇，不截正文、不阻断其他稿件',async()=>{
+  const m=simulate([doc(1,{body:'甲。'.repeat(9500)}),doc(2)])
+  await m.scan('shortlines')
+  const run=await m.run('recognize')
+  assert.equal(run.summary.body.excluded,1)
+  assert.equal(run.summary.body.fresh,1)
+  assert.equal(run.calls,2)
+  assert.match(m.get('recognition').items[0].body.reason,/预留/)
+})
+
+test('真实候选 #011 海底捞标题只写品牌，按原文摘录模拟补解析，引用与主记录一致',async()=>{
+  // https://socialbeta.com/campaign/28919 ，取原文前三句。仅模拟模型响应，不作为真实模型召回率。
+  const article=doc(1,{url:site+'28919',title:'海底捞邀各位少侠赴一场江湖宴',date:'2026-11-05',
+    body:'近日，海底捞官宣携手动作游戏《影之刃零》推出主题联名活动，以「影境真功夫，相聚海底捞」为主题，邀请玩家从游戏江湖走进现实餐桌。11 月 12 日，联名套餐预售开启；11 月 16 日，联名活动正式登场。'})
+  const m=simulate([article],({stage,documents:[d],recheck})=>{
+    const participants=parties('海底捞','影之刃零',stage==='title'?0:1).slice(0,recheck?2:1)
+    const r={docId:d.docId,type:'collab',participants,market:'unknown',announcement:'reported',missing:recheck?[]:['second_party']}
+    if (stage==='title') r.needsBody=true
+    else Object.assign(r,{issuer:{name:'海底捞',refs:[1]},products:[{name:'联名套餐',refs:[2]}]})
+    return {schemaVersion:1,stage,results:[r]}
+  })
+  await m.scan('socialbeta')
+  assert.equal((await m.run('recognize')).summary.recheck.fresh,1)
+  await m.run('plan','--no-images')
+  const entry=m.get('admission').items[0]
+  assert.deepEqual([entry.base.brand,entry.base.ip_name],['海底捞','影之刃零'])
+  assert.deepEqual(entry.report.refs,[1,2])
+})
+
 test('B9 渠道与购买方式的 null 等价于缺省，缓存不改写，非空非法值仍隔离',async()=>{
   const m=simulate([doc(1),doc(2)],input=>{
     const output=mockReply(input)
@@ -79,7 +384,9 @@ test('B9 渠道与购买方式的 null 等价于缺省，缓存不改写，非�
   await m.run('recognize')
   const [a,b]=m.get('recognition').items
   assert.equal(a.body.status,'recognized')
-  assert.equal(b.body.status,'failed')
+  assert.equal(b.body.status,'recognized')
+  assert.equal(b.body.isolated[0].attribute,'method')
+  assert.equal(b.body.results[0].products[0].method,undefined)
   const product=a.body.results[0].products[0]
   assert.ok(!Object.hasOwn(product,'channel') && !Object.hasOwn(product,'method'))
   assert.equal(m.data['ledger.json'][a.body.requestId].object.results[0].products[0].channel,null)
@@ -186,7 +493,7 @@ test('附录 100 篇 A11 · 共享日额只够两篇正文，隔日只补 28 篇
 })
 
 test('A11 · 关闭、单独授权、隐私、账号、过长、次数和未结算保护',async()=>{
-  const rows=[doc(1),doc(2,{body:first+'b'.repeat(5201)}),doc(3,{body:first+' 电话 13812345678'}),
+  const rows=[doc(1),doc(2,{body:first+'b'.repeat(20001)}),doc(3,{body:first+' 电话 13812345678'}),
     doc(4,{url:'https://www.sina.cn/news/detail/1234567890123456.html'}),doc(5,{title:'api_key=hidden'}),
     doc(6,{url:site+'10006?token=hidden'}),doc(7,{failure:true})]
   const m=simulate(rows)
@@ -281,17 +588,17 @@ test('A09 · 真实报告标题走 360 列表入口，正文合成，仅在内�
   const free=get('queue')
   const {summary}=await run('recognize')
   assert.equal(summary.title.fresh,4)
-  assert.equal(summary.body.fresh,4)
+  assert.equal(summary.recheck.failed,4)
   const {items}=get('recognition')
   for (const [i,item] of items.entries()) {
     assert.deepEqual(item.title.results[0].participants.map(p=>p.name),names[i])
-    assert.deepEqual(item.body.results[0].participants.map(p=>p.name),names[i])
+    assert.deepEqual(item.body.partial[0].participants.map(p=>p.name),names[i])
   }
   const two=get('recognition-queue').find(d=>d.url===rows[1].url)
-  assert.deepEqual([two.brand,two.ip_name],names[1])
+  assert.deepEqual([two.brand,two.ip_name],['',''])
   assert.ok(two.reason)
   assert.equal((await run('plan','--no-images')).planned,0)
-  assert.equal(get('pool').items.find(x=>x.url===two.url).recognition.results[0].events[0].date,null)
+  assert.equal(get('pool').items.find(x=>x.url===two.url).recognition.partial[0].events[0].date,null)
   assert.deepEqual(get('queue'),free)
   console.log('#002',JSON.stringify({free:free.find(d=>d.url===two.url),recognized:two,
     titleRequest:items[1].title.requestId,bodyRequest:items[1].body.requestId}))
@@ -333,18 +640,22 @@ test('A09 · 三个来源均在旧判定前留标题，已知主链接仍识别�
   assert.ok(m.get('raw').items.length<5)
   const {summary}=await m.run('recognize')
   assert.equal(summary.title.fresh,5)
-  assert.equal(summary.body.fresh,5)
+  assert.equal(summary.body.fresh,4)
+  assert.equal(summary.recheck.failed,1)
   assert.ok(m.get('recognition').supplement.some(d=>d.url===rows[0].url))
-  assert.equal(m.get('recognition').items[2].body.results[0].participants.length,3)
-  assert.equal((await m.run('plan','--no-images')).planned,0)
+  assert.equal(m.get('recognition').items[2].body.partial[0].participants.length,3)
+  // 召回优先：正文确证官宣即入库（疑问/疑似标题不阻断、无签发日期不阻断）；
+  // 已知主链接按网址去重，announcement=unknown 的多方稿仍待核。
+  assert.equal((await m.run('plan','--no-images')).planned,2)
 })
 
-test('A10 · 12 月 5 日旧稿、跨句、会员事项、价格、否定、延期和明确改期',async()=>{
+test('A10 · 超窗旧稿、跨句、会员事项、价格、否定、延期和明确改期',async()=>{
   const base='新雨茶馆今日官宣携手《风灯邮局》，在上海门店推出联名陶瓷杯。'
   const texts=['该款将于12月21日开售。','活动仅限12月5日至12月6日。会员积分兑换将于12月21日开启。',
     '会员系统将在12月21日上线。','会员价12.21元。','12月21日不发售。','原定12月21日发售，现已延期，时间未定。',
     '原定12月21日发售，改为12月28日发售。']
-  const rows=texts.map((s,i)=>doc(i,{date:'2026-12-05',body:base+s}))
+  // 用超出 90 天召回窗口的旧稿隔离日期抽取断言（14 天只是优先，不再硬拒）。
+  const rows=texts.map((s,i)=>doc(i,{date:'2026-09-20',body:base+s}))
   const m=simulate(rows,({stage,documents})=>({schemaVersion:1,stage,results:documents.map(d=>{
     if (stage==='title') return result(d)
     const i=rows.findIndex(r=>r.title===d.title)
@@ -380,6 +691,7 @@ test('A10 · 盘点分场、异文错挂、同号、缺号和成交后异常不�
     }
     const d=documents[0],a=scene(d,{fragmentId:'s1'})
     const b={...simple(d),fragmentId:'s3',type:'collab',participants:parties('月白茶坊','深谷',3),
+      announcement:'claimed',issuer:{name:'月白茶坊',refs:[3]},
       products:[{name:'徽章',priceText:null,refs:[3]}]}
     if (d.docId==='d2') b.products[0]={...a.products[0]}
     if (d.docId==='d3') a.docId='d1'
@@ -387,17 +699,21 @@ test('A10 · 盘点分场、异文错挂、同号、缺号和成交后异常不�
   })
   await m.scan('scenes')
   const {summary}=await m.run('recognize')
-  assert.deepEqual([summary.title.fresh,summary.title.failed,summary.body.fresh,summary.body.failed],[3,2,3,2])
+  assert.deepEqual([summary.title.fresh,summary.title.failed,summary.body.fresh,summary.body.failed],[3,2,4,1])
   assert.equal(m.get('recognition').items[3].trigger,'标题失败，保留独立线索')
   const paper=m.get('recognition').items[0].body.results
   assert.deepEqual(paper.map(x=>x.fragmentId),['s1','s3'])
   assert.deepEqual(paper.map(x=>x.products[0].priceText),['单价29元',null])
-  assert.equal((await m.run('plan','--no-images')).planned,0)
+  assert.equal((await m.run('plan','--no-images')).planned,2)
+  const projected=m.get('evidence').verification.filter(c=>c.url===rows[1].url)
+  assert.equal(projected.length,2)
+  assert.equal(projected[1].scenes[0].products.length,0)
+  assert.equal(projected[1].status,'pending')
   m.tomorrow()
   m.rows.reverse()
   await m.scan('rebind')
   const next=await m.run('recognize')
-  assert.deepEqual([next.calls,next.summary.title.failed,next.summary.body.failed],[0,2,2])
+  assert.deepEqual([next.calls,next.summary.title.failed,next.summary.body.failed],[0,2,1])
   const bad=simulate([doc(2,{title:'天气',body:'多云'})],()=>{throw Error('响应结构无效或被截断，已用输入 100、输出 50、命中 0')})
   await bad.scan('bad')
   assert.equal((await bad.run('recognize')).summary.title.failed,1)
@@ -487,12 +803,12 @@ test('A10 · 合成联调异常回归，外层字段不代填，商品和日期�
   })
   await m.scan('refs')
   const {summary}=await m.run('recognize')
-  assert.deepEqual([summary.title.failed,summary.body.failed,summary.body.fresh],[2,1,1])
+  assert.deepEqual([summary.title.failed,summary.body.failed,summary.body.fresh],[2,0,2])
   const [one,two]=m.get('recognition').items
   assert.match(one.title.reason,/最外层/)
   assert.deepEqual(one.body.isolated.map(x=>x.field),['products','events'])
-  assert.deepEqual(one.body.partial[0].products,[])
-  assert.equal(one.body.partial[0].marketEvidence[0].scope,'上海门店')
+  assert.deepEqual(one.body.results[0].products,[])
+  assert.equal(one.body.results[0].marketEvidence[0].scope,'上海门店')
   assert.deepEqual(two.body.results[0].events[0].refs,[2,3])
   assert.equal(two.body.results[0].products[0].priceText,'单价29元')
   assert.ok(m.calls[0].p.includes('每个 results 元素内'))
@@ -535,7 +851,7 @@ test('A10 · 金额不能截短或借其他商品的行，合格商品仍可供�
   const {body}=m.get('recognition').items[0]
   assert.equal(body.status,'failed')
   assert.deepEqual(body.isolated.map(x=>x.index),[0,1])
-  assert.deepEqual(body.partial[0].products.map(p=>p.priceText),['45元'])
+  assert.deepEqual(body.partial[0].products.map(p=>p.priceText),[null,null,'45元'])
 })
 
 test('A11 · 标题与正文分别拦截个人资料，保留公开门店和微信小程序信息',async()=>{
@@ -592,11 +908,12 @@ async function plannedArticle({article={},change={},official,name='binding',imag
   if (official) m.put('checks',{batch:m.get('recognition').batch,items:[{url:x.url,version:queue.version,
     brand:'新雨茶馆',ip_name:'风灯邮局',region:'cn',official:{name:'新雨茶馆',action:'已核官宣',
       checkedAt:date+'T11:00:00Z',region:'cn',date:x.date,url:'https://brand.example.org/news',quote:lead,...official}}]})
+  const calls=m.calls.length
   const plan=await m.run('plan',...(images?[]:['--no-images']))
   const digest=hash(m.get('manifest'))
   assert.equal((await m.run('plan')).inputHash,plan.inputHash)
   assert.equal(hash(m.get('manifest')),digest)
-  assert.equal(m.calls.length,2)
+  assert.equal(m.calls.length,calls)
   const {items,skipped}=m.get('admission')
   return {m,queue,planned:plan.planned,entry:items[0],skipped}
 }
@@ -623,9 +940,10 @@ test('A10 · 不用配送地、标题词典或旧正文筛选补签未知市场�
   const {queue,planned}=await plannedArticle({images:true,article:{body:lead.replace('在上海门店','').replace('。','仅配送上海。')},
     change:{market:'unknown',marketEvidence:[]}})
   assert.equal(queue.region,'unknown')
-  assert.equal(planned,0)
+  assert.equal(planned,1)
+  for (const change of [{issuer:null},{products:[]}]) assert.equal((await plannedArticle({images:true,change})).planned,1)
   for(const change of [{announcement:'unknown'},{announcement:'withdrawn'},{announcement:'unconfirmed'},
-    {type:'rumor'},{type:'non_collab'},{issuer:null},{products:[]},
+    {type:'rumor'},{type:'non_collab'},
     {participants:parties().map(p=>({...p,role:'unknown'}))},
     {participants:[parties()[0]]},{issuer:{name:'上海门店',refs:[1]}}]) {
     const r=await plannedArticle({images:true,change})
@@ -634,7 +952,7 @@ test('A10 · 不用配送地、标题词典或旧正文筛选补签未知市场�
   }
 })
 
-test('A10 · 已核预告可缺商品，日期变更、价格错引均只暂缓受影响字段，重算及攻略不重发',async()=>{
+test('A10 · 已核预告可缺商品，日期变更不推定新日期，价格错引仅清空价格，重算及攻略不重发',async()=>{
   const preview='新雨茶馆正式官宣携手《风灯邮局》在上海门店举办联名活动。'
   const simple=await plannedArticle({article:{body:preview+'价格和结束日期暂未公布。'},
     change:{products:[]},official:{quote:preview}})
@@ -654,10 +972,10 @@ test('A10 · 已核预告可缺商品，日期变更、价格错引均只暂缓�
     products:[{name:'陶瓷杯',priceText:'99元',refs:[1,2]}]}})
   assert.equal(partial.planned,1)
   const candidate=partial.m.get('evidence').candidates[0]
-  assert.equal(candidate.status,'failed')
-  assert.deepEqual(candidate.partial[0].products,[])
-  assert.equal(candidate.partial[0].events[0].date,'2026-12-24')
-  assert.equal(partial.m.get('evidence').verification[0].status,'pending')
+  assert.equal(candidate.status,'recognized')
+  assert.deepEqual(candidate.results[0].products,[{name:'陶瓷杯',priceText:null,refs:[1,2]}])
+  assert.equal(candidate.results[0].events[0].date,'2026-12-24')
+  assert.equal(partial.m.get('evidence').verification[0].status,'valid')
   assert.equal(partial.m.get('evidence').verification[0].scenes.length,1)
   assert.ok(!JSON.stringify(partial.m.get('review')).includes('99元'))
 })
@@ -673,10 +991,12 @@ test('A10 · 数字日期须与引用相符，缺对应的已核同场节点不�
   for (const wrong of [{date:'2026-12-29',quote:'北风咖啡的围巾于2026年12月29日在日本开售。'},
     {quote:'北风咖啡的围巾于2026年12月24日在日本开售。'}]) {
     const other=await plannedArticle({article,change,official:{start:{...start,...wrong}}})
-    assert.equal(other.planned,0)
+    assert.equal(other.planned,1)
+    assert.equal(other.entry.base.start_date,null)
   }
   const bad=await plannedArticle({article,change:{events:[{...node,date:'2026-12-31'}]},official:{start}})
-  assert.equal(bad.planned,0)
+  assert.equal(bad.planned,1)
+  assert.equal(bad.entry.base.start_date,null)
   assert.equal(bad.m.get('recognition').items[0].body.isolated[0].field,'events')
   const disputed=await plannedArticle({article:{body:article.body},change,official:{start:{...start,quote:'预计2026年12月24日开售'}}})
   assert.equal(disputed.entry?.base.start_date,null)
@@ -698,14 +1018,15 @@ test('A16 · 同日不同商品开售，只核一件，verification 不共享另
   assert.equal(scarfEv.status,'pending') // 围巾开售未独立核验
 })
 
-test('A10 · 越界日期只隔离该节点，核验无效、撤回和过期不得由旧规则补签',async()=>{
+test('A10 · 越界日期只隔离节点，核验无效、撤回和过期不得由旧规则补签',async()=>{
   const broken=await plannedArticle({change:{events:[{kind:'sale',date:'2026-12-24',raw:'12月24日',scope:'陶瓷杯',refs:[7]}]},
     official:{}})
   const r=broken.m.get('recognition').items[0].body
   assert.equal(broken.planned,1)
-  assert.deepEqual(r.partial[0].events,[])
-  assert.equal(r.partial[0].products[0].name,'陶瓷杯')
-  assert.equal(broken.m.get('review').coverage.reviewed,0)
+  assert.equal(broken.entry.base.start_date,null)
+  assert.deepEqual(r.results[0].events,[])
+  assert.equal(r.results[0].products[0].name,'陶瓷杯')
+  assert.equal(broken.m.get('review').coverage.reviewed,1)
   assert.equal((await broken.m.run('live')).calls,0)
   const invalid=await plannedArticle({official:{action:'未核实'}})
   assert.equal(invalid.planned,0)
@@ -744,4 +1065,147 @@ test('A10 · 只有原生版权方栏目可核一手跨句预告，免费扫描�
   assert.equal(m.get('pool').proposed[0].official.name,'新创华')
   assert.equal((await m.run('plan')).inputHash,p.inputHash)
   assert.equal(m.calls.length,2)
+})
+
+test('模型未确认会复读和补搜，正文明确否认不重试也不补搜',async()=>{
+  for (const denial of [false,true]) {
+    const m=simulate([doc(3,{body:first+second+(denial?'新雨茶馆声明联名消息不属实。':'')})],input=>{
+      const reply=mockReply(input)
+      if (input.stage==='body') reply.results[0].announcement='unconfirmed'
+      return reply
+    })
+    m.options.sourceId=sourceId+',so-news'
+    m.data['deepseek.json'].recognition={titles:[sourceId,'so-news'],bodies:[sourceId,'so-news']}
+    m.options.readArticle=async ()=>''
+    await m.scan('negative')
+    const {summary}=await m.run('recognize')
+    assert.equal(summary.recheck.calls,denial?0:1)
+    assert.equal(summary.searches.length,denial?0:1)
+    assert.equal((await m.run('plan','--no-images')).planned,0)
+    if (denial) assert.equal(m.get('evidence').verification[0].status,'invalid')
+  }
+})
+
+test('一场有效，另一场撤回、缺证据或引用错场，不连带拦截，不借用另一场证据',async()=>{
+  for (const state of ['withdrawn','unconfirmed','wrong','deferred','fixed']) {
+    const m=simulate([doc(3,{body:first+second+'月白茶坊与深谷联合推出徽章。'})],input=>{
+      const reply=mockReply(input)
+      if (input.stage==='body') {
+        const a=reply.results[0]
+        a.fragmentId='s1'
+        const announcement=state==='withdrawn'?'withdrawn':
+          state==='wrong'||state==='fixed'&&input.recheck?'claimed':'unconfirmed'
+        reply.results.push({docId:a.docId,fragmentId:'s3',type:'collab',announcement,market:'unknown',
+          participants:parties('月白茶坊','深谷',state==='wrong'?1:3),issuer:{name:'月白茶坊',refs:[3]},
+          products:[{name:'徽章',refs:[3]}]})
+      }
+      return reply
+    })
+    await m.scan('split')
+    const {summary}=await m.run('recognize','--max-calls',state==='deferred'?'2':'3')
+    assert.equal(summary.recheck.calls,['deferred','withdrawn'].includes(state)?0:1)
+    assert.equal((await m.run('plan','--no-images')).planned,state==='fixed'?2:1,state)
+    assert.equal(m.get('admission').items[0].fragmentId,'s1')
+    assert.deepEqual(m.get('evidence').verification.map(v=>v.status),
+      ['valid',state==='withdrawn'?'invalid':state==='fixed'?'valid':'pending'])
+  }
+})
+
+test('错价、渠道、限制和错引日期局部隔离，已核商品和合作不受影响',async()=>{
+  const m=simulate([doc(4)],input=>{
+    const reply=mockReply(input)
+    if (input.stage==='body') {
+      const r=reply.results[0]
+      Object.assign(r.products[0],{priceText:'99元',channel:'南京门店',limits:['每人限购1个','需预约']})
+      r.market='unknown'
+      r.marketEvidence=[]
+      r.events[0].date='2026-12-25'
+    }
+    return reply
+  })
+  await m.scan('isolate')
+  assert.equal((await m.run('recognize')).summary.recheck.calls,0)
+  assert.equal((await m.run('plan','--no-images')).planned,1)
+  const c=m.get('evidence').candidates[0],s=c.results[0]
+  assert.equal(s.market,'unknown')
+  assert.equal(s.events[0].date,null)
+  assert.equal(s.events[0].raw,'2026年12月24日')
+  assert.deepEqual(s.products,[{name:'陶瓷杯',method:'购买',limits:['每人限购1个'],priceText:null,refs:[2]}])
+  assert.deepEqual(c.isolated.map(x=>x.attribute??x.field),['priceText','channel','limits','date'])
+})
+
+test('R5 101 次请求拆成两轮，共用账本，只冻结一个计划，同批恢复不重发',async()=>{
+  const m=simulate(Array.from({length:84},(_,i)=>doc(i)))
+  m.options.continueRounds=true
+  await m.scan('controlled')
+  const {summary}=await m.run('recognize')
+  assert.deepEqual(summary.rounds.map(r=>r.calls),[100,1])
+  assert.equal(summary.title.calls,17)
+  assert.equal(summary.body.calls,84)
+  assert.equal(summary.body.fresh+summary.body.cached,84)
+  assert.equal(summary.waiting,0)
+  assert.equal(totals(m.data['ledger.json']).paid,101)
+  await m.run('recognize')
+  await m.run('plan','--no-images')
+  assert.equal(m.calls.length,101)
+})
+
+test('R5 连续新稿下积压稿提升优先级，跨日仍核对原文',async()=>{
+  const old=doc(7,{date:'2026-11-10'})
+  const m=simulate([old])
+  m.data['deepseek.json'].dailyCapMicros=0
+  await m.scan('old-only')
+  await m.run('recognize')
+  m.tomorrow()
+  for(let i=0;i<5;i++) {
+    m.rows.unshift(doc(i,{date:shanghai(m.options.clock())}))
+    await m.scan('age'+i)
+    await m.run('recognize')
+    m.tomorrow()
+  }
+  m.data['deepseek.json'].dailyCapMicros=cap
+  await m.scan('aged')
+  await m.run('recognize','--max-calls','2')
+  assert.equal(m.calls[1].documents[0].title,old.title)
+})
+
+test('R5 掉榜老稿在续轮保留，单次核读且不重复发送，所属队列消化',async()=>{
+  const old=doc(99)
+  const m=simulate([old])
+  m.data['deepseek.json'].dailyCapMicros=0
+  await m.scan('prevday')
+  await m.run('recognize')
+  m.tomorrow()
+  m.rows.splice(0,1,...Array.from({length:6},(_,i)=>doc(i)))
+  const fetch=m.options.readArticle
+  let reads=0
+  const read=async url=>url===old.url?(reads++,page(old)):fetch(url)
+  m.options.readArticle=read
+  m.options.collect=opts=>discover({...opts,read,delayMs:0})
+  m.options.continueRounds=true
+  Object.assign(m.data['deepseek.json'],{dailyCapMicros:cap,perRunLimit:3})
+  await m.scan('rounds')
+  const {summary}=await m.run('recognize')
+  assert(summary.rounds.length>1)
+  assert.equal(summary.waiting,0,JSON.stringify([summary.rounds,m.get('recognition').waiting,reads]))
+  assert.equal(reads,1)
+  assert.equal(m.get('recognition').items.length,7)
+  assert.equal(m.calls.filter(c=>c.stage==='body').length,7)
+  assert(summary.rounds.every(r=>r.calls<=3))
+})
+
+test('同一角色分别客串多个作品须复核，三方共同联动保留',async()=>{
+  for (const joint of [true,false]) {
+    const body=joint?'雨城、星河、云朵三方共同推出联动。':'雨城公开多项联动，分别与星河、云朵开展合作。'
+    const m=simulate([doc(1,{body})],input=>{
+      const reply=mockReply(input)
+      if(input.stage==='body') reply.results=[{...simple(input.documents[0]),type:'collab',announcement:'reported',
+        participants:['雨城','星河','云朵'].map(name=>({name,role:'ip',refs:[1]})),missing:[]}]
+      return reply
+    })
+    await m.scan('multi')
+    const {summary}=await m.run('recognize')
+    assert.equal(summary.recheck.calls,joint?0:1)
+    assert.equal(m.get('recognition').items[0].body.status,joint?'recognized':'failed')
+  }
 })

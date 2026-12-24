@@ -4,17 +4,18 @@ import { checkedSnapshot, clean, iso } from './calendar.mjs'
 import { sceneEvidence, primaryLink } from './collection-migration.mjs'
 import { snapshotCounts } from './collection-snapshot.mjs'
 import { assemble } from './discover.mjs'
-import { planAdmissions, evaluate } from './admission.mjs'
+import { publicImage } from '../src/imgcheck.js'
+import { planAdmissions, evaluate, onHold } from './admission.mjs'
 import { makeInput } from './intake.mjs'
 import { deriveVerification } from './evidence.mjs'
-import { bodyInput, bodyScenes } from './recognition-protocol.mjs'
-import { collectIncoming, planActivities } from './match-activity.mjs'
+import { bodyInput, bodyScenes, verifiedBody } from './recognition-protocol.mjs'
+import { collectIncoming, planActivities, offerKeys } from './match-activity.mjs'
 import { resolveEntity, normalizeName } from './entities.mjs'
 import { day, hash, revision, shanghai, urlKey } from './store.mjs'
 
 export const PLAN_KIND='collection-change-plan'
 export const RIGHTS=['baseInsert','baseUpdate','relations','products','extensions','a6']
-export const MAIN_FIELDS=['brand','ip_name','region','start_date','end_date']
+export const MAIN_FIELDS=['brand','ip_name','region','start_date','end_date','image_url']
 export const ACTIVITY_FIELDS=['theme','wave','market']
 const json=x=>JSON.parse(JSON.stringify(x))
 const key=x=>JSON.stringify([x.url,x.version,x.fragmentId])
@@ -58,8 +59,18 @@ export function reviewedIncoming({batch,raw,evidence,approvals=[],now}) {
       region:scene.market,category:'other',brand_track:null,collab_type:scene.type,start_date:null,end_date:null,
       date_source:null,phase:null,image_url:null,tier:'archive',product:null,also_urls:null,also_sources:null,completeness:license?3:5}
     return {docId:doc.docId,url,fragmentId:section.fragmentId,version:revision(doc),doc,scene,date:doc.date,
-      admitted:true,base,reviewed:true}
+      admitted:true,base,quotes,reviewed:true}
   })
+}
+
+function boundCover(proof,doc,now) {
+  const {cover,url}=proof
+  return !!cover && !proof.offline && !proof.articleChanged && !cover.offline &&
+    doc?.url===url && doc.fragmentId===proof.fragmentId && cover.fragmentId===proof.fragmentId && !doc.conflict && verifiedBody(doc.recognition) && revision(doc)===proof.version &&
+    cover.article===url && cover.sameEvent===true && publicImage(cover.url) && cover.url.startsWith('https://') &&
+    /^[a-f0-9]{64}$/.test(cover.sha256) && Date.parse(cover.checkedAt)<=now && shanghai(cover.checkedAt)===shanghai(now) &&
+    proof.candidates?.some(c=>c.url===cover.url && c.sha256===cover.sha256 && c.sameEvent===true &&
+      c.checkedAt===cover.checkedAt && (cover.basis!=='reported-lead' || c.kind==='article' && doc.lead===c.url))
 }
 
 function recompute({before,batch,raw,evidence,scan,checks,recognition,pin,queue,covers,decisions,approvals,now}) {
@@ -70,16 +81,16 @@ function recompute({before,batch,raw,evidence,scan,checks,recognition,pin,queue,
     const units=reviewedIncoming({batch,raw,evidence,approvals,now})
     return {...planActivities(units,before,{now,batch}),units}
   }
-  // 免费模式不产生识别三件套；三者须同时缺席或同时齐备且钉住一致，不允许半套冒充。
-  const hasRecognition = recognition != null || pin != null || queue != null
+  // 自动采集必须绑定本批识别结果、队列和封签。
   if (scan?.batch!==batch ||
       scan.local!==false || scan.source!==hash({before,raw}) || !Array.isArray(covers) ||
-      hasRecognition && (!recognition || !queue || !equal(pin,{source:hash(scan),result:hash(recognition),queue:hash(queue)})))
+      !recognition || !queue || !equal(pin,{source:hash(scan),result:hash(recognition),queue:hash(queue)}))
     throw Error('批次、识别或冻结版本不符')
   const {pool}=assemble(raw,before,checks,now,{native:scan.native,recognition})
   for (const row of pool.proposed) {
-    const proof=covers.find(c=>c.stage==='new' && c.url===row.url)
+    const proof=covers.find(c=>c.stage==='new' && c.url===row.url && c.fragmentId===row.fragmentId)
     if (proof?.offline || proof?.cover?.offline) throw Error('离线封面不能签发计划')
+    if (proof?.cover && !boundCover(proof,pool.items.find(x=>x.url===row.url && x.fragmentId===row.fragmentId),now)) throw Error('封面与本批原文或实测候选不符')
     if (proof?.articleChanged) row.conflict=true
     row.cover=proof?.cover??null
   }
@@ -90,28 +101,30 @@ function recompute({before,batch,raw,evidence,scan,checks,recognition,pin,queue,
       !equal(json(candidates.map(c=>deriveVerification(c,admission))),evidence.verification??[]))
     throw Error('原稿版本、原句或核验依据不符')
   if (decisions && (decisions.batch!==batch || decisions.inputHash!==evidence.inputHash)) throw Error('审批批次不符')
-  const units=collectIncoming({input,admission,pool})
+  const units=collectIncoming({input,admission})
   const result=planActivities(units,before,{now,batch})
-  const docs=new Map(input.items.map(d=>[d.url,d]))
   for (const u of units) {
-    const doc=docs.get(u.url)
+    const doc=input.items.find(d=>d.url===u.url && (!d.recognition?.sections ||
+      d.recognition.results[0].fragmentId===u.fragmentId))
     if (revision(doc)!==u.version || u.docId!==u.scene.docId || u.fragmentId!==(u.scene.fragmentId??'s1'))
       throw Error('原稿、版本、片段不符')
     if (u.admitted || u.skipReason==='重复或同组合待比') {
-      sceneEvidence({...doc,docId:u.docId,sections:[{fragmentId:u.fragmentId}]},u.scene)
+      u.quotes=sceneEvidence({...doc,docId:u.docId,sections:(doc.recognition.sections??[u.fragmentId]).map(fragmentId=>({fragmentId}))},u.scene).quotes
     }
     if (!u.admitted && u.skipReason==='重复或同组合待比') {
       // 旧查重发生在 evaluate 之后。只为同场追加或明确分场复取该次核准的字段。
-      const candidate=pool.proposed.find(x=>x.url===u.url)
+      const candidate=pool.proposed.find(x=>x.url===u.url && (!x.fragmentId || x.fragmentId===u.fragmentId))
       u.base=evaluatedBase(candidate,pool,now)
     }
+    const peer=pool.items.find(d=>d.url===u.url && (!d.fragmentId || d.fragmentId===u.fragmentId))?.peer
+    if (peer) u.peer={url:peer.doc.url,version:peer.doc.recognition.version,fragmentId:peer.doc.recognition.results[0].fragmentId}
     u.doc=doc
   }
-  return {...result,units}
+  return {...result,units,pool}
 }
 
 function evaluatedBase(candidate,pool,now) {
-  return candidate && evaluate(candidate,pool.items.filter(x=>x.url===candidate.url),now).base
+  return candidate && evaluate(candidate,pool.items.filter(x=>x.url===candidate.url && x.fragmentId===candidate.fragmentId),now).base
 }
 
 // 未核实的商品仍在私有计划保留全部版本、原句和冲突值。独立审核绑定到完整商品及批次。
@@ -134,11 +147,6 @@ export function productDecision(change,{batch,permissions,approvals=[],units}) {
 }
 
 const filled=(fields,old,values)=>Object.fromEntries(fields.filter(k=>old[k]==null && typeof values[k]==='string' && values[k].trim()).map(k=>[k,values[k]]))
-// bindResult 对新响应和缓存逐篇重验原句。失败时即使保留了部分线索，也不能签发写入。
-function verifiedBody(body) {
-  return ['recognized','cached'].includes(body?.status) && Array.isArray(body.results) &&
-    body.results.length>0 && !body.partial && !body.reason
-}
 function operation(change,ctx) {
   const {before,units,permissions:p,batch,decisions}=ctx
   const {kind,target,basis}=change, r=before.relations
@@ -149,9 +157,9 @@ function operation(change,ctx) {
   if (!adding && (!main || !activity || before.details.some(d=>d.collab_id===target && (d.state==='withheld'||d.guide.length))))
     return '缺少目标、已撤回或有攻略绑定'
   const selected=change.sources.map(s=>units.find(u=>key(u)===key(s)))
-  if (!selected.length || selected.length!==basis.length || selected.some(u=>!u?.base ||
+  if (!selected.length || selected.length!==basis.length || selected.some(u=>!u?.base || u.peer && !selected.some(v=>v && key(v)===key(u.peer)) ||
       !basis.some(b=>key(b)===key(u) && b.docId===u.docId && b.decision===({append:'same',create:'new',split:'distinct'})[kind]) ||
-      !u.reviewed && (u.free ? !(u.admitted || u.skipReason==='重复或同组合待比') : !verifiedBody(u.doc.recognition)) ||
+      !u.reviewed && !verifiedBody(u.doc.recognition) ||
       u.scene.market!==u.base.region ||
       decisions?.items?.some(d=>d.url===u.url && ['跳过','撤回'].includes(d.action)))) return '缺可信依据、版本或片段'
   const primary=selected.find(u=>u.url===change.filled.url)??selected[0]
@@ -164,25 +172,39 @@ function operation(change,ctx) {
       !adding && !equal(r.collab_participants.filter(x=>x.collab_id===target).map(x=>x.entity_id).sort(),ids))
     return '参与方身份或角色不符'
   const data={...change.filled}
+  // 同场多张已核图优先主稿，缺主稿图且其他来源不一致时留空。
+  const photos=selected.filter(u=>u.base.image_url)
+  delete data.image_url
+  if (photos.length && !change.conflicts.length && !main?.image_url && (adding || !before.details.some(d=>d.collab_id===target)) &&
+      (primary.base.image_url || new Set(photos.map(u=>u.base.image_url)).size===1))
+    data.image_url=primary.base.image_url || photos[0].base.image_url
   for (const k of ['theme','wave','market','start_date','end_date','region','brand','ip_name']) {
-    const facts=new Set(selected.map(u=>k==='theme'?u.scene.theme?.text:u.scene[k]??u.base[k]).filter(Boolean))
+    const facts=new Set(selected.map(u=>k==='theme'?u.scene.theme?.text:u.scene[k]??u.base[k]).filter(v=>v && (!['market','region'].includes(k) || v!=='unknown')))
     if (facts.size>1 && ['theme','wave','market'].includes(k)) return '场次身份冲突'
-    if (facts.size>1 || !facts.has(data[k])) delete data[k]
+    if (['market','region'].includes(k) && facts.size===1) data[k]=[...facts][0]
+    else if (facts.size>1 || facts.size && !facts.has(data[k])) delete data[k]
   }
   if (change.paused?.dates) { delete data.start_date; delete data.end_date }
   const activity_key=adding?'v2:'+hash(change.key):activity.activity_key
   if (adding && (r.collection_activities.some(x=>x.activity_key===activity_key) ||
-      r.collab_sources.some(x=>urlKey(x.original_url)===urlKey(primary.url)))) return '主网址或场次已存在，禁止绕行'
+      r.collab_sources.some(x=>urlKey(x.original_url)===urlKey(primary.url) &&
+        !(primary.doc.recognition?.sections?.includes(x.fragment_id) && x.fragment_id!==primary.fragmentId &&
+          x.source_id===hash([urlKey(primary.url,true),primary.version]))))) return '主网址或场次已存在，禁止绕行'
   const sources=selected.map(u=>{
-    const normalized_url=urlKey(u.url,true)
+    const normalized_url=urlKey(u.url,true),offers=offerKeys(u.scene)
     return {source_id:hash([normalized_url,u.version]),version:u.version,normalized_url,fragment_id:u.fragmentId,
       doc_id:u.docId,original_url:u.url,publisher:u.base.source,published_on:u.date,
       checked_at:new Date(u.doc.checkedAt).toISOString().replace(/0+Z$/,'Z').replace(/\.?Z$/,'+00:00'),
-      evidence:{basis:basis.find(b=>key(b)===key(u)),conflicts:u.scene.conflicts}}
+      evidence:{...(u.peer?{peer:u.peer}:{}),quotes:u.quotes,marketEvidence:u.scene.marketEvidence??[],
+        ...(u.base.image_url?{image:u.base.image_url}:{}),
+        basis:basis.find(b=>key(b)===key(u)),conflicts:u.scene.conflicts,...(offers.length?{offers}:{}),
+        ...(u.scene.publisherRelation?{publisherRelation:u.scene.publisherRelation}:{}),
+        ...(u.scene.contextParties?.length?{contextParties:u.scene.contextParties}:{})}}
   })
   const {products,pending}=productDecision(change,ctx)
-  const next=adding?{...primary.base,fingerprint:activity_key,start_date:data.start_date??null,end_date:data.end_date??null}:
+  const next=adding?{...primary.base,region:data.region??primary.base.region,image_url:data.image_url??null,fingerprint:activity_key,start_date:data.start_date??null,end_date:data.end_date??null}:
     filled(MAIN_FIELDS,main,data)
+  if (adding && !parties.some(p=>p.role==='ip')) next.ip_name=null
   if (adding && !next.start_date && !next.end_date) { next.phase=null; next.date_source=null }
   const extra=adding?{activity_key,parent_id:change.parent,theme:data.theme??null,wave:data.wave??null,market:data.market,revision:1}:
     {...filled(ACTIVITY_FIELDS,activity,data),revision:activity.revision+1}
@@ -194,6 +216,46 @@ function operation(change,ctx) {
     whitelistByTable:{main:Object.keys(next),activity:Object.keys(extra)},
     after:{main:next,activity:extra,participants:adding?parties:[],sources,products},
     source:sources[0],sources,basis,pending,conflicts:change.conflicts,paused:change.paused??null}
+}
+// 同一主稿二次补图复用已有来源绑定。只允许同版原文或迁移时无版本的主链接。
+function fillCovers(operations,{before,batch,covers,raw,scan,decisions},permissions,now,pool) {
+  if (!scan?.native || !permissions.baseUpdate || !permissions.relations) return
+  const r=before.relations
+  for (const proof of covers) {
+    const {id,url,cover}=proof
+    const article=pool.items.find(x=>x.url===url)
+    if (proof.stage!=='gap' || !boundCover(proof,article,now)) continue
+    const [scene]=article.recognition.results
+    const ids=scene.participants.map(p=>resolveEntity(p,r,{verified:true}).entity?.entity_id).sort()
+    if (scene.conflicts?.length || !equal(ids,r.collab_participants.filter(p=>p.collab_id===id).map(p=>p.entity_id).sort())) continue
+    const main=before.items.find(x=>x.id===id && x.url===url)
+    const activity=r.collection_activities.find(x=>x.collab_id===id)
+    const docs=raw.items.filter(x=>x.url===url),doc=docs[0]
+    if (!activity || !main || main.image_url!==null || main.end_date && main.end_date<shanghai(now) ||
+        before.details.some(d=>d.collab_id===id) || decisions?.items?.some(d=>d.url===url && ['跳过','撤回'].includes(d.action)) ||
+        docs.length!==1 || !doc.public || !doc.body || doc.title!==main.title || doc.date!==main.pub_date ||
+        doc.truncated || doc.snippet || onHold(doc) || revision(doc)!==proof.version ||
+        r.collection_operations.some(x=>x.collab_id===id && x.changes?.kind==='rollback')) continue
+    const links=r.collab_sources.filter(x=>x.original_url===url)
+    const link=links[0]
+    if (links.length!==1 || link.collab_id!==id ||
+        !r.sources.some(s=>s.source_id===link.source_id && [proof.version,'legacy:unknown'].includes(s.version))) continue
+    const basis={url,version:proof.version,fragmentId:link.fragment_id,decision:'cover',cover}
+    const append=operations.find(o=>o.target.collab_id===id)
+    if (append) {
+      if (append.after.main.image_url || append.conflicts.length) continue
+      append.after.main.image_url=cover.url
+      append.whitelistByTable.main.push('image_url')
+      append.basis.push(basis)
+      continue
+    }
+    operations.push({operation_id:hash([batch,id,basis]),batch,kind:'append',target:{collab_id:id,activity_key:activity.activity_key},
+      expected:{main,activity,revision:activity.revision,sourceAbsent:false},
+      whitelist:['collabs','collection_activities','collection_operations'],
+      whitelistByTable:{main:['image_url'],activity:['revision']},
+      after:{main:{image_url:cover.url},activity:{revision:activity.revision+1},participants:[],sources:[],products:[]},
+      source:link,sources:[],basis:[basis],pending:[],conflicts:[],paused:null})
+  }
 }
 function frozenHashes(args) {
   return Object.fromEntries(['raw','evidence','matches','changes','scan','checks','recognition','pin','queue','covers','decisions','approvals']
@@ -211,6 +273,7 @@ export function buildChangePlan(args) {
     if (typeof op==='string') skipped.push({key:change.key,reason:op})
     else operations.push(op)
   }
+  fillCovers(operations,args,permissions,now,result.pool)
   const enabled=permissions.relations && (permissions.baseInsert || permissions.baseUpdate)
   const ready=enabled && (operations.length>0 || !changes.length)
   return seal(json({schemaVersion:2,kind:PLAN_KIND,status:ready?'ready':'blocked',executable:ready,batch,

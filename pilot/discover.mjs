@@ -1,8 +1,9 @@
 // 从公开信源生成不可替换的原稿集合。列表线索、完整正文与审核决定分开保存。
+import { BODY_LIMIT } from './collection-schema.mjs'
 import {readFileSync} from 'node:fs'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {load} from 'cheerio'
-import {collectSource, parseYystvArticle, isNewsStory, isNoise, isRumor, isCollab, detectRegion} from '../src/collect.js'
+import {collectSource, parseYystvArticle, isNewsStory, isNoise, isRumor, isCollab} from '../src/collect.js'
 import {publicData} from '../guide/cloud.js'
 import {brandTrack, categorize} from '../src/categorize.js'
 import {reliablePair} from '../src/split.js'
@@ -20,18 +21,21 @@ import {publicLink} from './review.mjs'
 import {byline} from './literal.mjs'
 import {noticePage,noticeValid} from './posters.mjs'
 import {readPublisher,publisherProof} from './publishers.mjs'
-import {parseMediaPost} from '../src/sina-media.js'
+import {platformFor,accountPost} from '../src/account-platforms.js'
 import {brandProof} from './brand-proof.mjs'
-import {proposalIssue,onHold,physical,reportedRelease,sceneIssue} from './admission.mjs'
+import {corroborate,proposalIssue,onHold,physical,reportSourceGrade,reportedRelease,sceneIssue,requiresBody} from './admission.mjs'
 import {rotationQueue,chunkSize,deferredReason} from './rotation.mjs'
 import {priorityOf,rotateAccounts} from './scheduling.mjs'
-import {bodyInput,bodyScenes,citedLines,singleScene} from './recognition-protocol.mjs'
+import {bodyInput,bodyScenes,citedLines,singleScene,verifiedBody,sentences} from './recognition-protocol.mjs'
 
 const config=JSON.parse(readFileSync(new URL('../sources.json',import.meta.url)))
-const accounts=new Map(config.sources.find(s=>s.id==='brand-posts')?.accounts.map(a=>[a.id,a]))
-export const postUrl=url=>/^https:\/\/www\.sina\.cn\/news\/detail\/\d{16}\.html$/.test(url)
-// 来源名称由 sourceOf 对完整单篇 URL 校验得到，不能由稿件声明。
-const reporters=new Set(['SocialBeta','游民星空','NOWRE','游研社','新京报','经济参考报','中关村在线'])
+const accountSources=new Map(config.sources.filter(s=>s.accounts && platformFor(s)).map(s=>[s.id,s]))
+const accountFor=(sourceId,id)=>{
+  const source=accountSources.get(sourceId)
+  const account=source?.accounts.find(a=>a.id===id)
+  return account && {...account,platform:source.type,sourceId}
+}
+export const postUrl=accountPost
 const containers={
   'www.scla.com.cn':'.l_bianjqbox',
   'nowre.com':'.info-common-cont','www.bjnews.com.cn':'.article-text .content-name',
@@ -55,21 +59,36 @@ const sourceDate=s=>{
 }
 
 // 只取紧贴官宣导语的首图。其他位置的照片、页面分享图和轮播均须另审。
-export function leadPhoto(html,doc) {
+export function leadPhoto(html,doc,quote) {
   const type=doc.url.startsWith('https://socialbeta.com/campaign/')?'socialbeta':
     /^https:\/\/(?:www|shouyou|ol)\.gamersky\.com\//.test(doc.url)?'gamersky':null
   if (!type || !doc.body || !html) return
-  const opening=doc.body.split(/[。！？；\n]/,1)[0]
-  if (!/官宣|宣布|官方(?:正式)?(?:公布|发布|确认)/.test(opening)) return
+  const compact=text=>text.replace(/\s/g,'')
+  const opening=compact(doc.body.split(/[。！？；\n]/,1)[0])
+  const declaration=/官宣|宣布|官方(?:正式)?(?:公布|发布|确认)/
   const $=load(html)
   const selector=type==='socialbeta'?'.cont_cam .content':'.Mid2L_con'
   const root=$(selector).first()
   const photo=root.find('img').first()
-  if (!photo.length || photo.closest('aside,footer,nav,.ad,.ads,.related,.share,.recommend').length ||
+  if (!photo.length || photo.closest('aside,footer,nav,.ad,.ads,.advert,.related,.share,.recommend').length ||
       /广告|扫码|二维码|往期|资料图|示意图|海报征集|上一波|上期|无关|原型图|赞助/.test(
         [photo.attr('alt'),photo.attr('title'),photo.parent().attr('title')].join(' '))) return
-  const intro=load(root.html().split(/<img\b/i)[0]).text().trim()
-  if (!intro.startsWith(opening) || intro.length>240 || !doc.body.startsWith(intro) ||
+  const text=load(root.html().split(/<img\b/i)[0]).text()
+  const intro=(type==='socialbeta'?text.replace(/\[SocialBeta\]/g,''):text).trim()
+  const prefix=compact(intro)
+  const scene=singleScene(doc.recognition)
+  if (scene) {
+    // 只要求本场参与方和宣布依据位于图前，商品、日期和渠道允许在图后说明。
+    const lines=sentences(doc.body),caption=[photo.attr('alt'),photo.attr('title'),photo.closest('figure').find('figcaption').text()].join(' ')
+    if (!verifiedBody(doc.recognition) || scene.conflicts?.length || !scene.issuer && !/联名|联动|携手|×/.test(intro) ||
+        [...scene.participants,scene.issuer].filter(Boolean).some(p=>!p.refs.some(n=>lines[n-1]?.includes(p.name) &&
+          prefix.startsWith(compact(lines.slice(0,n).join(''))))) ||
+        /往期|资料图|广告|示意图|上一波|扫码|赞助/.test(caption) ||
+        (/代言人|品牌大使|品牌挚友/.test(intro) || scene.contextParties?.some(p=>['spokesperson','creator'].includes(p.role))) &&
+          !scene.participants.every(p=>caption.includes(p.name)) ||
+        /×|联名|联动/.test(caption) && !scene.participants.every(p=>caption.includes(p.name))) return
+  } else if (quote && (!declaration.test(intro) || !intro.includes(quote))) return
+  if (!opening || !prefix.startsWith(opening) || intro.length>240 || !compact(doc.body).startsWith(prefix) ||
       /广告|扫码|往期|资料图|示意图|另一款|与此同时|此外|此前|去年|回顾|上一波|赞助/.test(intro)) return
   // 对首图单独应用正文容器、来源 CDN、尺寸和占位图检查，不能在首图失败时顺延。
   root.empty().append(photo)
@@ -130,8 +149,8 @@ function usable(row,source,today,active=false) {
       /[吗呢][?？]$/.test(t) || /联名信|联名协议|联名请愿/.test(t)) return '标题噪声或未确定'
   if (source.tier==='review' || source.type==='digest') return '周刊线索，须追溯独立原文'
   // 仅允许从配置中的账号列表取得的帖子进入专用解析器。通用搜索和付费选稿不扩域。
-  if (source.type==='sina-media') {
-    if (source.id!=='brand-posts' || !postUrl(row.url) || accounts.get(row.accountId)?.name!==row.source)
+  if (platformFor(source)) {
+    if (!platformFor(source).isPost(row.url) || accountFor(source.id,row.accountId)?.name!==row.source)
       return '品牌账号或帖子路径不符'
     return
   }
@@ -147,7 +166,7 @@ function usable(row,source,today,active=false) {
 const active=(r,today)=>!/(?:模糊|推定|推断|发文日|在售措辞)/.test(r.date_source||'') &&
   [r.start_date,r.end_date].some(d=>day(d) && d>=today)
 
-function gapIssue(row,detail,today) {
+function gapIssue(row,detail,today,participants) {
   if (row.omit || onHold(row) || detail && (detail.state!=='published' || !detail.import_batch))
     return '撤回、暂停或人工维护'
   // 已导入普通攻略仍可能缺独立日历。保留历史审核过的空节点和版本绑定内容。
@@ -155,7 +174,8 @@ function gapIssue(row,detail,today) {
     if (!detail?.guide?.length || detail.checked_at || detail.events?.length || detail.guide.some(g=>g?.linked))
       return '已有攻略或已有审核'
   }
-  if (!row.brand || !row.ip_name || row.collab_type==='licensing') return '授权动态或缺少合作双方'
+  const missingPair=(!row.brand || !row.ip_name) && (row.image_url || !(participants.get(row.id)?.length>=2))
+  if (missingPair || row.collab_type==='licensing') return '授权动态或缺少合作双方'
   if (!day(row.pub_date) || row.pub_date>today || row.end_date && row.end_date<today)
     return '发文日异常或已结束'
   const max=row.phase==='upcoming' && !row.start_date && !row.end_date ? 30 : config.publishedAfterDays
@@ -176,9 +196,16 @@ export function articleReader({today,read=publicHtml,clock=Date.now,delayMs,page
       if (delay) await sleep(delay)
       const html=await read(url)
       // 存量主表只提供入口。不把主表的标题、时间或描述当作本次读到的原文。
-      const parsed=sourceId==='brand-posts'?parseMediaPost(html,row,accounts.get(row.accountId)):
-        articleBody(html,sourceId==='gap' || row.fromQueue?{url}:row)
-      if (sourceId==='brand-posts') {
+      const search=config.sources.some(s=>s.id===sourceId && s.type==='search')
+      const platform=platformFor(accountSources.get(sourceId))
+      const parsed=platform?platform.parsePost(html,row,accountFor(sourceId,row.accountId)):
+        articleBody(html,sourceId==='gap' || row.fromQueue || search?{url}:row)
+      if (search) {
+        doc.originalMetadata=!!parsed.title && day(parsed.date)
+        parsed.title||=title
+        parsed.date||=date
+      }
+      if (platform) {
         const body=cleanBody(parsed.body)
         if (body!==parsed.body) Object.assign(parsed,{body,redacted:true})
       }
@@ -193,7 +220,7 @@ export function articleReader({today,read=publicHtml,clock=Date.now,delayMs,page
           !/前|刚刚|昨天|今天/.test(row.dateRaw||'')) doc.dateConflict=true
       if (privateText(parsed.title) || privateText(parsed.body)) throw Error('敏感信息')
       Object.assign(doc,parsed)
-      if (sourceId==='brand-posts') doc.mediaDigest=row.mediaDigest
+      if (platform) doc.mediaDigest=row.mediaDigest
       if (parsed.links?.length) {
         doc.linked=[]
         const proof=await readPublisher(doc,config.publishers,read,page=>{
@@ -212,12 +239,12 @@ export function articleReader({today,read=publicHtml,clock=Date.now,delayMs,page
         if (!doc.linked.length) delete doc.linked
         if (!row.existing && proof && !privateText(proof.quote)) doc.publisher=proof
       }
-      if (!row.existing) doc.lead=leadPhoto(html,doc)
+      doc.lead=leadPhoto(html,doc)
       pages?.set(url,html)
     } catch(e) {
       doc.unavailable=true
       doc.failure=Number.isInteger(e.status)?'HTTP '+e.status:
-        sourceId==='brand-posts' && /^(?:原帖|列表与原帖)/.test(e.message)?'原帖身份、时间或内容未通过核对':
+        accountSources.has(sourceId) && /^(?:原帖|列表与原帖)/.test(e.message)?'原帖身份、时间或内容未通过核对':
         ['正文、标题或报道日期缺失','主链接不符','敏感信息'].includes(e.message)?e.message:'读取失败'
     }
     const at=clock()
@@ -240,6 +267,7 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
   const wanted=sourceIds ? sources.filter(s=>sourceIds.includes(s.id)) : sources
   if (!wanted.length || sourceIds?.some(id=>!wanted.some(s=>s.id===id))) throw Error('未知信源')
   if (before.detailsAvailable!==true || !Array.isArray(before.details)) throw Error('缺少撤回状态及扩展快照')
+  const participants=Map.groupBy(before.relations?.collab_participants??[],p=>p.collab_id)
   const history=index(before.items)
   const original=new Map(before.items.map(x=>[x.id,x]))
   const known=new Map(publicData(before).items.map(x=>{
@@ -265,7 +293,7 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
           new URL(href,base).href.replace(/^http:\/\//,'https://') : ''
         const sourceId=s.id
         if (reason) return titles.push({sourceId,accountId:meta.accountId,...(safeLink(url)?{url}:{}),reason})
-        const account=s.type==='sina-media' && sourceId==='brand-posts' && postUrl(url) && accounts.get(meta.accountId)
+        const account=platformFor(s)?.isPost(url) && accountFor(sourceId,meta.accountId)
         if (!safeLink(url)) return titles.push({sourceId,reason:'非公开或不安全路径'})
         if (!title?.trim() || privateText(title) || title.length>300)
           return titles.push({sourceId,url,reason:'无标题、过长或敏感'})
@@ -305,11 +333,11 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
       const url=new URL(info.url,link).href.replace(/^http:\/\//,'https://')
       listed.add(key(url))
       const old=known.get(key(url))
-      if (old && (!includeGaps || s.type==='sina-media')) {stat.duplicate++;continue}
+      if (old && (!includeGaps || platformFor(s))) {stat.duplicate++;continue}
       // 存量补缺只读主链接。已合并的报道不占新稿名额，也不能代替主文。
       if (!old && history.known(url)) {stat.duplicate++;continue}
       const row={...info,url,sourceId:s.id,existing:!!old}
-      const reason=usable(row,s,today,old && active(old,today)) || (old && gapIssue(old,details.get(old.id),today))
+      const reason=usable(row,s,today,old && active(old,today)) || (old && gapIssue(old,details.get(old.id),today,participants))
       if (reason) {
         stat.blocked++
         if (safeLink(url) && !/敏感|标题噪声|非合作|撤回|人工维护|已有攻略/.test(reason))
@@ -346,7 +374,7 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
   for (const [id,p] of rotation.waiting) {
     const s=wanted.find(x=>x.id===p.sourceId)
     if (!s || seen.has(id)) continue
-    if (listed.has(id) || !allowed(p.url) || ['sina-media','scla','scla-news','digest'].includes(s.type) ||
+    if (listed.has(id) || !allowed(p.url) || platformFor(s) || ['scla','scla-news','digest'].includes(s.type) ||
         s.tier==='review' || sourceOf(p.url)==='新创华') {
       rotation.stats.awaitingList++
       continue
@@ -362,7 +390,7 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
       row.start_date=old.start_date
       row.end_date=old.end_date
     }
-    const reason=gapIssue(old,details.get(old.id),today) || usable(row,{type:'gap'},today,active(old,today))
+    const reason=gapIssue(old,details.get(old.id),today,participants) || usable(row,{type:'gap'},today,active(old,today))
     if (reason) {gaps.excluded[reason]=(gaps.excluded[reason]||0)+1;continue}
     candidates.push(row)
     gaps.fromSnapshot++
@@ -427,10 +455,10 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
   for (const rank of [...buckets.keys()].sort((a,b)=>a-b)) {
     const bucket=buckets.get(rank)
     // 失败重试（含 scan 模式未回读的可审帖）靠后，先轮转普通候选。
-    const brandBucket=bucket.filter(r=>r.sourceId==='brand-posts')
+    const brandBucket=bucket.filter(r=>accountSources.has(r.sourceId))
     const brandPosts=[...rotateAccounts(brandBucket.filter(r=>!entry(r)?.retry)),
       ...rotateAccounts(brandBucket.filter(r=>entry(r)?.retry))]
-    const others=bucket.filter(r=>r.sourceId!=='brand-posts').sort(cmp)
+    const others=bucket.filter(r=>!accountSources.has(r.sourceId)).sort(cmp)
     // 同档内先主流来源，账号帖补充发现、不占新稿名额。
     tasks.push(...others,...brandPosts)
   }
@@ -457,6 +485,15 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
       if (row.existing) {
         gaps.read++
         if (!doc.unavailable) gaps.complete++
+        // 掉榜主稿只有本日重新读取后才能送识别。按已适配的原站授权，不用数据库中的标题或正文。
+        if (row.sourceId==='gap' && !doc.unavailable && !known.get(key(row.url))?.image_url &&
+            doc.title===row.title && doc.date===row.date && !titles.some(t=>t.url===row.url)) {
+          const sourceId=({'SocialBeta':'socialbeta-index','游民星空':'gamersky'})[sourceOf(row.url)]
+          if (sourceId && wanted.some(s=>s.id===sourceId)) {
+            doc.sourceId=sourceId
+            titles.push({sourceId,url:doc.url,title:doc.title,date:doc.date,existing:true})
+          }
+        }
       }
       items.push(doc)
     }
@@ -464,7 +501,8 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
     // 分组只保存读取进度和待办链接。最终新增、跨组冲突及图片仍由整批统一核对。
     const checked=clock()
     if (shanghai(checked)!==today) throw Error('分组核验跨日，请重新采集')
-    const {queue}=assemble({batch,items:docs},before,null,checked,{native:true})
+    // 扫描时仅用旧规则标记下轮复读链接，不能把这份预筛结果当作管理批次准入。
+    const {queue}=assemble({batch,items:docs},{local:true,items:before.items},null,checked,{native:true})
     const ready=new Set(queue.filter(x=>x.stage==='new' && !x.reason).map(x=>x.url))
     for (const [i,row] of part.entries()) rotation.record(row,docs[i],ready.has(row.url))
     chunks.push({read:docs.length,complete:docs.filter(d=>d.body && !d.unavailable).length,
@@ -472,12 +510,11 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
     if (offset+part.length<selected.length) checkpoint?.(rotation.state())
   }
   const repeated=selected.filter(x=>previously.has(key(x.url))).length
-  const media=stats.find(x=>x.id==='brand-posts')
-  if (media) {
-    const posts=items.filter(x=>x.sourceId==='brand-posts')
+  for (const media of stats.filter(x=>accountSources.has(x.id))) {
+    const posts=items.filter(x=>x.sourceId===media.id)
     media.read=posts.length
     media.complete=posts.filter(x=>!x.unavailable).length
-    media.deferred=tasks.slice(count).filter(r=>r.sourceId==='brand-posts').length
+    media.deferred=tasks.slice(count).filter(r=>r.sourceId===media.id).length
     media.unchanged=media.queued-media.read-media.deferred
   }
   for (const d of items) for (const page of d.linked??[]) titles.push(linkedTitle(page))
@@ -503,16 +540,16 @@ function primary(doc,row,now) {
   const cat=doc.sourceId==='scla'?'18':doc.sourceId==='scla-news'?'16':null
   if (!cat || !allowed(doc.url) || !doc.url.startsWith('https://www.scla.com.cn/Cn/Index/pageView/catid/'+cat+'/') ||
       !row.brand || !row.ip_name || !doc.body || !day(doc.date) || !doc.checkedAt || onHold(doc) ||
-      doc.date>shanghai(now) || !['cn','overseas'].includes(row.region) || row.brand===row.ip_name) return
+      doc.date>shanghai(now) || !['cn','overseas',...(doc.recognition?['unknown']:[])].includes(row.region) || row.brand===row.ip_name) return
   const scene=singleScene(doc.recognition)
-  if (scene && !(scene.issuer?.name==='新创华' || scene.participants.some(p=>p.name===scene.issuer?.name))) return
+  if (scene?.issuer && !(scene.issuer.name==='新创华' || scene.participants.some(p=>p.name===scene.issuer?.name))) return
   const cited=scene && citedLines({participants:scene.participants,issuer:scene.issuer},doc.body)
   const quote=cited?cited.lines.join(''):
     doc.body.split(/[。\n！？]/).map(s=>s.trim()).find(s=>s.length<=180 &&
     /联名|联动|携手|合作|×/.test(s) && /开售|发售|推出|上市|发布|开卖|上架/.test(s) &&
     !/拟(?:于|将|定|在|推出)|有望|可能|预计|计划|洽谈|待定|[尚暂]未|未(?:发售|上市|公开|开售|官宣|发布|确定|证实|上架|推出|宣布)|不(?:会|再|予)/.test(s) &&
     s.includes(row.brand) && s.includes(row.ip_name))
-  if (!quote) return
+  if (!quote || scene && !scene.issuer && (!/联名|联动|携手|×/.test(quote) || !/官宣|宣布|推出|上线|发布|开售|开启/.test(quote))) return
   const official={action:'已核官宣',name:'新创华',date:doc.date,url:doc.url,region:row.region,quote,checkedAt:doc.checkedAt,
     ...(cited?{refs:cited.refs}:{})}
   if (!proposalIssue({...row,official},[doc],now)) return official
@@ -521,8 +558,8 @@ function primary(doc,row,now) {
 const flags=['pending','conflict','withdrawn','truncated','unavailable','ended','snippet','dateConflict','dateWithdrawn',
   'hasGuide','omit','state']
 const identity=['source','sourceId','brand','ip_name','region','public','checkedAt',...flags]
-const versionOf=(batch,d)=>hash([batch,revision(d),...identity.map(k=>d[k]),...(d.notice?[d.notice]:[]),...(d.publisher?[d.publisher]:[]),...(d.lead?[d.lead]:[]),
-  ...(d.accountId?[d.accountId,d.accountName,d.cert,d.mediaDigest]:[])])
+const versionOf=(batch,d)=>hash([batch,revision(d),...identity.map(k=>d[k]),...(d.originalMetadata?[true]:[]),...(d.notice?[d.notice]:[]),...(d.publisher?[d.publisher]:[]),...(d.publisherSupport?[d.publisherSupport]:[]),...(d.lead?[d.lead]:[]),
+  ...(d.accountId?[d.accountId,d.accountName,d.cert,d.mediaDigest,...(d.identity?[d.identity]:[])]:[])])
 function unsafeReview(value) {
   if (typeof value==='string') return value.startsWith('https://')?!safeLink(value):privateText(value)
   return value && typeof value==='object' && Object.values(value).some(unsafeReview)
@@ -535,14 +572,17 @@ export function assemble(raw,before,checks,now=Date.now(),{native=false,recognit
   const known=new Map(before.items.map(x=>[key(x.url),x]))
   const reviews=new Map((checks?.items||[]).map(x=>[x.url,x]))
   if (reviews.size!==(checks?.items?.length||0)) throw Error('核验链接重复')
-  const items=[],proposed=[],queue=[]
+  const items=[],proposed=[],queue=[],reports=[]
+  const requireBody=!!recognition || requiresBody(before)
+  const excluded=new Map((recognition?.excluded??[]).filter(r=>r.url).map(r=>[key(r.url),r.reason]))
   const recognized=new Map()
   if (recognition) {
     if (!native || recognition.batch!==raw.batch || recognition.version!==1) throw Error('识别批次或版本不符')
     raw={...raw,items:raw.items.concat(recognition.supplement)}
     for (const r of recognition.items) {
       const id=key(r.url)
-      if (!recognized.has(id) || bodyScenes(r.body)) recognized.set(id,r)
+      const prior=recognized.get(id)
+      if (!prior || verifiedBody(r.body) || !verifiedBody(prior.body) && bodyScenes(r.body)) recognized.set(id,r)
     }
   }
   const docs=Map.groupBy(raw.items,x=>key(x?.url))
@@ -551,12 +591,9 @@ export function assemble(raw,before,checks,now=Date.now(),{native=false,recognit
     const d=group[0],old=known.get(id),url=old?.url||d.url,c=reviews.get(url)
     const recognizedDoc=recognized.get(id)
     if (recognizedDoc?.version && recognizedDoc.version!==revision(d)) throw Error('识别与正文版本不符')
-    const scenes=bodyScenes(recognizedDoc?.body),scene=singleScene(recognizedDoc?.body)
+    const scenes=bodyScenes(recognizedDoc?.body)
     if (scenes && (!recognizedDoc.version || !d.body || recognizedDoc.body.inputHash!==hash(bodyInput(d)) ||
         scenes.some(s=>s.docId!==recognizedDoc.docId))) throw Error('识别与正文编号或输入不符')
-    // 旧双栏表不能表达多场、多方或角色不明。只从本场取角色，不用词典猜缺失的一方。
-    const brandParty=scene?.participants.find(p=>p.role==='brand')
-    const ipParty=scene?.participants.find(p=>p.role==='ip')
     const version=versionOf(raw.batch,d)
     const conflict=group.some(x=>versionOf(raw.batch,x)!==version)
     if (c && (c.version!==version || conflict)) throw Error('审核与本次原稿版本不符')
@@ -574,74 +611,110 @@ export function assemble(raw,before,checks,now=Date.now(),{native=false,recognit
     if (c && (unsafeReview({...c,version:undefined}) || [c.brand,c.ip_name,c.region].some(x=>x!=null && typeof x!=='string') ||
       c.official && !safeLink(c.official.url) || c.also_urls && (!Array.isArray(c.also_urls)||!c.also_urls.every(safeLink))))
       throw Error('审核含私有链接、敏感信息或非法字段')
-    const issue=scenes?sceneIssue(scene,old??c,shanghai(now)):
-      recognizedDoc?.title.results?.[0]?.announcement==='withdrawn'?'标题涉及撤回，须复核':
-      recognizedDoc?.body.status==='failed'?'正文识别失败，待核':
-      d.body?.length>5200?'正文超过 5200 字符，待核':
-      recognizedDoc?.body.status==='skipped' && recognizedDoc.title.results?.[0]?.type==='non_collab'?'标题明确无关':
-      recognizedDoc && (d.notice || d.sourceId==='linked-publisher' || recognizedDoc.body.status==='excluded' &&
-        !recognizedDoc.body.disabled)?recognizedDoc.body.reason:undefined
-    const market=scenes?{market:scene?.market??'unknown'}:marketOf({title:d.title||'',body:d.body||''})
-    const held=conflict || !!issue || !!d.conflict || !!d.omit || d.state==='withheld' || !!c && onHold(c) || !!market.marketNote ||
-      !scenes && market.market!=='unknown' && !!(c?.region || old?.region) && (c?.region || old?.region)!==market.market
-    const x={...pick(d,['title','date','public','checkedAt','unavailable','truncated','pending',
-      'withdrawn','ended','dateConflict','dateWithdrawn','hasGuide']),url,conflict:held}
-    if (d.public===true && !d.unavailable) x.body=d.body
-    if (d.failure) x.failure=d.failure
-    if (recognizedDoc) x.recognition={docId:recognizedDoc.docId,version:recognizedDoc.version,origin:recognizedDoc.origin,...recognizedDoc.body}
-    if (native && !old && !c && d.sourceId==='scla-news' && d.notice) x.notice=d.notice
-    if (d.snippet) x.snippet=true
-    items.push(x)
-    // 列表与详情认证仅在原生采集批次有效。渠道、资讯号和外部输入不能自签。
-    const post=postUrl(url)
-    const account=post && native && !old && !held && !c && accounts.get(d.accountId)
-    const current=scenes?{...d,recognition:x.recognition}:d
-    const proof=post && !c && !old ? brandProof(current,account,now) : undefined
-    const pair=post || scenes?{ok:false}:reliablePair(d.title||'')
-    // 《作品名》联动品牌。只调整自采且没有人工确认的角色，不猜两个未知实体的方向。
-    if (native && !c && !old && !d.brand && !d.ip_name && pair.ok && pair.brand &&
-        d.title.includes('《'+pair.brand+'》') && isBrandName(pair.ip_name) && !isBrandName(pair.brand))
-      [pair.brand,pair.ip_name]=[pair.ip_name,pair.brand]
-    const signed=!scenes && !post && !old && !held && d.public && !onHold(d) && !d.truncated && !d.snippet &&
-      !(pair.ok && pair.brand && pair.ip_name) && d.title && d.body && d.body.length<=5200
-      ? byline(d.title,d.body.split(/[。！？；\n]+/).map(x=>x.trim()).filter(Boolean))?.[1] : undefined
-    const pairHint=scenes?{brand:brandParty?.name,ip_name:ipParty?.name}:post?proof:{
-      brand:d.brand || signed?.[0] || (pair.ok?pair.brand:''),
-      ip_name:d.ip_name || signed?.[1] || (pair.ok?pair.ip_name:'')
-    }
-    const brand=canonicalBrand(c?.brand??pairHint?.brand??'')
-    const ip_name=canonicalIp(c?.ip_name??pairHint?.ip_name??'')
-    const region=c?.region || proof?.region || (market.market==='unknown' && !post && !scenes?d.region||detectRegion(d.title||''):market.market)
-    const row={...pick(c||{},fields),url,brand,ip_name,title:d.title,pub_date:d.date,region,
-      source:d.source||sourceOf(url)||'公开报道',phase:scenes?null:inferPhase(d.title||''),
-      category:c?.category||categorize(d.source||'',d.title||'',brand,ip_name),
-      brand_track:c?.brand_track??brandTrack(brand,d.title||''),conflict:held}
-    if (c?.official?.url && /(^|\.)sina\.cn\.?$/i.test(new URL(c.official.url).hostname))
-      throw Error('新浪帖子须由程序核对账号和详情，不能作为手填一手依据')
-    if (!old) {
-      if (native && !c && !row.official && !held) {
-        row.official=post?proof?.official:primary(current,row,now)
-        if (row.official?.pressImage) x.pressImage=row.official.pressImage
-        // 来源标记只由当前采集器授予，不采信导入原稿、手工核验或网页自带的标记。
-        if (!row.official && !d.publisher && !d.notice && reporters.has(sourceOf(url)) &&
-            config.sources.some(s=>s.id===d.sourceId && s.tier!=='review' && s.type!=='digest') &&
-            reportedRelease(row,[{...x,nativeReport:true}],now)) {
-          x.nativeReport=true
-          if (d.lead && safeLink(d.lead)) x.lead=d.lead
-        }
+    // 每场沿用同一份原文与版本。整篇手填证据不能代替逐场核实。
+    const split=scenes?.length>1 && verifiedBody(recognizedDoc.body) && !old && !c
+    for (const scene of split?scenes:[singleScene(recognizedDoc?.body)]) {
+      const fragment=split?{fragmentId:scene.fragmentId}:{}
+      const brandParty=scene?.participants.find(p=>p.role==='brand')
+      const ipParty=scene?.participants.find(p=>p.role==='ip')
+      const blocked=requireBody && !verifiedBody(recognizedDoc?.body)
+      const issue=blocked?(recognizedDoc?.body.reason || excluded.get(id) || '未完成正文识别，待核'):
+        scenes?recognizedDoc.body.issues?.[scene?.fragmentId] || sceneIssue(scene,old??c,shanghai(now)):
+        d.body?.length>BODY_LIMIT?`正文超过 ${BODY_LIMIT} 字符，待核`:undefined
+      const market=scenes?{market:scene?.market??'unknown'}:marketOf({title:d.title||'',body:d.body||''})
+      const held=conflict || !!issue || !!d.conflict || !!d.omit || d.state==='withheld' || !!c && onHold(c) || !!market.marketNote ||
+        !scenes && market.market!=='unknown' && !!(c?.region || old?.region) && (c?.region || old?.region)!==market.market
+      const x={...pick(d,['title','date','public','checkedAt','unavailable','truncated','pending',
+        'withdrawn','ended','dateConflict','dateWithdrawn','hasGuide']),url,conflict:held}
+      if (d.public===true && !d.unavailable) x.body=d.body
+      if (d.failure) x.failure=d.failure
+      if (blocked) x.recognitionIssue=issue
+      if (recognizedDoc) x.recognition={docId:recognizedDoc.docId,version:recognizedDoc.version,origin:recognizedDoc.origin,...recognizedDoc.body}
+      if (split) {
+        x.fragmentId=scene.fragmentId
+        x.recognition={...x.recognition,results:[scene],sections:scenes.map(s=>s.fragmentId)}
+        if (x.recognition.isolated)
+          x.recognition.isolated=x.recognition.isolated.filter(v=>v.fragmentId===scene.fragmentId)
       }
-      // A13：品牌帖免费路径的主题/波次，供 makeEvidence 生成同场/分场依据（无模型也能分波）。
-      if (proof?.theme) row.theme=proof.theme
-      if (proof?.wave) row.wave=proof.wave
-      proposed.push(row)
+      if (native && !old && !c && d.sourceId==='scla-news' && d.notice) x.notice=d.notice
+      if (d.snippet) x.snippet=true
+      items.push(x)
+      // 仅在原生采集批次核验账号身份与本场发布依据。
+      const post=postUrl(url) || accountSources.has(d.sourceId)
+      const account=post && native && !old && !held && !c && accountFor(d.sourceId,d.accountId)
+      const current=scenes?{...d,recognition:x.recognition}:d
+      const proof=post && !blocked && !c && !old ? brandProof(current,account,now) : undefined
+      if (proof?.support) x.publisherSupport=proof.support
+      const pair=blocked || post || scenes?{ok:false}:reliablePair(d.title||'')
+      // 《作品名》联动品牌。只调整自采且没有人工确认的角色，不猜两个未知实体的方向。
+      if (native && !c && !old && !d.brand && !d.ip_name && pair.ok && pair.brand &&
+          d.title.includes('《'+pair.brand+'》') && isBrandName(pair.ip_name) && !isBrandName(pair.brand))
+        [pair.brand,pair.ip_name]=[pair.ip_name,pair.brand]
+      const signed=!blocked && !scenes && !post && !old && !held && d.public && !onHold(d) && !d.truncated && !d.snippet &&
+        !(pair.ok && pair.brand && pair.ip_name) && d.title && d.body && d.body.length<=BODY_LIMIT
+        ? byline(d.title,d.body.split(/[。！？；\n]+/).map(x=>x.trim()).filter(Boolean))?.[1] : undefined
+      const pairHint=blocked?{}:scenes?{brand:brandParty?.name,ip_name:ipParty?.name}:post?proof:{
+        brand:d.brand || signed?.[0] || (pair.ok?pair.brand:''),
+        ip_name:d.ip_name || signed?.[1] || (pair.ok?pair.ip_name:'')
+      }
+      const brand=canonicalBrand(c?.brand??pairHint?.brand??'')
+      const ip_name=canonicalIp(c?.ip_name??pairHint?.ip_name??'')
+      const region=c?.region || proof?.region || (market.market==='unknown' && !post && !scenes && (!native || d.notice || d.publisher)?d.region:undefined) || market.market
+      const row={...pick(c||{},fields),...fragment,url,brand,ip_name,title:d.title,pub_date:d.date,region,
+        source:d.source||sourceOf(url)||'公开报道',phase:scenes?null:inferPhase(d.title||''),
+        category:c?.category||categorize(d.source||'',d.title||'',brand,ip_name),
+        brand_track:c?.brand_track??brandTrack(brand,d.title||''),conflict:held}
+      if (c?.official?.url && (accountPost(c.official.url) || /(^|\.)sina\.cn\.?$/i.test(new URL(c.official.url).hostname)))
+        throw Error('账号帖子须由程序核对账号和详情，不能作为手填一手依据')
+      // 搜索只给出入口。仅已适配、独立回读并核对过正文的单篇报道可以证明发布。
+      const reportSource=config.sources.some(s=>s.id===d.sourceId && s.tier!=='review' &&
+        !['digest','qq-weekly'].includes(s.type) && (s.type!=='search' ||
+          d.originalMetadata===true && sourceOf(url) && verifiedBody(x.recognition) && !/盘点|汇总|合集|周报|转载自|个人投稿/.test(d.title+' '+d.body)))
+      if (old && native && !c && !held && !old.image_url && reportSourceGrade(url) &&
+          (d.sourceId==='gap' || reportSource) &&
+          reportedRelease(old,[{...x,nativeReport:true}],now)) {
+        x.nativeReport=true
+        if (d.lead && safeLink(d.lead)) x.lead=d.lead
+      }
+      if (!old) {
+        if (native && !c && !row.official && !held) {
+          row.official=post?proof?.official:primary(current,row,now)
+          if (row.official?.pressImage) x.pressImage=row.official.pressImage
+          if (!row.official && !post && !d.publisher && !d.notice && reportSource && scene && sourceOf(url))
+            reports.push({doc:x,row,publisher:sourceOf(url)})
+          // 来源标记只由当前采集器授予，不采信导入原稿、手工核验或网页自带的标记。
+          if (!row.official && !d.publisher && !d.notice && reportSourceGrade(url) &&
+              reportSource &&
+              reportedRelease(row,[{...x,nativeReport:true}],now)) {
+            x.nativeReport=true
+            if (d.lead && safeLink(d.lead)) x.lead=d.lead
+          }
+        }
+        // A13：品牌帖免费路径的主题/波次，供 makeEvidence 生成同场/分场依据（无模型也能分波）。
+        if (proof?.theme) row.theme=proof.theme
+        if (proof?.wave) row.wave=proof.wave
+        proposed.push(row)
+      }
+      const failure=d.unavailable && (/^HTTP \d{3}$/.test(d.failure) ||
+        d.failure==='原帖身份、时间或内容未通过核对'?d.failure:'未取得完整正文')
+      queue.push({url,...fragment,version,title:d.title,date:d.date,stage,brand:old?.brand||brand,
+        ...(recognizedDoc?{docId:recognizedDoc.docId,recognition:recognizedDoc.body.status}:{}),
+        ip_name:old?.ip_name||ip_name,region:old?.region||region,links:Array.isArray(d.links)?d.links.filter(safeLink):undefined,
+        reason:issue||failure||(held||onHold(d)?'冲突、待核或撤回':d.truncated||d.snippet?'非完整正文':
+          proof?.reason || (!old && !x.nativeReport?proposalIssue(row,[x],now):undefined))})
     }
-    const failure=d.unavailable && (/^HTTP \d{3}$/.test(d.failure) ||
-      d.failure==='原帖身份、时间或内容未通过核对'?d.failure:'未取得完整正文')
-    queue.push({url,version,title:d.title,date:d.date,stage,brand:old?.brand||brand,
-      ...(recognizedDoc?{docId:recognizedDoc.docId,recognition:recognizedDoc.body.status}:{}),
-      ip_name:old?.ip_name||ip_name,region:old?.region||region,links:Array.isArray(d.links)?d.links.filter(safeLink):undefined,
-      reason:issue||failure||(held||onHold(d)?'冲突、待核或撤回':d.truncated||d.snippet?'非完整正文':
-        proof?.reason || (!old && !x.nativeReport?proposalIssue(row,[x],now):undefined))})
+  }
+  const pairs=reports.map(a=>reports.filter(b=>corroborate(a,b,now)))
+  for (const [i,a] of reports.entries()) {
+    const [b]=pairs[i]
+    if (a.doc.nativeReport || pairs[i].length!==1 || pairs[reports.indexOf(b)].length!==1) continue
+    const other={...b.doc}
+    delete other.peer
+    const candidate={...a.doc,nativeReport:true,publisherName:a.publisher,peer:{...b,doc:other,row:{...b.row}}}
+    if (!reportedRelease(a.row,[candidate],now)?.peer) continue
+    Object.assign(a.doc,candidate)
+    const pending=queue.find(x=>x.url===a.doc.url && x.fragmentId===a.doc.fragmentId)
+    if (pending) delete pending.reason
   }
   if (reviews.size) throw Error('核验含本次未读的主链接')
   return {pool:{batch:raw.batch,items,proposed},queue}

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { planAdmissions } from './admission.mjs'
 import { reconcileRun } from './reconcile.mjs'
+import { bodyInput } from './recognition-protocol.mjs'
 import { hash } from './store.mjs'
 import { batchSQL } from '../src/migrate-details.js'
 
@@ -18,13 +19,23 @@ function source(id) {
   const doc={url,title,body:official.quote,date:day,public:true,checkedAt:readAt}
   return {proposed,doc}
 }
+function recognizedSource(id) {
+  const {proposed,doc}=source(id)
+  const {brand,ip_name}=proposed
+  const docId='d'+id
+  doc.recognition={status:'recognized',docId,inputHash:hash(bodyInput(doc)),results:[{
+    docId,fragmentId:'s1',type:'collab',announcement:'claimed',market:'cn',issuer:{name:brand,refs:[1]},
+    participants:[{name:brand,role:'brand',refs:[1]},{name:ip_name,role:'ip',refs:[1]}],
+    products:[{name:'陶瓷杯',refs:[1]}],events:[],conflicts:[],missing:[]}]}
+  return {proposed,doc}
+}
 const stored=(base,id)=>({...base,id,created_at:readAt,cities:null,channels:null,region_scope:null,last_verified_at:null})
 function run() {
   const {official,cover,...base}=source(1).proposed
   const old=stored({...base,tier:'archive',fingerprint:'旧值',product:null,start_date:null,end_date:null,phase:null,
     date_source:null,also_urls:null,also_sources:null,image_url:null,collab_type:'collab',completeness:5},10)
   const before={readAt,items:[old],detailsAvailable:true,details:[]}
-  const [a,b,c]=[2,3,4].map(source)
+  const [a,b,c]=[2,3,4].map(recognizedSource)
   b.proposed.cover=null
   c.proposed.pending=true
   const pool={batch,items:[a.doc,b.doc,c.doc],proposed:[a.proposed,b.proposed,c.proposed]}
@@ -38,10 +49,11 @@ function run() {
 test('同批全列回读，实际推荐和图片按正式页面计数，空扩展未误报交付',()=>{
   const r=run()
   const report=reconcileRun(r)
-  assert.deepEqual(report.actual,{inserted:2,featured:1,details:0})
+  // 召回优先：b 缺封面仍 featured，推荐计数含无图条目。
+  assert.deepEqual(report.actual,{inserted:2,featured:2,details:0})
   assert.equal(report.complete,true)
   assert.deepEqual(report.rows.map(x=>[x.status,x.featured,x.images,x.detailStatus]),[
-    ['已交付',true,1,'未批准'],['已交付',false,0,'未批准'],['未批准',false,0,'未批准']])
+    ['已交付',true,1,'未批准'],['已交付',true,0,'未批准'],['未批准',false,0,'未批准']])
   r.receipts.pop()
   r.after.items.pop()
   const part=reconcileRun(r)

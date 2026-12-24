@@ -16,7 +16,7 @@ import { shanghai } from './store.mjs'
 
 export function qualify(pool,before,now,decisions) {
   const admission=planAdmissions(before,pool,now)
-  if (decisions?.items?.some(d=>['跳过','撤回'].includes(d.action) && admission.items.some(x=>x.base.url===d.url)))
+  if (decisions?.items?.some(d=>['跳过','撤回'].includes(d.action) && admission.items.some(x=>(x.sourceUrl??x.base.url)===d.url)))
     throw Error('已计划新增被暂停或撤回，请废弃旧计划并另开批次')
   const input=makeInput(pool,before,now)
   const prior=new Map(before.items.map(row=>[row.id,row]))
@@ -61,6 +61,11 @@ export function makeEvidence({input,review,calendar,admission,pool},ledger,now) 
   // 复用 B3 结构化候选，交接本批日期和逐字原句，供回溯与冻结核对。
   const candidates=input.items.filter(x=>bodyScenes(x.recognition))
     .map(x=>({url:x.url,date:x.date,...x.recognition,sentences:bodyInput(x).sentences}))
+  // lead 账号只提供辅助线索。它不进入 official，也不改变准入，但要随私有 evidence 保留，
+  // 供同场复核时与独立媒体或版权方材料对照。
+  const publisherSupports=(pool?.items??[]).filter(x=>x.publisherSupport).map(x=>({
+    url:x.url,...x.publisherSupport,
+  }))
   // 核验结论由准入器（admission.mjs evaluate）在冻结前统一给出。这里只把它投影成逐场、
   // 逐节点状态，不独立做第二次语义裁决——保证准入拒绝某日期时核验不会把同一日期标为已核实。
   const verification=candidates.map(c=>deriveVerification(c,admission))
@@ -68,10 +73,10 @@ export function makeEvidence({input,review,calendar,admission,pool},ledger,now) 
   const fieldScenes=new Map()
   for (const c of candidates) {
     const sc=bodyScenes(c)
-    if (sc?.length===1) fieldScenes.set(c.url, sc[0])
+    if (!c.sections && sc?.length===1) fieldScenes.set(c.url, {...sc[0],date:c.date})
   }
   for (const r of pool?.proposed ?? []) {
-    if (fieldScenes.has(r.url) || !r.official || !r.brand || !r.ip_name) continue
+    if (r.fragmentId || fieldScenes.has(r.url) || !r.official || !r.brand || !r.ip_name) continue
     fieldScenes.set(r.url, { participants: [{ name: r.brand }, { name: r.ip_name }],
       market: r.region, theme: r.theme ? { text: r.theme } : null, wave: r.wave ?? null })
   }
@@ -113,14 +118,15 @@ export function makeEvidence({input,review,calendar,admission,pool},ledger,now) 
     return { url: f.url, failure: f.failure ?? '未取得完整正文', alternative: alt ? alt.url : null, basis }
   })
   return {batch,inputHash,items,paused,pending,calendar,
+    ...(publisherSupports.length?{publisherSupports}:{}),
     ...(candidates.length?{candidates}:{}),...(verification.length?{verification}:{}),
     ...(fields.length?{fields}:{}),...(recoveries.length?{recoveries}:{})}
 }
 
 // B6 · 匹配与变更计划：消费准入结果与历史快照，输出可审核的 matches + changes。
 // 只做匹配与差异，不执行 SQL、不写库、不付费，支持冻结后独立重算。
-export function makeMatch({ input, admission, pool, before }, now) {
-  const incoming = collectIncoming({ input, admission, pool })
+export function makeMatch({ input, admission, before }, now) {
+  const incoming = collectIncoming({ input, admission })
   const { matches, changes } = planActivities(incoming, before, { now, batch: input?.batch })
   return { batch: input?.batch ?? null, matches, changes }
 }

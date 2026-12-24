@@ -1,4 +1,5 @@
 // 只匹配本批公开正文。信源、标题和正文均不从云端的自由文本字段拼接。
+import { BODY_LIMIT } from './collection-schema.mjs'
 import { isNoise, isNewsStory, isRumor } from '../src/collect.js'
 import { verifyCollab } from '../src/verify.js'
 import { publicData } from '../guide/cloud.js'
@@ -54,7 +55,7 @@ function problem(x,t,today,now) {
   if (x.unavailable) return '未取得完整正文'
   if (x.public!==true || x.truncated || x.snippet) return '非完整公开正文'
   if (x.hasGuide || onHold(x) || t?.blocked) return t?.blocked || '已有攻略、冲突或撤回'
-  if (!text(x.title) || !text(x.body) || x.title.length>300 || x.body.length>5200 ||
+  if (!text(x.title) || !text(x.body) || x.title.length>300 || x.body.length>BODY_LIMIT ||
       sensitive.test((x.title+'\n'+x.body).normalize('NFKC'))) return '文本缺失、过长或含敏感信息'
   const at=x.checkedAt
   if (typeof at!=='string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(at) ||
@@ -113,6 +114,11 @@ export function makeInput(pool,snapshot,now=Date.now()) {
     add(r,'gap',blocked)
   }
   for (const r of pool.proposed) {
+    if (r.fragmentId) {
+      // 整篇攻略没有场次键，禁止跨场挂接。逐场事实仍随 items 进入匹配。
+      if (!targets.has(canonical(r.url))) add(r,'new','多场正文不共用整篇攻略')
+      continue
+    }
     if (targets.has(canonical(r.url)) && targets.get(canonical(r.url)).stage==='gap') continue
     const blocked=!allowed(r.url)?'非公开单篇白名单地址':known.known(r.url)?'命中已有记录的关联网址':
       proposalIssue(r,documents.get(canonical(r.url))??[],now)

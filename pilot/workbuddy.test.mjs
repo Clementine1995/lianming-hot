@@ -200,7 +200,7 @@ test('国内优先，正文里带凭据和过长文章不交给模型，其他�
   const overseas={...doc,url:url+'1',body:doc.body.replace('上海','东京')}
   const result=await run([overseas,{...doc,internal:'站长内部备注'},
     {...doc,url:url+'2',body:doc.body+'?sharecode=mock'},
-    {...doc,url:url+'3',body:doc.body+'测'.repeat(5201)}],{live:true,maxCalls:1})
+    {...doc,url:url+'3',body:doc.body+'测'.repeat(20001)}],{live:true,maxCalls:1})
   assert.equal(result.skipped.length,2)
   assert.equal(sent.length,1)
   assert.match(sent[0],/上海/)

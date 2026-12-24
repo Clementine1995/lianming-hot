@@ -16,7 +16,7 @@ import { rehearsal, now } from './activity-fixture.mjs'
 
 const emptyColumns = { region_scope: null, cities: null, channels: null, last_verified_at: null }
 
-test('A32 · featured 无有效封面：complete=true 而 displayMatches=false，仅报展示问题', () => {
+test('A32 · featured 无封面：召回优先下仍进推荐（生成封面兜底），complete 与 displayMatches 均 true', () => {
   const base = {
     title: '测试品牌 × 测试IP 联名', brand: '测试品牌', ip_name: '测试IP',
     url: 'https://socialbeta.com/campaign/99999', source: 'SocialBeta·案例总索引',
@@ -34,15 +34,15 @@ test('A32 · featured 无有效封面：complete=true 而 displayMatches=false�
   const receipts = [{ id: 1, url: base.url }]
   const report = reconcileRun({ before, admission, receipts, after, delivery: null, targets: [], now })
   assert.equal(report.complete, true)            // 写入计数一致
-  assert.equal(report.displayMatches, false)     // 但推荐位未展示
+  assert.equal(report.displayMatches, true)      // 召回优先：无封面也进推荐（生成封面兜底）
   assert.equal(report.actual.inserted, 1)
   const row = report.rows.find(r => r.id === 1)
   assert.equal(row.status, '已交付')
-  assert.ok(row.visibilityReason)                // 展示问题单列原因
-  // 写入完成 ≠ 展示成功：liveView 中该行确实不在推荐。
+  assert.ok(!row.visibilityReason)               // 不再因缺封面报展示问题
+  // 写入完成且展示一致：liveView 中该行进入推荐。
   const view = liveView(snapshotForPreview(after), now).get(1)
-  assert.equal(view.featured, false)
-  assert.ok(view.latestPosition >= 1)            // 最新仍可见，仅推荐不符
+  assert.equal(view.featured, true)
+  assert.ok(view.latestPosition >= 1)            // 最新亦可见
 })
 
 test('A32 · v2 写入保留人工扩展，计划外扩展变动被拒绝', async t => {

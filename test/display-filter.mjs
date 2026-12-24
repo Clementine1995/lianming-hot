@@ -168,9 +168,10 @@ export async function verifyDisplay(dir, resolveModule = name => new URL(name,di
   const hasPhoto = x=>availablePhotos(x,failed).length>0
   const feed = (tab,opts={}) => feedItems(input,{tab,hasPhoto,...opts})
   const featured = feed('推荐'), latest = feed('最新')
-  assert.equal(featured.length,118)
-  assert(featured.every(x=>x.tier==='featured' && !x.omit && x.image_url &&
-    !failed.has(x.image_url) && !x.status.ended && !x.status.old))
+  // 召回优先：无封面/坏图的 featured 也进推荐（id17 无图、id21 图失败），118 → 120。
+  assert.equal(featured.length,120)
+  assert(featured.every(x=>x.tier==='featured' && !x.omit &&
+    !x.status.ended && !x.status.old))
   assert.equal(pageSize,24)
   for(const list of [latest,feed('推荐',{query:'测试品牌'})]){
     const pages = Array.from({length:Math.ceil(list.length/pageSize)},(_,i)=>list.slice(i*pageSize,(i+1)*pageSize))

@@ -45,22 +45,22 @@ export function syntheticSource(count=2){
   const collect=opts=>discover({...opts,sourceIds:[sourceId],read,delayMs:0})
   return {site,sourceId,date,docs,read,collect}
 }
-export async function rehearsal(t, { count=2, permissions=rights, db, atomic=true, id=batch, recognize=true, source, model:customModel, approvals }={}) {
+export async function rehearsal(t, { count=2, permissions=rights, db, atomic=true, id=batch, recognize=true, maxCalls, scope, source, model:customModel, approvals, images, scenePatch }={}) {
   db ??= await database(t)
   const before=await collectionSnapshot(db,now)
   const {sourceId,docs,read,collect}=source ?? syntheticSource(count)
   // 免费模式＝本机付费开关关闭：不读密钥、不发请求，scan 后直接 plan。
   const data={'ledger.json':{_meta:{historicalReserved:488440}},
-    'deepseek.json':recognize?{collect:true,recognition:{titles:[sourceId],bodies:[sourceId]}}:{collect:false}}
+    'deepseek.json':recognize?{collect:true,recognition:scope??{titles:[sourceId],bodies:[sourceId]}}:{collect:false}}
   const storage={read:(k,f)=>structuredClone(data[k]??f),save:(k,v)=>{data[k]=JSON.parse(JSON.stringify(v))}}
   const model=customModel ?? {key:()=>'fake',send:async (_,p)=>{
     if (!p) return 2000000
-    const {stage,documents}=JSON.parse(JSON.parse(p).messages[1].content)
+    const {stage,documents,recheck}=JSON.parse(JSON.parse(p).messages[1].content)
     const results=documents.map(d=>{
       const {brand,ip}=docs.find(x=>JSON.stringify(d).includes(x.brand))
       const refs=stage==='title'?[0]:[1]
       const base={docId:d.docId,type:'collab',participants:[{name:brand,role:'brand',refs},{name:ip,role:'ip',refs}],announcement:'claimed',market:'cn',missing:[]}
-      return stage==='title'?{...base,needsBody:true}:{...base,fragmentId:'s1',issuer:{name:brand,refs},theme:{text:'冬雪系列',refs},
+      return stage==='title'?{...base,needsBody:true}:{...base,...scenePatch?.(base,recheck),fragmentId:'s1',issuer:{name:brand,refs},theme:{text:'冬雪系列',refs},
         wave:'第二波',marketEvidence:[{scope:'上海门店',refs:[2]}],products:[{name:'冬雪礼盒',priceText:'29元',channel:'上海门店',limits:[],refs:[2]}],events:[],conflicts:[]}
     })
     return {usage:{input:100,hit:0,output:50},rows:[{schemaVersion:1,stage,results}]}
@@ -69,10 +69,10 @@ export async function rehearsal(t, { count=2, permissions=rights, db, atomic=tru
   const get=k=>data[path+k+'.json']
   const activityWrite={db,permissions,atomic,approvals}
   const run=(mode,...extra)=>execute(['--'+mode,'--batch',id,...extra],{storage,clock:()=>now,collect,readArticle:read,
-    delayMs:0,model,load:()=>before,activityWrite})
+    delayMs:0,model,images,load:()=>before,activityWrite})
   await run('scan','--managed','x')
-  if (recognize) await run('recognize')
-  await run('plan','--no-images')
+  if (recognize) await run('recognize',...maxCalls==null?[]:['--max-calls',String(maxCalls)])
+  await run('plan',...images?[]:['--no-images'])
   return {db,before,data,get,run,path,activityWrite}
 }
 

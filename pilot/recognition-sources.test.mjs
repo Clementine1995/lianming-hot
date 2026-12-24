@@ -77,7 +77,7 @@ function native(ids,pages,{answer=d=>scene(d),scope=ids,entries=ids.map(source)}
     assert.equal(sent.length,count)
     return first.planned
   }
-  return {run,scan,plan,get,reads,sent,docs:stage=>sent.filter(s=>s.stage===stage).flatMap(s=>s.documents),
+  return {run,scan,plan,get,reads,sent,disk,docs:stage=>sent.filter(s=>s.stage===stage).flatMap(s=>s.documents),
     tomorrow:()=>{now+=86400000}}
 }
 
@@ -133,7 +133,8 @@ test('品牌分波、跨句和渠道、线索账号同样读文，身份和原�
   const {summary}=await m.run('recognize')
   assert.deepEqual([summary.title.fresh,summary.body.fresh,summary.body.excluded],[5,4,1])
   assert.match(m.get('recognition').items.find(r=>r.url===postUrl(5)).body.reason,/身份/)
-  assert.equal(await m.plan(),1)
+  // 召回优先：第一弹/第二弹为不同波次，同双方跨期放行，两条均入库。
+  assert.equal(await m.plan(),2)
   const {fields,candidates}=m.get('evidence')
   assert.deepEqual(m.get('pool').proposed.find(r=>r.url===postUrl(1)).official.refs,[2,4])
   assert.equal(fields.find(f=>[f.a,f.b].includes(postUrl(1)) && [f.a,f.b].includes(postUrl(2))).decision,'distinct')
@@ -167,17 +168,20 @@ test('两类周刊按文章核读，正文保留旧小节外的第二场，重�
   assert.deepEqual([summary.title.fresh,summary.body.fresh],[2,2])
   assert.equal(m.reads.length,3)
   assert.equal(await m.plan(),0)
-  assert.equal(m.get('evidence').candidates.length,2)
-  for (const c of m.get('evidence').candidates) {
+  const candidates=m.get('evidence').candidates
+  assert.equal(candidates.length,4)
+  for (const group of Map.groupBy(candidates,c=>c.url).values())
+    assert.deepEqual(group.map(c=>c.results[0].fragmentId),['s1','s2'])
+  for (const c of candidates) {
     assert.deepEqual(c.sentences,[[1,announcement],[2,other]])
-    assert.deepEqual(c.results.map(s=>s.fragmentId),['s1','s2'])
+    assert.deepEqual(c.sections,['s1','s2'])
     assert.equal(c.url.includes('#'),false)
   }
 })
 
 test('原稿、文末独立邮箱、超长稿、内嵌联系方式、缺正文分别对账',async()=>{
   const pages=new Map(),footer='媒体联系邮箱：press@example.org。'
-  news(pages,[['原文',announcement],['尾注',announcement+footer],['长稿',announcement+'长'.repeat(5201)],
+  news(pages,[['原文',announcement],['尾注',announcement+footer],['长稿',announcement+'长'.repeat(20001)],
     ['内嵌','地址 press@example.org 在此。'+announcement],['缺文','']])
   const m=native([media],pages)
   await m.scan('privacy')
@@ -187,10 +191,10 @@ test('原稿、文末独立邮箱、超长稿、内嵌联系方式、缺正文�
   assert.deepEqual(m.docs('body').map(x=>x.sentences),[[[1,announcement]],[[1,announcement]]])
   const items=m.get('recognition').items
   assert.equal(items[1].origin.redacted,true)
-  assert.match(items[2].body.reason,/5200/)
+  assert.match(items[2].body.reason,/20000/)
   assert.match(items[3].body.reason,/敏感/)
   assert.match(items[4].body.reason,/正文/)
-  assert.equal(await m.plan(),0)
+  assert.equal(await m.plan(),2)
   assert.equal(m.get('evidence').candidates[1].sentences[0][1],announcement)
   const feedPages=new Map()
   feed(feedPages,'brand',[[6,announcement+footer]])
@@ -219,19 +223,29 @@ test('报道直接引用官网，官网与报道独立取证，预告无商品�
   const limited=await free.run('recognize')
   assert.equal(limited.summary.title.coverage,0.5)
   assert.match(free.get('recognition').excluded[0].reason,/未启用/)
-  assert.equal(await free.plan(),0)
+  assert.equal(await free.plan(),1)
   const m=native([media],pages,{answer,scope:[media,'linked-publisher']})
   await m.scan('owner')
   const {summary}=await m.run('recognize')
   assert.deepEqual([summary.title.fresh,summary.body.fresh],[2,2])
-  assert.equal(await m.plan(),1)
-  const [{base}]=m.get('admission').items
+  assert.equal(await m.plan(),2)
+  const {base}=m.get('admission').items.find(x=>x.base.url===link)
   assert.deepEqual([base.url,base.product,base.start_date,base.end_date],[link,null,null,null])
   const candidates=m.get('evidence').candidates
   const official=candidates.find(c=>c.url===link)
   assert.equal(official.origin.via,candidates.find(c=>c.url!==link).url)
   assert.equal(official.sentences.map(x=>x[1]).join(''),direct)
   assert.doesNotMatch(JSON.stringify(m.sent),/https:|\/news\//)
+
+  // 两篇均掉榜，补读媒体时重新发现官网。两项完成后均应退出待办。
+  m.disk['recognition-pending-local.json']=[{url:link,sourceId:'linked-publisher'},
+    {url:official.origin.via,sourceId:media}].map(w=>({...w,since:date,stage:'body'}))
+  pages.set(source(media).url,'')
+  m.tomorrow()
+  await m.scan('resume')
+  const resumed=await m.run('recognize')
+  assert.equal(resumed.summary.body.cached,2)
+  assert.equal(resumed.summary.waiting,0)
 })
 
 const scla='https://www.scla.com.cn',noticeId='scla-news'
@@ -389,4 +403,48 @@ test('本轮读文上限后跨日恢复，另一个来源失败不能声称全�
   assert.deepEqual([again.summary.title.cached,again.summary.body.cached,again.summary.body.fresh],[2,1,1])
   assert.equal(m.get('recognition').waiting.length,0)
   assert.equal(await m.plan(),1)
+})
+
+test('原生 lead 主页、原帖、认证和宣布主体一致可签发，缺企业认证不通过',async()=>{
+  const pages=new Map(),a=account('lead')
+  const text=a.brand+' × 《星屿邮局》正式官宣联名合作，本次联名活动在上海门店举办。'
+  feed(pages,a,[[1,text],[2,text]])
+  pages.set(postUrl(2),pages.get(postUrl(2)).replace('verified-badge blue-v','verified-badge'))
+  const m=native([posts],pages,{answer:d=>scene(d,a.brand)})
+  await m.scan('native-lead')
+  await m.run('recognize')
+  assert.equal(await m.plan(),1)
+  const proof=m.get('pool').proposed.find(r=>r.url===postUrl(1)).official
+  assert.equal(proof.name,a.name)
+  assert.equal(m.get('pool').proposed.find(r=>r.url===postUrl(2)).official,undefined)
+  assert.equal(m.get('recognition').items.find(i=>i.url===postUrl(1)).origin.identity.author.id,a.id)
+})
+
+test('渠道本场联合推出可以官宣，只有上架销售或转发不能签发',async()=>{
+  const pages=new Map(),a=account('channel')
+  feed(pages,a,[[81,a.brand+'联合星屿邮局推出联名周边，在上海门店首发。'],
+    [82,a.brand+'上海门店上架星屿邮局联名周边。'],[83,'转发微博：'+a.brand+'联合星屿邮局推出周边，在上海门店首发。']])
+  const m=native([posts],pages,{answer:d=>scene(d,a.brand)})
+  await m.scan('channel')
+  await m.run('recognize')
+  assert.equal(await m.plan(),1)
+  assert.equal(m.get('admission').items[0].base.url,postUrl(81))
+  assert.equal(m.get('pool').proposed.filter(r=>r.official).length,1)
+})
+
+test('认证母品牌可为正文明确归属的 IP 或子品牌发布，单纯同文出现不算归属',async()=>{
+  const pages=new Map()
+  feed(pages,'brand',[[84,'泡泡玛特旗下IP星屿邮局携手月白茶坊推出联名礼盒，在上海门店首发。'],
+    [85,'泡泡玛特转售星屿邮局携手月白茶坊推出的联名礼盒，在上海门店上架。'],
+    [86,'泡泡玛特旗下子品牌蓝海茶馆官宣与云岛联名，上海门店首发。']])
+  const m=native([posts],pages,{answer:d=>{
+    const sub=d.sentences[0][1].includes('子品牌'),subject=sub?'蓝海茶馆':'星屿邮局'
+    return {...(sub?scene(d,subject,'云岛'):scene(d,'月白茶坊')),issuer:{name:sub?'泡泡玛特':subject,refs:[1]},
+      publisherRelation:{owner:'泡泡玛特',subject,kind:sub?'sub_brand':'owned_ip',refs:[1]}}
+  }})
+  await m.scan('owned')
+  await m.run('recognize')
+  assert.equal(await m.plan(),2)
+  assert.deepEqual(m.get('admission').items.map(x=>x.base.brand).sort(),['月白茶坊','蓝海茶馆'])
+  assert.equal(m.get('recognition').items.find(i=>i.url===postUrl(85)).body.status,'failed')
 })

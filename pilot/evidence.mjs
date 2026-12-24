@@ -12,6 +12,8 @@
 //   - 逐字段核验结论：由准入器（admission.mjs 的 evaluate）给出，本模块只把它投影成
 //     与准入一致的逐场/逐节点状态，供冻结与重算核对，不独立做第二次语义裁决（A16）。
 
+import {asActivity,matchActivity} from './match-activity.mjs'
+
 const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
 // ──────────────────────────────────────────────────────────────────────
@@ -19,7 +21,7 @@ const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{
 // ──────────────────────────────────────────────────────────────────────
 
 // 发布主体角色。brand/copyright 有完整认证时可作一手依据；media 只能作为明确转述媒体
-// （基础报道），channel/repost/lead 只提供线索。
+// （基础报道），channel/lead 须另核原帖身份与本场合作关系。
 export const PUBLISHER_ROLES = ['brand', 'copyright', 'authorized', 'media', 'channel', 'repost', 'lead', 'unknown']
 
 // 公司全名 / 官方标识：有核验依据才把线索账号升级为品牌一手来源。
@@ -39,6 +41,16 @@ export function verifyAccount(account) {
   return { ok: issues.length === 0, issues, role: role ?? 'unknown', account }
 }
 
+// 平台适配器负责核读页面。这里只比对同一来源的主页、原帖和配置，不解析平台网址或图标。
+export function verifiedAuthor(account,post) {
+  const proof=post?.identity
+  return !!(verifyAccount(account).ok && account.platform && account.platform===proof?.platform &&
+    account.sourceId && post.sourceId===account.sourceId && proof.url===post.url &&
+    proof.digest && proof.digest===post.mediaDigest &&
+    [proof.profile,proof.author].every(p=>p?.enterprise===true && p.id===account.id &&
+      p.name===account.name && p.cert===account.cert))
+}
+
 /**
  * 分类发布主体：区分品牌、版权方、已授权主体、明确转述媒体、渠道、转载与线索账号。
  * 返回 { role, verified, basis, reason }。
@@ -48,7 +60,7 @@ export function verifyAccount(account) {
  * 只有同时满足「账号静态核验通过（数字 ID/名称/认证/品牌齐全）」+「认证主体与品牌对应」+
  * 「公司全名或官方标识」才可作一手来源。无关公司名称、非数字 ID 不得误通过。
  */
-export function classifyPublisher(account, { roleHint } = {}) {
+export function classifyPublisher(account, { roleHint, post } = {}) {
   if (!account) return { role: 'unknown', verified: false, basis: [], reason: '无账号信息' }
   const check = verifyAccount(account)
   const role = roleHint ?? account.role ?? 'lead'
@@ -62,6 +74,16 @@ export function classifyPublisher(account, { roleHint } = {}) {
   if (isCompany) basis.push('公司全名:' + cert)
   if (isOfficial) basis.push('官方标识:' + cert)
 
+  if (post && !verifiedAuthor(account,post)) return {role,verified:false,basis,reason:'主页与原帖身份未核实'}
+  if (post && ['lead','brand','channel'].includes(role)) {
+    const matches=value=>['','中国','官微','官方微博','中国官方微博'].some(s=>norm(value)===norm(brand+s))
+    if (norm(brand).length>=2 && matches(account.name) &&
+        (matches(cert) || account.operator===cert && isCompany ||
+         role==='channel' && brandMatchesCert && COMPANY.test(cert.replace(/官方微博$|官微$/,'')))) {
+      basis.push('主页与原帖企业认证、作者及主体一致')
+      return {role,verified:true,basis,reason:''}
+    }
+  }
   switch (role) {
     case 'brand':
       // 品牌官方账号：认证主体必须与品牌对应，且账号静态信息全部通过核验。
@@ -109,50 +131,14 @@ export function publisherTier(account) {
 // A13 · 同场与分场
 // ──────────────────────────────────────────────────────────────────────
 
-function participantKey(scene) {
-  return [...new Set((scene?.participants ?? []).map(p => norm(p?.name)).filter(Boolean))]
-    .sort().join('|')
-}
-const sameMarket = (a, b) => a === b || a === 'unknown' || b === 'unknown'
-
-/**
- * 判断两个场次是否同场。依据共同企划证据（主题、波次、市场）判断同场/分场/待比，
- * 不能仅凭参与方相同或主题同名就合并。
- * 返回 { decision: 'same'|'distinct'|'pending', reason, evidence }。
- */
-export function judgeSameField(a, b) {
-  const pa = participantKey(a), pb = participantKey(b)
-  const ca = pa ? pa.split('|').length : 0
-  const cb = pb ? pb.split('|').length : 0
-  const themeA = a?.theme?.text?.trim(), themeB = b?.theme?.text?.trim()
-  const waveA = a?.wave?.trim(), waveB = b?.wave?.trim()
-  const marketA = a?.market, marketB = b?.market
-  const sameTheme = themeA && themeB && norm(themeA) === norm(themeB)
-  const differentWave = waveA && waveB && norm(waveA) !== norm(waveB)
-  const differentMarket = marketA && marketB && marketA !== 'unknown' && marketB !== 'unknown' &&
-    marketA !== marketB
-
-  // 参与方不完整（缺一方）时无法判同场/分场，保留待比。
-  if (ca < 2 || cb < 2) return { decision: 'pending', reason: '参与方不完整，待补证' }
-
-  // 明确不同波次或不同市场：一律分场，不因参与方或主题同名合并。
-  if (differentWave) return { decision: 'distinct', reason: '不同波次', evidence: ['wave'] }
-  if (differentMarket) return { decision: 'distinct', reason: '市场不同', evidence: ['market'] }
-
-  // 参与方集合一致：仍需共同企划证据（同主题）才合并，不能只凭同组合。
-  if (pa === pb) {
-    if (sameTheme) return { decision: 'same', reason: '共同企划（同主题）', evidence: ['theme'] }
-    return { decision: 'pending', reason: '参与方相同但缺共同企划证据，待比' }
-  }
-
-  // 参与方不同：只有存在参与方重叠且同主题同市场时才可能同场，否则分场。
-  // 完全不同的参与方不能仅凭同名主题判同场。
-  const setA = new Set(pa.split('|').filter(Boolean))
-  const setB = new Set(pb.split('|').filter(Boolean))
-  const overlap = [...setA].some(x => setB.has(x))
-  if (sameTheme && sameMarket(marketA, marketB) && overlap)
-    return { decision: 'same', reason: '共同企划（同主题同市场且参与方重叠）', evidence: ['theme'] }
-  return { decision: 'distinct', reason: '参与方不同且无共同企划依据' }
+// 证据报告和实际合并调用同一判定；只有写入计划能进一步结合历史实体与来源。
+export function judgeSameField(a,b) {
+  if ([a,b].some(s=>new Set(s?.participants?.map(p=>norm(p.name))).size<2))
+    return {decision:'pending',reason:'参与方不完整，待补证'}
+  const unit=scene=>({scene,date:scene.date,parties:scene.participants})
+  const result=matchActivity(unit(a),asActivity(unit(b)))
+  const decision=({ambiguous:'pending',unrelated:'distinct'})[result.decision]??result.decision
+  return {decision,reason:result.reason,evidence:result.hit}
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -171,8 +157,9 @@ export function deriveVerification(candidate, admission) {
   const url = candidate?.url
   const scenes = candidate?.results ?? candidate?.partial ?? []
   if (!scenes.length) return { url, status: 'pending', scenes: [], reasons: ['无已核场次'] }
-  const entry = admission?.items?.find(x => x.base?.url === url)
-  const skip = admission?.skipped?.find(x => x.url === url)
+  const fragmentId=candidate.sections?scenes[0].fragmentId:undefined
+  const entry = admission?.items?.find(x => (x.sourceUrl??x.base?.url) === url && x.fragmentId===fragmentId)
+  const skip = admission?.skipped?.find(x => x.url === url && x.fragmentId===fragmentId)
   const base = entry?.base
   const startScope = entry?.startScope
   const endScope = entry?.endScope

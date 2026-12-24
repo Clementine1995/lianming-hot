@@ -22,6 +22,7 @@ export const STAGES = ['title', 'body']
 export const RESULT_TYPES = ['collab', 'licensing', 'rumor', 'non_collab', 'uncertain']
 export const ROLES = ['brand', 'ip', 'character', 'organization', 'unknown']
 export const ANNOUNCEMENTS = ['claimed', 'reported', 'unconfirmed', 'withdrawn', 'unknown']
+export const BODY_LIMIT = 20000
 export const MARKETS = ['cn', 'overseas', 'unknown', 'mixed']
 export const EVENT_KINDS = ['announce', 'reservation', 'presale', 'sale', 'end', 'shipment']
 export const OBJECT_KINDS = ['model', 'program', 'decision']
@@ -29,7 +30,7 @@ export const OBJECT_KINDS = ['model', 'program', 'decision']
 // 各阶段允许的字段白名单。未知字段会被记录（不静默丢弃）。
 // body 阶段支持 fragmentId：一篇正文可拆多场，docId 相同、fragmentId 不同即不同场。
 const TITLE_FIELDS = ['docId', 'type', 'participants', 'announcement', 'market', 'needsBody', 'missing']
-const BODY_FIELDS = ['docId', 'fragmentId', 'type', 'participants', 'announcement', 'issuer', 'theme', 'wave',
+const BODY_FIELDS = ['docId', 'fragmentId', 'type', 'participants', 'contextParties', 'publisherRelation', 'announcement', 'issuer', 'theme', 'wave',
   'market', 'marketEvidence', 'events', 'products', 'conflicts', 'missing']
 const PARTICIPANT_FIELDS = ['name', 'role', 'refs']
 const EVENT_FIELDS = ['kind', 'date', 'raw', 'scope', 'refs']
@@ -96,6 +97,22 @@ export function validateResult(result, { stage = 'title', kind = 'model', senten
     })
   }
 
+  if (stage === 'body' && result.contextParties !== undefined) {
+    const names = new Set(Array.isArray(participants) ? participants.map(p => p?.name) : [])
+    if (!Array.isArray(result.contextParties) || result.contextParties.length > 20)
+      errors.push(err('$.contextParties', 'array', '附属实体须为数组且不超过 20 项'))
+    else result.contextParties.forEach((p, i) => {
+      const path = '$.contextParties[' + i + ']'
+      if (!isStr(p?.name, LIMITS.name) || !['character', 'organization', 'product_line', 'spokesperson', 'creator'].includes(p.role) ||
+          Object.keys(p).some(k => !PARTICIPANT_FIELDS.includes(k)) || names.has(p.name)) {
+        errors.push(err(path, 'shape', '附属实体名称、分类无效或与其他实体重复'))
+        return
+      }
+      names.add(p.name)
+      errors.push(...checkRefs(p.refs, path + '.refs', { stage, sentenceCount }))
+    })
+  }
+
   if (!ANNOUNCEMENTS.includes(result.announcement))
     errors.push(err('$.announcement', 'enum', 'announcement 须为 ' + ANNOUNCEMENTS.join('/')))
   if (!MARKETS.includes(result.market))
@@ -127,6 +144,13 @@ export function validateResult(result, { stage = 'title', kind = 'model', senten
 
   // 正文阶段专属字段。
   if (stage === 'body') {
+    if (result.publisherRelation!=null) {
+      const p=result.publisherRelation
+      if (!isStr(p.owner,LIMITS.name) || !isStr(p.subject,LIMITS.name) ||
+          !['owned_ip','sub_brand'].includes(p.kind) || Object.keys(p).some(k=>!['owner','subject','kind','refs'].includes(k)))
+        errors.push(err('$.publisherRelation','shape','须明确所属主体、旗下 IP 或子品牌'))
+      else errors.push(...checkRefs(p.refs,'$.publisherRelation.refs',{stage,sentenceCount}))
+    }
     // issuer：发布主体，须有 name，refs 越界要拦。
     if (result.issuer !== undefined && result.issuer !== null) {
       if (typeof result.issuer !== 'object' || !isStr(result.issuer.name, LIMITS.name))

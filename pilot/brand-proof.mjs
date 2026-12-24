@@ -1,12 +1,13 @@
 // 仅供原生采集器在列表和单篇认证信息都匹配后调用。account 来自受信配置，不能取自帖子。
+import {accountPost} from '../src/account-platforms.js'
 import {isRumor} from '../src/collect.js'
 import {brandVariants,canonicalBrand,canonicalIp,ipVariants,isBrandName} from '../src/dicts.js'
 import {isEntityLike} from '../src/split.js'
-import {inactive,onHold,proposalIssue,reportDays,virtualOnly} from './admission.mjs'
+import {inactive,onHold,proposalIssue,reportWindow,virtualOnly} from './admission.mjs'
 import {marketOf} from './market.mjs'
 import {classifyPublisher} from './evidence.mjs'
 import {day,shanghai} from './store.mjs'
-import {singleScene,citedLines} from './recognition-protocol.mjs'
+import {singleScene,citedLines,verifiedBody,sceneText,ownsParty,sentences,denied} from './recognition-protocol.mjs'
 
 const text=s=>typeof s==='string' && !!s.trim()
 const goods=/手办|盲盒|公仔|毛绒|玩偶|挂件|摆件|积木|玩具|徽章|钥匙扣|卡牌|礼盒|周边|套餐|饮品|咖啡豆|保温杯|陶瓷杯|马克杯|背包|服饰|运动鞋|短袖|手表|暖手宝|立牌|口红|彩妆|香水|卫衣|手机壳/
@@ -47,37 +48,61 @@ function pairOf(quote,brand) {
   return {ip_name:canonicalIp(other),rest}
 }
 
-export function brandProof(doc,account,now=Date.now()) {
+function brandProofInternal(doc,account,now=Date.now()) {
   if (!doc || !account || ![account.id,account.name,account.cert,account.brand].every(text) ||
-      doc.sourceId!=='brand-posts' || doc.accountId!==account.id || doc.accountName!==account.name ||
-      doc.cert!==account.cert || !/^https:\/\/www\.sina\.cn\/news\/detail\/\d{16}\.html$/.test(doc.url))
+      doc.accountId!==account.id || doc.accountName!==account.name ||
+      doc.cert!==account.cert || (account.platform ? doc.sourceId!==account.sourceId || doc.identity?.platform!==account.platform :
+        doc.sourceId!=='brand-posts' || !accountPost(doc.url)))
     return {reason:'发布账号、认证或品牌身份未核实'}
-  if (account.role!=='brand' && !(doc.recognition && account.role==='copyright'))
-    return {reason:account.role==='channel'?'渠道上新，须补品牌或版权方依据':'账号仅供发现，须另核发布主体'}
+  const supportOnly=account.role==='lead' || account.role==='channel'
+  if (account.role!=='brand' && !(doc.recognition && account.role==='copyright') && !supportOnly)
+    return {reason:'账号仅供发现，须另核发布主体'}
   // B4 A14：账号角色之外，还要按认证主体、数字 ID 与运营主体核验发布主体真实性。
   // 同名个人号、冒用、转载不升级；认证不是公司全名或官方主体与品牌不对应时不签发。
-  const publisher=classifyPublisher(account)
-  if (!publisher.verified) return {reason:publisher.reason||'发布主体未核实'}
+  const publisher=classifyPublisher(account,{post:account.platform?doc:undefined})
+  if (!supportOnly && !publisher.verified) return {reason:publisher.reason||'发布主体未核实'}
   const brand=canonicalBrand(account.brand),{title,body,date,url,checkedAt}=doc,today=shanghai(now)
   if (doc.public!==true || doc.snippet || doc.truncated || onHold(doc) || !text(title) || !text(body) ||
       !day(date) || date>today)
     return {brand,reason:'非完整公开正文或日期异常'}
-  // 14 天只划分处理优先级，不是准入截止。15–90 天保留待核（不据正文文本放行），>90 天归档。
+  // 同一发文窗口内仍须核认证主体、原文和发布动作。
   // 已有独立核实的同场活动期/未来节点由结构化 start_date/end_date 走 gap 补缺路径，不在此判断。
   const age=(Date.parse(today)-Date.parse(date))/86400000
-  if (age>90) return {brand,reason:'超过 90 天，无已核活动节点，归档'}
-  if (age>reportDays) return {brand,reason:'旧稿待核活动期，需另核同场有效节点'}
+  if (age>reportWindow) return {brand,reason:'超过 90 天，无已核活动节点，归档'}
   if (doc.recognition) {
     const scene=singleScene(doc.recognition)
     const party=scene?.participants.find(p=>p.role==='brand')
     const ip=scene?.participants.find(p=>p.role==='ip')
-    if (!party || !ip || scene.announcement!=='claimed' || !scene.issuer ||
-        canonicalBrand(scene.issuer.name)!==brand || account.role==='brand' && canonicalBrand(party.name)!==brand ||
-        !scene.marketEvidence?.length) return {reason:'本场宣布主体、参与方或市场证据待核'}
-    const {refs,lines}=citedLines({participants:scene.participants,issuer:scene.issuer},body)
+    const text=sceneText(body,doc.recognition)
+    if (!['claimed','reported'].includes(scene?.announcement) || denied(text) || /转发微博|转载自|转自@/.test(text))
+      return {reason:'本场宣布主体或原帖证据待核'}
+    const owned=ownsParty(scene,sentences(body)) && canonicalBrand(scene.publisherRelation.owner)===brand
+    const self=scene.participants.find(p=>canonicalBrand(p.name)===brand)
+    const {refs,lines}=citedLines({participants:scene.participants,issuer:scene.issuer,publisherRelation:scene.publisherRelation},body)
+    const core=lines.join('')
+    // 报道式措辞只接受独立认证的品牌自发、明确展示外部作品商品的原帖。
+    const merchandise=publisher.verified && account.role==='brand' && self && !scene.issuer &&
+      scene.participants.length===2 && scene.participants.some(p=>p!==self && ['character','ip'].includes(p.role) &&
+        core.includes(p.name) && (core.replaceAll('#'+p.name+'#','').includes(p.name) ||
+          lines.some(l=>l.includes('#'+p.name+'#') && [...l.matchAll(/#([^#]{4,18})#/g)].some(m=>
+            lines.some(t=>t.includes(self.name) && t.replaceAll('的','').includes(m[1]) && /第.{1,3}弹/.test(t))))) &&
+        (scene.products?.some(t=>t.name.includes(p.name)) || /系列|毛绒|公仔|手办|挂件/.test(core))) &&
+      /即将上线|发售中|闪亮登场|正式.{0,10}上演|开售|上市/.test(core) &&
+      !/即将官宣|抽奖|代言|猜测|疑似|预告片|自有IP|未授权|尚未确认/.test(text)
+    if (scene.announcement==='reported' && !merchandise) return {reason:'本场宣布主体或原帖证据待核'}
+    const direct=merchandise || (scene.issuer?canonicalBrand(scene.issuer.name)===brand && (account.role==='copyright' || !!self):
+      self && scene.participants.every(p=>core.includes(p.name)) && /联动|联名|携手|×/.test(core) &&
+        /官宣|推出|发布|开启|上线|登场|开售|揭晓/.test(core))
+    if (!owned && !direct) return {reason:'本场宣布主体、参与方或所属关系待核'}
+    if (account.role==='channel') {
+      const subject=owned?scene.publisherRelation.subject:scene.issuer?.name??self.name
+      const joint=new RegExp(RegExp.escape(subject)+'(?:中国|官方)?\\s*(?:正式|宣布|官宣)?\\s*(?:联合|携手|联手|×|[xX]\\s|(?:与|和)[^。！？；]{1,48}?(?:联名|合作|联动|共同推出))')
+      const reverse=new RegExp('(?:×|\\s[xX]\\s|携手|联合|联手)\\s*@?'+RegExp.escape(subject))
+      if (!lines.some(line=>joint.test(line) || reverse.test(line))) return {reason:'渠道缺本场直接合作依据'}
+    }
     const region=scene.market
     const official={action:'已核官宣',name:account.name,url,quote:lines.join(''),refs,date,region,checkedAt}
-    const proof={brand:canonicalBrand(party.name),ip_name:canonicalIp(ip.name),region,official}
+    const proof={brand:party?canonicalBrand(party.name):null,ip_name:ip?canonicalIp(ip.name):null,region,official}
     const reason=proposalIssue({...proof,url,title,pub_date:date},[doc],now)
     return reason?{reason}:proof
   }
@@ -109,7 +134,7 @@ export function brandProof(doc,account,now=Date.now()) {
   // 5. 市场：从本活动相关句子取（排除配送地、拍摄地、作品名及「另有活动」等噪声句）。
   const scopeLines=lines.filter(l=>!scopeNoise.test(l))
   const whole=marketOf({body:scopeLines.join('。')})
-  if (whole.marketNote || whole.market==='unknown')
+  if (whole.marketNote)
     return {brand,ip_name,reason:'本场活动市场不明'}
   const region=whole.market
   const conflict=scopeLines.some(s=>{
@@ -127,4 +152,17 @@ export function brandProof(doc,account,now=Date.now()) {
   const proof={brand,ip_name,region,official,...(wave?{wave}:{}),...(theme?{theme}:{})}
   const reason=proposalIssue({...proof,url,title,pub_date:date},[doc],now)
   return reason?{brand,ip_name,reason}:proof
+}
+
+// 线索与渠道账号只有通过本帖身份和正文双重核验才可签发。
+export function brandProof(doc,account,now=Date.now()) {
+  const result=brandProofInternal(doc,account,now)
+  if (!['lead','channel'].includes(account?.role)) return result
+  if (result.official && verifiedBody(doc.recognition) && classifyPublisher(account,{post:doc}).verified && !/已撤回/.test(sceneText(doc.body,doc.recognition))) return result
+  const support=!result?.reason && result.brand && result.ip_name ? {
+    kind:'brand-post-support', brand:result.brand, ip_name:result.ip_name,
+    region:result.region, url:doc.url, date:doc.date, quote:result.official?.quote,
+  } : undefined
+  const {official,...rest}=result??{}
+  return {...rest, ...(support?{support}:{}), reason:result?.reason||'账号仅作辅助证据，不能单独证明发布主体'}
 }

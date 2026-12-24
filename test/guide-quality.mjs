@@ -25,7 +25,7 @@ assert.equal(validPhoto(bad.replace('origin_','small_')),false)
 assert.equal(validPhoto('javascript:alert(1)'),false)
 const blank=current({...base,image_url:bad})
 assert.equal(blank.image_url,'')
-assert.equal(show(blank),false)
+assert.ok(show(blank))  // 召回优先：坏图被剥后仍进推荐（前端生成封面兜底）
 assert.equal(blank.cloudId,12)  // 无图条目仍可按原分享 ID 打开。
 const fallback='https://example.test/second.jpg'
 const details=[{collab_id:12,state:'published',images:[bad,good,good,fallback]}]
@@ -35,12 +35,12 @@ const failed=new Set([good])
 assert.deepEqual(availablePhotos(album,failed),[fallback])
 assert.ok(show(album,failed))
 failed.add(fallback)
-assert.equal(show(album,failed),false)
+assert.ok(show(album,failed))  // 召回优先：全部图片失败仍进推荐
 const local='covers/news.jpg'
 assert.deepEqual(availablePhotos(album,failed,local),[local])
 failed.add(local)
 assert.deepEqual(availablePhotos(album,failed,local),[])
-assert.equal(show(current({...base,image_url:null},[{...details[0],state:'withheld'}])),false)
+assert.ok(show(current({...base,image_url:null},[{...details[0],state:'withheld'}])))  // 召回优先：无图且扩展撤回仍进推荐
 
 const stale={...base,pub_date:'2026-11-03',end_date:'2027-01-01'}
 assert.equal(show(current(stale)),false)

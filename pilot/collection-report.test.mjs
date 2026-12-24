@@ -19,6 +19,15 @@ function filesOf(r) {
   return out
 }
 
+test('封面日报分开列出候选、归属、待核原因与回读，不把实测当作入库',()=>{
+  const files={'covers.json':[{stage:'new',candidates:[{},{}],cover:{sameEvent:true}},
+    {stage:'gap',candidates:[{}],reason:'待复核是否同场'},{stage:'new',candidates:[],reason:'图片直链未通过'}]}
+  const summary=collectionSummary('2026-12-23-images',files,{now})
+  const photos=summary.experience.photos
+  assert.deepEqual([photos.candidates,photos.withCandidates,photos.verified,photos.added,photos.filled],[3,2,1,null,null])
+  assert.match(renderSummaryMd(summary),/待复核是否同场 1/)
+})
+
 test('B8整改·日报：删 change-receipts 不再报完成，标未知', async t => {
   const r = await rehearsal(t, { recognize: true, id: '2026-12-23-rpt1', count: 3 })
   await r.run('apply-changes')
@@ -216,8 +225,10 @@ test('二次整改#7：云写入离线模拟明确 0；真实模型无证据标�
 test('B9 · 自动日报只接受同批封签、独立回读及云回执三者一致的写入数', async t => {
   const id = '2026-12-23-daily221500'
   // 离线演练云端文件协议，所有输入由内存库与合成源产生。
-  const r = await rehearsal(t, { id, count: 3, recognize: false })
+  const r = await rehearsal(t, { id, count: 3 })
   await r.run('apply-changes')
+  // 只在日报输入中模拟正式识别标记，写入和回读使用原始模拟批次。
+  r.get('recognition').mode = 'deepseek'
   const check = r.get('change-check')
   assert.ok(check.complete && check.actual > 0)
   const cloud = { batch: id, status: 'success', planDigest: check.planDigest, receiptDigest: check.receiptDigest,
@@ -253,8 +264,9 @@ test('B9 · 自动日报只接受同批封签、独立回读及云回执三者�
   assert.equal(mock.cost.realCloudWrites, 0)
 
   const repeat = '2026-12-23-daily221501'
-  const r2 = await rehearsal(t, { id: repeat, count: 0, recognize: false, db: r.db })
+  const r2 = await rehearsal(t, { id: repeat, count: 0, db: r.db })
   await r2.run('apply-changes')
+  r2.get('recognition').mode = 'deepseek'
   const zero = r2.get('change-check')
   assert.equal(zero.status, 'zero')
   const complete = { ...filesOf(r2), 'cloud-receipts.json': { batch: repeat, status: 'success',

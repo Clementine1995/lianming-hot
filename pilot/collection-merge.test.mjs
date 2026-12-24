@@ -34,7 +34,8 @@ function makeModel(docs) {
     if (!p) return 2000000
     const { stage, documents } = JSON.parse(JSON.parse(p).messages[1].content)
     const results = documents.map(d => {
-      const x = docs.find(x => x.title === d.title) ?? docs.find(x => JSON.stringify(d).includes(x.brand))
+      // 国内与海外报道同题，正文响应必须按实际输入区分。
+      const x = docs.find(x => x.title === d.title && (stage==='title' || d.sentences.some(([,line])=>line.includes(x.scope))))
       const refs = stage === 'title' ? [0] : [1]
       const base = { docId: d.docId, type: 'collab',
         participants: [{ name: x.brand, role: 'brand', refs }, { name: x.ip, role: 'ip', refs }],

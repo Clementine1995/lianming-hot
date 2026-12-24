@@ -85,7 +85,8 @@ export function availablePhotos(item, failed, localCover = '') {
 export function recommendable(item, hasPhoto, preview = false) {
   if (item.pending || item.omit || item.status.ended || item.status.old) return false
   if (preview && !Object.hasOwn(item,'tier')) return true
-  return item.tier === 'featured' && hasPhoto
+  // 召回优先：无封面也进推荐（前端渐变兜底），封面降为事后增强；tier 仍区分新鲜/归档。
+  return item.tier === 'featured'
 }
 
 // 盘点中的每个 #dN 都是独立原文，其他报道不得用搜索摘要填充。

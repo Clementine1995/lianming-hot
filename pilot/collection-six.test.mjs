@@ -1,5 +1,5 @@
 // B8 二次整改 · 验收手册 §4 第178行固定六网址案例的真实端到端。
-// 旧库已有活动甲（喜茶×原神，id1）。本次 6 网址：1 读取失败、1 仅未核图、4 完整正文
+// 旧库已有活动甲（喜茶×原神，id1）。本次 6 网址：1 读取失败、1 缺图有官宣、4 完整正文
 // （2 篇共同证明新活动乙、1 篇给甲补商品+来源、1 篇普通代言）。
 // 从合成原始输入经实际采集→模拟识别→核验→匹配→规划→受保护写入→独立回读→日报生成。
 // 禁止手工构造最终 create/append 操作再调统计函数冒充端到端；商品审核保护不取消。
@@ -14,7 +14,7 @@ import { collectionSummary } from './report.mjs'
 const S = 'https://socialbeta.com/campaign/'
 const date = '2026-12-23'
 
-// 六网址规格：4 完整正文（乙两稿+甲补商品+代言）、1 仅未核图（缺商品与市场依据）、1 读取失败。
+// 六网址规格：4 完整正文（乙两稿+甲补商品+代言）、1 缺图有官宣（缺商品与市场依据）、1 读取失败。
 // 代言稿使用符合实际语义的正文（出任代言人，非联名），模型判 non_collab。
 const specs = [
   { url: S + '10001', fail: true, title: '甲品牌 × 《某IP》 联名官宣', brand: '甲品牌', ip: '某IP' },
@@ -49,7 +49,7 @@ function makeSource({ denial = false } = {}) {
   return { site, sourceId, date, docs: specs, read, collect }
 }
 
-// 模拟模型按网址精确返回受控场景：代言稿 non_collab；仅未核图稿 collab 但缺商品/市场依据。
+// 模拟模型按网址精确返回受控场景：代言稿 non_collab；缺图有官宣稿 collab 但缺商品/市场依据。
 function makeModel() {
   return { key: () => 'fake', send: async (_, p) => {
     if (!p) return 2000000
@@ -84,31 +84,33 @@ function filesOf(r) {
   return out
 }
 
-test('B8二次整改·六网址：建档1/更新1/仅补来源0/待补图1/非合作1/失败1，未审核商品不入库', async t => {
+test('B8二次整改·六网址：建档2/更新1/仅补来源0/待补图1/非合作1/失败1，未审核商品不入库', async t => {
   const r = await rehearsal(t, { recognize: true, id: '2026-12-23-six1', source: makeSource(), model: makeModel() })
   await r.run('apply-changes')
 
-  // 上游：6 网址均尝试，1 读取失败、1 仅未核图。
+  // 上游：6 网址均尝试，1 读取失败、1 缺图有官宣。
   const raw = r.get('raw').items
   assert.equal(raw.length, 6)
   assert.equal(raw.filter(x => x.unavailable).length, 1)
   assert.ok(raw.find(x => x.url === S + '10001').unavailable)
 
-  // 决策：乙两稿新建并聚合，甲同场追加；代言与仅未核图在准入层排除/待补，不正式写入。
+  // 决策：乙两稿新建并聚合，甲同场追加；代言排除，缺图官宣保留基础记录。
   const matches = r.get('matches')
   assert.equal(matches.find(m => m.doc.url === S + '10005').decision, 'same')
-  assert.deepEqual(matches.filter(m => m.decision === 'new').map(m => m.doc.url).sort(), [S + '10003', S + '10004'])
+  assert.deepEqual(matches.filter(m => m.decision === 'new').map(m => m.doc.url).sort(), [S + '10002', S + '10003', S + '10004'])
   const skipped = r.get('admission').skipped
-  assert.ok(skipped.some(s => s.url === S + '10002'), '仅未核图应待补，不写入')
+  const basic = r.get('admission').items.find(x=>x.base.url===S+'10002').base
+  assert.equal(basic.region,'unknown')
+  assert.equal(basic.image_url,null)
   assert.ok(skipped.some(s => s.url === S + '10006'), '代言应被排除，不写入')
-  assert.ok(!r.get('changes').some(c => (c.sources || []).some(s => s.url === S + '10002' || s.url === S + '10006')))
+  assert.ok(!r.get('changes').some(c => (c.sources || []).some(s => s.url === S + '10006')))
 
-  // 变更：仅 1 个 create（乙，2 来源）+ 1 个 append（甲，补商品+来源）。
+  // 变更：2 个 create（乙两稿和缺图官宣）+ 1 个 append（甲，补商品+来源）。
   const changes = r.get('changes')
   const creates = changes.filter(c => c.kind === 'create')
   const appends = changes.filter(c => c.kind === 'append')
-  assert.equal(creates.length, 1)
-  assert.deepEqual(creates[0].sources.map(s => s.url).sort(), [S + '10003', S + '10004'])
+  assert.equal(creates.length, 2)
+  assert.deepEqual(creates.find(c=>c.sources.length===2).sources.map(s => s.url).sort(), [S + '10003', S + '10004'])
   assert.equal(appends.length, 1)
   assert.ok(appends[0].sources.some(s => s.url === S + '10005'))
   assert.ok(appends[0].products.some(p => p.name === '冬雪礼盒'), '商品提案在私有变更中保留')
@@ -117,30 +119,30 @@ test('B8二次整改·六网址：建档1/更新1/仅补来源0/待补图1/非�
   assert.deepEqual(await q(r.db, 'SELECT product FROM collab_products WHERE collab_id=1'), [],
     '未经独立审核的商品不得写入 collab_products')
 
-  // 存储：独立回读，计划=实际，新增1/更新1/来源3/商品0（商品待核未入关系表）。
+  // 存储：独立回读，计划=实际，新增2/更新1/来源4/商品0（商品待核未入关系表）。
   const check = reconcileEvidence({ before: r.before, plan: r.get('change-plan'),
     receipts: r.get('change-receipts'), after: r.get('change-after'), now })
   assert.equal(check.complete, true)
-  assert.deepEqual(check.countPlan, { inserted: 1, filled: 1, sources: 3, products: 0 })
+  assert.deepEqual(check.countPlan, { inserted: 2, filled: 1, sources: 4, products: 0 })
   assert.deepEqual(check.countActual, check.countPlan)
 
   // 日报正确区分六类：建档/更新/仅补来源/待补图/非合作/失败。
   const s = r.get('collection-summary')
   assert.equal(s.execution.conclusion, 'complete')
-  assert.deepEqual(s.storage.countActual, { inserted: 1, filled: 1, sources: 3, products: 0 })
-  assert.deepEqual(s.decisions.changes, { create: 1, append: 1 })   // 建档1、更新1
-  assert.deepEqual(s.decisions.matches, { new: 2, same: 1 })
+  assert.deepEqual(s.storage.countActual, { inserted: 2, filled: 1, sources: 4, products: 0 })
+  assert.deepEqual(s.decisions.changes, { create: 2, append: 1 })   // 建档2、更新1
+  assert.deepEqual(s.decisions.matches, { new: 3, same: 1 })
   assert.equal(s.read.failed, 1)                                    // 失败1（10001）
   // 待补图(10002)与非合作(10006)在准入跳过中按不同原因区分；10004/10005 为同场聚合的重复待比。
   const sk = r.get('admission').skipped
-  assert.equal(sk.find(x => x.url === S + '10002').reason, '待核、冲突、已结束或撤回')        // 待补图1
-  assert.equal(sk.find(x => x.url === S + '10006').reason, '主记录身份、地区、日期或分类不明')  // 非合作1
-  assert.equal(Object.values(s.decisions.skipped).reduce((a, b) => a + b, 0), 5)
+  assert.ok(!sk.some(x => x.url === S + '10002'))
+  assert.equal(sk.find(x => x.url === S + '10006').reason, '明确无关，无相反线索')
+  assert.equal(Object.values(s.decisions.skipped).reduce((a, b) => a + b, 0), 4)
   assert.equal(s.decisions.nonCollab, 1)
   const endorsement = r.get('recognition').items.find(i => i.url === S + '10006')
   assert.equal(endorsement.title.status, 'recognized')
   assert.equal(endorsement.body.status, 'skipped')
-  assert.equal(s.experience.pendingReview, 4)
+  assert.equal(s.experience.pendingReview, 3)
 
   // 同输入完整重跑：新增/更新/来源均零增量。
   const r2 = await rehearsal(t, { recognize: true, id: '2026-12-23-six2', db: r.db, source: makeSource(), model: makeModel() })
@@ -177,7 +179,7 @@ test('B8二次整改·六网址：独立模拟审核后冬雪礼盒29元写入 c
   const rows = await q(r.db, "SELECT collab_id, product->>'name' AS name, product->>'priceText' AS price FROM collab_products WHERE collab_id=1")
   assert.deepEqual(rows, [{ collab_id: 1, name: '冬雪礼盒', price: '29元' }], '独立审核后商品成功写入关系表')
   const check = r.get('change-check')
-  assert.deepEqual(check.countActual, { inserted: 1, filled: 1, sources: 3, products: 1 })
+  assert.deepEqual(check.countActual, { inserted: 2, filled: 1, sources: 4, products: 1 })
   assert.equal(r.get('collection-summary').storage.countActual.products, 1)
 
   // 已审核输入完整重跑：零增量，关系表不重复。
@@ -193,7 +195,7 @@ test('B8二次整改·六网址：仅收乙回执经真实对账，甲更新未�
   await r.run('apply-changes')
   const plan = r.get('change-plan'), before = r.before, after = r.get('change-after'), receipts = r.get('change-receipts')
   // 仅确认乙新建回执（排除甲追加），重新封签后走真实 reconcileEvidence，而非过滤计划数组。
-  const createOp = plan.operations.find(o => o.kind !== 'append')
+  const createOp = plan.operations.find(o => o.sources.length===2)
   const partial = receiptFile(plan, receipts.receipts.filter(x => x.operation_id === createOp.operation_id))
   const check = reconcileEvidence({ before, plan, receipts: partial, after, now })
   assert.equal(check.countPlan.filled, 1, '计划更新 1')

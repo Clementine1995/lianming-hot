@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { PGlite } from '@electric-sql/pglite'
 import { collisions,planAdmissions,projectFingerprint,tierFor } from './admission.mjs'
 import { fingerprint } from '../src/collect.js'
+import { bodyInput } from './recognition-protocol.mjs'
+import { hash } from './store.mjs'
 const date='2026-12-19',readAt=date+'T01:02:00Z',now=Date.parse(readAt),batch=date+'-audit'
 function proposal(id='1') {
   const url='https://socialbeta.com/campaign/101'+id
@@ -19,9 +21,18 @@ const prior={...proposal('old'),id:1,tier:'archive',created_at:readAt,region_sco
 const article=r=>({url:r.url,title:r.title,date:r.pub_date,checkedAt:readAt,public:true,
   body:r.brand+'与'+r.ip_name+'正式推出联名陶瓷杯。'})
 const poolFor=proposed=>({batch,proposed,items:proposed.map(article)})
-const draft=(proposed,items=proposed.map(article))=>planAdmissions({readAt,items:[prior]},{batch,proposed,items},now)
+const draft=(proposed,items=proposed.map(article))=>planAdmissions({local:true,readAt,items:[prior]},{batch,proposed,items},now)
 
-test('只为核实且时效有效的记录分级。缺实测封面降级，媒体、待核、猜测、伪日期不写入',()=>{
+test('管理快照单独重算准入时，即使附带官宣和原文也不能跳过正文识别',()=>{
+  for (const snapshot of [{schemaVersion:2,access:'management',readAt,items:[prior]},
+    {readAt,items:[prior],detailsAvailable:true,details:[]}]) {
+    const plan=planAdmissions(snapshot,poolFor([proposal()]),now)
+    assert.equal(plan.items.length,0)
+    assert.match(plan.skipped[0].reason,/正文识别/)
+  }
+})
+
+test('只为核实且时效有效的记录分级。缺封面/纯游戏联动不降级，媒体、待核、猜测、伪日期不写入',()=>{
   const good=proposal(),o=good.official
   const invalid=[{pending:true},{conflict:true},{withdrawn:true},{ended:true},{title:'网传联名'},
     {official:null},{official:{...o,quote:'两家公司已合作'}},{official:{...o,url:good.url}},
@@ -30,7 +41,9 @@ test('只为核实且时效有效的记录分级。缺实测封面降级，媒�
     {official:{...o,end:{date:'2026-12-18',kind:'final',quote:'活动结束于2026年12月18日',url:o.url}}}]
   for (const patch of invalid) assert.equal(draft([{...good,...patch}]).items.length,0,JSON.stringify(patch))
   const result=draft([good,{...proposal('2'),cover:undefined},{...proposal('3'),cover:good.cover}])
-  assert.deepEqual(result.items.map(x=>x.base.tier),['featured','archive','archive'])
+  // 召回优先：缺实测封面不再降级，三条均 featured；封面未核验仍 image_url=null（事后补）。
+  assert.deepEqual(result.items.map(x=>x.base.tier),['featured','featured','featured'])
+  assert.equal(result.items[1].base.image_url,null)
   assert.equal(result.items[2].base.image_url,null)
   assert.equal(tierFor({pub_date:'2026-09-01',image_url:'img'},{date,guideVerified:true},date).tier,'archive')
   assert.equal(draft([{...good,start_date:'2027-02-20',date_source:'推断'}]).items[0].base.start_date,null)
@@ -58,14 +71,14 @@ test('PostgreSQL 逐条计划只接受基线和已成功前缀，不重复、不
   const items=(await db.query('SELECT * FROM collabs')).rows
   const a=proposal()
   a.official.start={kind:'start',url:a.official.url,quote:'2026年12月20日正式开售',date:'2026-12-20'}
-  const plan=planAdmissions({readAt,items},poolFor([a,{...proposal('2'),cover:null}]),now)
+  const plan=planAdmissions({local:true,readAt,items},poolFor([a,{...proposal('2'),cover:null}]),now)
   const [first,second]=plan.items.map(x=>x.sql)
   assert.doesNotMatch(first,/brand.example.org|已核官宣/)
   assert.equal((await db.query(second)).rows.length,0)
   assert.equal((await db.query(first)).rows.length,1)
   assert.equal((await db.query(first)).rows.length,0)
   assert.equal((await db.query(second)).rows.length,1)
-  assert.deepEqual((await db.query('SELECT tier FROM collabs WHERE id>1 ORDER BY id')).rows.map(x=>x.tier),['featured','archive'])
+  assert.deepEqual((await db.query('SELECT tier FROM collabs WHERE id>1 ORDER BY id')).rows.map(x=>x.tier),['featured','featured'])
 })
 
 test('正式活动期只认对应动作的明确日期，拒绝局部截止、错位日期、冲突和整场终止',()=>{
@@ -114,9 +127,54 @@ test('问句、非实物游戏联动、繁中、日语与纯授权均可用公�
     assert.equal(report.items.length,1,JSON.stringify(report.skipped))
     assert.equal(report.items[0].base.collab_type,r.collab_type)
     if (body.includes('皮肤')) {
-      assert.equal(report.items[0].base.tier,'archive')
-      assert.match(report.items[0].reason.join(' '),/仅游戏内/)
+      // 召回优先：纯游戏联动也收，不再因虚拟降级 archive。
+      assert.equal(report.items[0].base.tier,'featured')
       assert.equal(draft([{...r,title:title+'？'}],[{...article(r),title:title+'？',body}]).items.length,0)
     }
   }
+})
+
+// 召回优先回归：品牌×品牌、多方、市场未知、无封面经识别报道即可入库（无需 checks.json 一手签发）。
+// 此前这些会被 sceneIssue 的「恰好 1 brand+1 ip」、市场必核与封面降级闸挡掉。
+function recognized(r,scene,body){
+  const x={url:r.url,title:r.title,date:r.pub_date,checkedAt:readAt,public:true,nativeReport:true,body}
+  x.recognition={status:'recognized',inputHash:hash(bodyInput(x)),docId:scene.docId,version:'v1',results:[scene]}
+  return x
+}
+const sceneFor=participants=>({docId:'d1',fragmentId:'s1',type:'collab',participants,
+  announcement:'reported',issuer:{name:participants[0].name,refs:[1]},market:'unknown',
+  products:[{name:'联名T恤',refs:[1]}],events:[],conflicts:[],missing:[]})
+const relay=(id,brand,ip_name,title,participants,body)=>{
+  const r={url:'https://socialbeta.com/campaign/20'+id,title,brand,ip_name,
+    source:'SocialBeta',pub_date:date,region:'cn',category:'fashion',brand_track:'food'}
+  return {r,x:recognized(r,sceneFor(participants),body)}
+}
+const draftOne=({r,x})=>planAdmissions({readAt,items:[prior]},{batch,proposed:[r],items:[x]},now)
+
+test('品牌×品牌（瑞幸×优衣库）经识别报道入库，无封面/市场未知不阻断',()=>{
+  const body='瑞幸与优衣库正式推出联名T恤。'
+  const plan=draftOne(relay('01','瑞幸','优衣库','瑞幸 × 优衣库 联名T恤',
+    [{name:'瑞幸',role:'brand',refs:[1]},{name:'优衣库',role:'brand',refs:[1]}],body))
+  assert.equal(plan.items.length,1,JSON.stringify(plan.skipped))
+  assert.equal(plan.items[0].base.brand,'瑞幸')
+  assert.equal(plan.items[0].base.ip_name,'优衣库')
+  assert.equal(plan.items[0].base.tier,'featured')
+  assert.equal(plan.items[0].base.image_url,null)
+})
+
+test('三方联名（品牌×品牌×IP）任意角色组合可入库',()=>{
+  const body='瑞幸与优衣库携手星屿城正式推出联名T恤。'
+  const plan=draftOne(relay('02','瑞幸','优衣库','瑞幸 × 优衣库 × 星屿城 联名T恤',
+    [{name:'瑞幸',role:'brand',refs:[1]},{name:'优衣库',role:'brand',refs:[1]},{name:'星屿城',role:'ip',refs:[1]}],body))
+  assert.equal(plan.items.length,1,JSON.stringify(plan.skipped))
+  assert.equal(plan.items[0].base.tier,'featured')
+})
+
+test('识别市场 unknown 放行；参与方不足或同名仍待核',()=>{
+  const body='瑞幸与优衣库正式推出联名T恤。'
+  const parts=[{name:'瑞幸',role:'brand',refs:[1]},{name:'优衣库',role:'brand',refs:[1]}]
+  assert.equal(draftOne(relay('03','瑞幸','优衣库','瑞幸 × 优衣库 联名T恤',parts,body)).items.length,1)
+  // 只有一个参与方 → 不足，不入库。
+  const single=relay('04','瑞幸','瑞幸','瑞幸联名上新',[{name:'瑞幸',role:'brand',refs:[1]}],body)
+  assert.equal(draftOne(single).items.length,0)
 })

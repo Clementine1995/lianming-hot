@@ -167,7 +167,8 @@ test('同批拟新增跨源碰撞不得送审，未核图仅作归档',async()=>
   put('materials',{batch,items:[]})
   const report=await run('plan')
   assert.deepEqual([report.planned,report.selected,report.targets],[1,1,2])
-  assert.equal(get('admission').items[0].base.tier,'archive')
+  // 召回优先：未核图不再降级 archive（同指纹跨源仍去重，只入一条）。
+  assert.equal(get('admission').items[0].base.tier,'featured')
   assert.match(get('review').coverage.results[1].reason,/重复/)
 })
 
@@ -220,7 +221,8 @@ test('可先查看候选再冻结，离线导入不访问站点和图片，禁�
   await b.scan()
   const plan=await b.run('plan','--no-images')
   assert.equal(plan.provenCovers,0)
-  assert.equal(b.get('admission').items[0].base.tier,'archive')
+  // 召回优先：--no-images 缺封面仍入库且 featured。
+  assert.equal(b.get('admission').items[0].base.tier,'featured')
   assert.equal((await b.run('apply-local')).actual.inserted,1)
   assert.deepEqual(b.access,[])
 })
@@ -259,14 +261,15 @@ test('B3 · 独立开关、免费回退和识别后冻结，商品审核不再�
   options.model.send=async (_,p)=>{
     if (!p) return 1000000
     requests.push(p)
-    const {stage,documents:[{docId}]}=JSON.parse(JSON.parse(p).messages[1].content)
+    const {stage,recheck,documents:[{docId}]}=JSON.parse(JSON.parse(p).messages[1].content)
     const refs=stage==='title'?[0]:[1]
     const r={docId,type:'collab',participants:[{name:brand,role:'brand',refs},{name:ip_name,role:'ip',refs}],
       announcement:'reported',market:'unknown',...(stage==='title'?{needsBody:false}:
-        {products:[{name:'联名陶瓷杯',priceText:'29元',refs:[2]}]})}
+        {issuer:recheck?{name:brand,refs:[1]}:null,products:[{name:'联名陶瓷杯',priceText:'29元',refs:[2]}]})}
     return {usage:{input:100,hit:0,output:60},rows:[{schemaVersion:1,stage,results:[r]}]}
   }
   assert.equal((await run('recognize')).calls,2)
+  assert.equal(get('recognition').summary.recheck.fresh,0)
   put('checks',{batch,items:[row(get('recognition-queue')[0].version)]})
   const planned=await run('plan','--no-images')
   assert.deepEqual([planned.planned,planned.selected,planned.reviewed],[1,1,1])

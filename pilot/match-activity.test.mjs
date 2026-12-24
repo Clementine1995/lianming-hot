@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import { hash } from './store.mjs'
 import {
-  buildCandidateIndex, resolveParties, retrieveCandidates, matchActivity, planActivities, collectIncoming,
+  buildCandidateIndex, resolveParties, retrieveCandidates, matchActivity, planActivities, collectIncoming, offerKeys,
 } from './match-activity.mjs'
 
 // ──────────────────────────────────────────────────────────────────────
@@ -53,6 +53,35 @@ function incoming({ url, brand = '新雨茶馆', ip = '风灯邮局', theme = nu
 
 // ──────────────────────────────────────────────────────────────────────
 // 候选索引与检索
+test('同组合缺依据不靠相同键合并，未知市场不能串联两个市场',()=>{
+  const a=incoming({url:'https://a.example/1'}),b=incoming({url:'https://b.example/2'})
+  const run=rows=>planActivities(rows,v2Snapshot([]))
+  assert.ok(run([a,b]).changes.every(c=>c.sources.length<=1))
+  const c=incoming({url:'https://c.example/3',market:'overseas'})
+  b.scene.market='unknown'
+  for (const x of [a,b,c]) x.scene.theme={text:'冬雪系列'}
+  for (const rows of [[a,b,c],[c,a,b]]) {
+    const r=run(rows)
+    assert.equal(r.changes.filter(x=>x.kind==='create').length,2)
+    assert.equal(r.matches.find(x=>x.doc.url===b.url).decision,'ambiguous')
+  }
+})
+
+test('不同渠道的预告和正式发布可按同一商品优惠归场，不推导活动期',()=>{
+  const post=(id,name,priceText='59.9元')=>incoming({url:'https://'+id+'.example/1',market:'unknown',
+    products:[{name,priceText,limits:['会员凭券'],method:'购买',refs:[1]}],
+    events:[{kind:'sale',scope:name,raw:'12/11-12/16',date:null,refs:[1]}]})
+  const a=post('a','联名全家桶'),b=post('b','快乐全家桶')
+  b.launched=true
+  const [change]=planActivities([a,b],v2Snapshot([])).changes
+  assert.equal(change.sources.length,2)
+  assert.equal(change.filled.url,b.url)
+  assert.equal(change.filled.end_date,undefined)
+  const history=v2Snapshot([{id:1,url:a.url,brand:'新雨茶馆',ip_name:'风灯邮局'}])
+  history.relations.collab_sources.push({collab_id:1,original_url:a.url,published_on:a.date,evidence:{offers:offerKeys(a.scene)}})
+  assert.equal(planActivities([b],history).matches[0].decision,'same')
+  assert.ok(planActivities([a,post('b','快乐全家桶','29元')],v2Snapshot([])).changes.every(c=>c.sources.length<=1))
+})
 // ──────────────────────────────────────────────────────────────────────
 
 test('B6 · 多维度候选检索：主链接、参与方集合、子集、主题、波次、商品均可召回', () => {
@@ -345,7 +374,7 @@ test('B6 · collectIncoming 从准入产物构造场次单元，含 admitted 与
     participants: [{ name: '甲', role: 'brand' }, { name: '乙', role: 'ip' }],
     announcement: 'claimed', theme: null, wave: null, market: 'cn', products: [], events: [], conflicts: [] }
   const input = { batch: 'b', items: [{ url: 'https://a.example/1', date: '2026-12-20',
-    recognition: { docId: 'd1', version: 'v1', results: [scene] } }] }
+    recognition: { status: 'recognized', docId: 'd1', version: 'v1', results: [scene] } }] }
   const admission = { items: [{ base: { url: 'https://a.example/1', start_date: '2026-12-24' }, startScope: '陶瓷杯' }], skipped: [] }
   const inc = collectIncoming({ input, admission, pool: {} })
   assert.equal(inc.length, 1)
@@ -367,7 +396,7 @@ test('B6 · makeMatch 从准入与快照生成 matches/changes（接入 pipeline
     announcement: 'claimed', theme: { text: '冬雪系列' }, wave: null, market: 'cn',
     products: [{ name: '陶瓷杯' }], events: [], conflicts: [] }
   const input = { batch: '2026-12-20-x', items: [{ url: 'https://media.example/a', date: '2026-12-20',
-    recognition: { docId: 'd1', version: 'v1', results: [scene] } }] }
+    recognition: { status: 'recognized', docId: 'd1', version: 'v1', results: [scene] } }] }
   const admission = { items: [{ base: { url: 'https://media.example/a', brand: '新雨茶馆', ip_name: '风灯邮局', region: 'cn' } }], skipped: [] }
   const { matches, changes } = makeMatch({ input, admission, pool: {}, before }, Date.parse('2026-12-20T12:00:00Z'))
   assert.equal(matches[0].decision, 'same')
@@ -454,7 +483,7 @@ test('B6整改 · 证据不足的已确认内容 → hold，不生成 create/app
     participants: [{ name: '新雨茶馆', role: 'brand' }, { name: '风灯邮局', role: 'ip' }],
     announcement: 'claimed', theme: null, wave: null, market: 'cn', products: [], events: [], conflicts: [] }
   const input = { batch: 'b', items: [{ url: 'https://lead.example/1', date: '2026-12-20',
-    recognition: { docId: 'd1', version: 'v1', results: [scene] } }] }
+    recognition: { status: 'recognized', docId: 'd1', version: 'v1', results: [scene] } }] }
   // 渠道账号 / 线索账号 / 市场待核：admission 拒绝，证据不足 → 不建新、不补充。
   for (const reason of ['渠道上新，须补品牌或版权方依据', '缺本日核实的一手依据、双方或活动市场', '本场市场待核']) {
     const admission = { items: [], skipped: [{ url: 'https://lead.example/1', reason }] }
@@ -478,7 +507,7 @@ test('B6整改 · 旧查重跳过（重复或同组合待比）不拦截真实�
     announcement: 'claimed', theme: { text: '冬雪系列' }, wave: null, market: 'cn',
     products: [{ name: '陶瓷杯' }], events: [], conflicts: [] }
   const input = { batch: 'b', items: [{ url: 'https://media.example/a', date: '2026-12-20',
-    recognition: { docId: 'd1', version: 'v1', results: [scene] } }] }
+    recognition: { status: 'recognized', docId: 'd1', version: 'v1', results: [scene] } }] }
   const admission = { items: [], skipped: [{ url: 'https://media.example/a', reason: '重复或同组合待比' }] }
   const inc = collectIncoming({ input, admission, pool: {} })
   const r = planActivities(inc, snap, { batch: 'p1b' })
@@ -497,7 +526,7 @@ test('B6整改 · makeMatch（pipeline 入口）证据不足不生成 create', a
     participants: [{ name: '新雨茶馆', role: 'brand' }, { name: '风灯邮局', role: 'ip' }],
     announcement: 'claimed', theme: null, wave: null, market: 'cn', products: [], events: [], conflicts: [] }
   const input = { batch: '2026-12-20-x', items: [{ url: 'https://lead.example/1', date: '2026-12-20',
-    recognition: { docId: 'd1', version: 'v1', results: [scene] } }] }
+    recognition: { status: 'recognized', docId: 'd1', version: 'v1', results: [scene] } }] }
   const admission = { items: [], skipped: [{ url: 'https://lead.example/1', reason: '本场市场待核' }] }
   const { matches, changes } = makeMatch({ input, admission, pool: {}, before }, Date.parse('2026-12-20T12:00:00Z'))
   assert.equal(matches[0].decision, 'hold')
@@ -797,4 +826,32 @@ test('B6 版本追溯 · 同范围限制不一致时单独待核，缺失或一�
   const valid = product([make('v1', []), make('v2', ['限一件', '仅线上']), make('v3', ['仅线上', '限一件'])])
   assert.deepEqual(valid.limits, ['仅线上', '限一件'])
   assert.equal(valid.pending, undefined)
+})
+
+test('R6 型号与系列总览逐一对应，缺依据、异期和境外专场不跟随',()=>{
+  const unit=(i,text,options={})=>({...incoming({url:'https://a.example/'+i,market:'unknown',...options}),text})
+  const anchor=unit(1,'联名系列包括主板 M8000PROSHINING12345、鼠标、键盘、耳机、显示器和迷你主机。')
+  const board=unit(2,'主板 M8000 PRO SHINING12345 开售')
+  const kit=unit(3,'显示器、键盘、耳机和鼠标')
+  const weak=unit(4,'仅有耳机')
+  const old=unit(5,kit.text,{date:'2026-08-01'})
+  const market=unit(6,kit.text,{market:'overseas'})
+  const rows=[anchor,board,kit,weak,old,market]
+  for (const list of [rows,rows.toReversed()]) {
+    const group=planActivities(list,v2Snapshot([])).changes.find(c=>c.kind==='create' && c.sources.some(s=>s.url===anchor.url))
+    assert.deepEqual(group.sources.map(s=>s.url).sort(),rows.slice(0,3).map(s=>s.url))
+  }
+})
+
+test('R6 疑似简称只待比，不写入永久别名，角色冲突不能新增重复记录',()=>{
+  const a=incoming({url:'https://a.example/1',brand:'星河茶铺'})
+  const b=incoming({url:'https://a.example/2',brand:'茶铺'})
+  const c=structuredClone(a)
+  c.url='https://a.example/3'
+  c.scene.participants[0].role='organization'
+  for (const item of [b,c]) {
+    const result=planActivities([a,item],v2Snapshot([]))
+    assert.equal(result.changes.filter(r=>r.kind==='create').length,1)
+    assert(result.matches.some(m=>m.decision==='ambiguous'))
+  }
 })

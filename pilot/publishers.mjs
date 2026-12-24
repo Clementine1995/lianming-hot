@@ -1,4 +1,5 @@
 // 只追溯自采报道直接列出的、由已核实品牌运营的新闻栏目。社交平台账号和任意外链不能自证身份。
+import { BODY_LIMIT } from './collection-schema.mjs'
 import {load} from 'cheerio'
 import {isRumor} from '../src/collect.js'
 import {canonicalBrand} from '../src/dicts.js'
@@ -6,7 +7,7 @@ import {publicImage} from '../src/imgcheck.js'
 import {day} from './store.mjs'
 import {marketOf} from './market.mjs'
 import {inactive,proposalIssue} from './admission.mjs'
-import {citedLines,singleScene} from './recognition-protocol.mjs'
+import {citedLines,singleScene,ownsParty,sentences} from './recognition-protocol.mjs'
 
 export function owner(url,publishers) {
   if (!publicImage(url) || !/^https:\/\/[\w.-]+\/[\w./-]+$/.test(url)) return
@@ -50,7 +51,7 @@ async function readPage(doc,p,read,page) {
     Object.assign(page,{title:heading||body.split('\n')[0],titleOrigin:heading?'官网标题':'官网正文首行',
       body,date:published,public:true})
     if (!day(doc.date) || published>doc.date || Date.parse(doc.date)-Date.parse(published)>7*86400000) return
-    if (body.length>20000 || risk(body)) return
+    if (body.length>BODY_LIMIT || risk(body)) return
     const {market,marketNote}=marketOf({body})
     if (marketNote || market!==p.region) return
     // 同一完整发布句必须在官网和报道里逐字出现，避免把另一个波次的报道套上官宣。
@@ -69,12 +70,14 @@ async function readPage(doc,p,read,page) {
 export function publisherProof(doc,row,now,publishers) {
   if (doc.sourceId==='linked-publisher') {
     const p=owner(doc.url,publishers),scene=singleScene(doc.recognition)
-    if (!p || !doc.via || scene?.announcement!=='claimed' || !scene.issuer ||
-        canonicalBrand(p.brand)!==row.brand || canonicalBrand(scene.issuer.name)!==row.brand ||
-        row.region!==p.region || !scene.marketEvidence?.length) return
-    const {refs,lines}=citedLines({participants:scene.participants,issuer:scene.issuer},doc.body)
+    if (!p || !doc.via || scene?.announcement!=='claimed' ||
+        !(canonicalBrand(p.brand)===row.brand && (scene.issuer?canonicalBrand(scene.issuer.name)===row.brand:scene.participants.some(p=>canonicalBrand(p.name)===row.brand)) ||
+          ownsParty(scene,sentences(doc.body)) && canonicalBrand(scene.publisherRelation.owner)===canonicalBrand(p.brand)) ||
+        row.region!=='unknown' && (row.region!==p.region || !scene.marketEvidence?.length)) return
+    const {refs,lines}=citedLines({participants:scene.participants,issuer:scene.issuer,publisherRelation:scene.publisherRelation},doc.body)
+    if (!scene.issuer && (!/联名|联动|携手|×/.test(lines.join('')) || !/官宣|宣布|推出|上线|发布|开售|开启/.test(lines.join('')))) return
     const official={url:doc.url,date:doc.date,quote:lines.join(''),refs,
-      name:doc.source,region:p.region,action:'已核官宣',checkedAt:doc.checkedAt}
+      name:doc.source,region:row.region,action:'已核官宣',checkedAt:doc.checkedAt}
     if (!proposalIssue({...row,official},[doc],now)) return official
     return
   }

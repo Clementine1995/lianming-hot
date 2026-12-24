@@ -56,8 +56,9 @@ test('数字装扮公告进普通报道，不误报为游戏内联动',async()=>
   const {raw}=await scan(digital(html),digital(tile))
   const {admission}=await plan(raw,{...images,fetchHtml:async()=>digital(html)})
   const [entry]=admission.items
-  assert.equal(entry.base.tier,'archive')
-  assert.deepEqual(entry.reason,['图文公告未证实实体活动或商品'])
+  // 召回优先：纯虚拟/数字装扮也收，不再降级 archive。
+  assert.equal(entry.base.tier,'featured')
+  assert.deepEqual(entry.reason,[])
 })
 
 test('伪造导入、改文、未官宣、过期、海报变更和重复封面均不通过',async()=>{

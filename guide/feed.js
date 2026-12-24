@@ -73,7 +73,7 @@ function latestFirst(a,b,today) {
 export function coverEditions(list,today,hasPhoto) {
   const candidates=[]
   for (const x of list) {
-    if (!recommendable(x,hasPhoto(x)) || publicationIssue(x) || x.calendarOnly || x.campaignDuplicate ||
+    if (!recommendable(x,hasPhoto(x)) || !hasPhoto(x) || publicationIssue(x) || x.calendarOnly || x.campaignDuplicate ||
         x.guideProblem || x.dateWithdrawn || x.shopping?.previewOnly || x.shopping?.recap || buyingGuide(x).length<2) continue
     const start=x.status.events.filter(e=>e.kind==='start' && e.date<=today).at(-1)?.date
     const date=[start,newsDate(x,today)].filter(Boolean).sort().at(-1)

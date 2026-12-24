@@ -1,13 +1,23 @@
 import { officialKey, request, reserve } from '../test/deepseek-guide/model.mjs'
-import { day as validDay, read, save, shanghai } from './store.mjs'
+import { day as validDay, hash, read, save, shanghai } from './store.mjs'
 
-export const cap = 1000000 // 北京时间自然日，全项目共用，单位微元
+export const cap = 1000000 // 北京时间自然日，全项目共用，单位微元（稳态默认 ¥1/天）
+// 补积压（backfill）专用上限：仅显式 backfill:true 时生效，默认 ¥50/天，硬顶 ¥100 防 runaway。
+export const backfillCap = 50000000
+export const backfillMax = 100000000
 export const sum = (list,fn) => list.reduce((n,v)=>n+fn(v),0)
 // deepseek-flash 高峰价。额度占用逐笔向上取整，不把余额变化或估算写成实扣。
 export const estimate = ({input,hit,output}) => (input-hit)*2+hit/25+output*8
 export const yuan = n => +(n/1e6).toFixed(8)
 const committed = row => row.usage ? Math.ceil(estimate(row.usage)) : row.reserved
 export function dailyCap(config) {
+  // 补积压模式：显式开关 + 独立额度，不与稳态 dailyCapMicros 混用；关闭时仍硬钳 ¥1。
+  if (config.backfill === true) {
+    const limit=config.backfillCapMicros??backfillCap
+    if (!Number.isSafeInteger(limit) || limit<cap || limit>backfillMax)
+      throw Error('补积压额度须在 ¥1–¥100 之间（backfillCapMicros 微元）')
+    return limit
+  }
   const limit=config.dailyCapMicros??cap
   if (!Number.isSafeInteger(limit) || limit<0) throw Error('每日模型额度须为非负整数微元')
   return Math.min(cap,limit)
@@ -50,7 +60,15 @@ export function totals(ledger,now=Date.now(),config={}) {
     throw Error('模型账本预留异常，停止付费')
   const date=shanghai(now)
   const daily={date,cap:dailyCap(config),paid:0,pending:0,reserved:0,estimate:0,committed:0,actual:null}
-  for (const row of rows) {
+  let isolated=0
+  for (const [id,row] of Object.entries(entries)) {
+    if (row.isolation!==undefined) {
+      const {isolation,...original}=row
+      if (row.usage!=null || !timestamp(isolation?.at) || Date.parse(isolation.at)<Date.parse(row.at) ||
+          isolation.decision!=='manual-full-reserve' || isolation.digest!==hash([id,original]))
+        throw Error('人工隔离记录与原始请求不符')
+      isolated++
+    }
     if (!timestamp(row.at) || (row.settledAt!==undefined && (!timestamp(row.settledAt) ||
         Date.parse(row.settledAt)<Date.parse(row.at))) ||
         (row.usage!=null && !validUsage(row.usage,row.reserved)))
@@ -62,14 +80,15 @@ export function totals(ledger,now=Date.now(),config={}) {
     if (row.usage) {
       daily.estimate+=estimate(row.usage)
       daily.paid++
-    } else daily.pending++
+    } else if (row.isolation) daily.isolated=(daily.isolated??0)+1
+    else daily.pending++
   }
   daily.estimate=+daily.estimate.toFixed(2)
   daily.remaining=Math.max(0,daily.cap-daily.committed)
   const done = rows.filter(r=>r.usage)
   return {
     daily,
-    paid:done.length, failed:done.filter(r=>r.error).length, pending:rows.length-done.length,
+    paid:done.length, failed:done.filter(r=>r.error).length, pending:rows.length-done.length-isolated,...(isolated?{isolated}:{}),
     reserved:historical+sum(rows,r=>r.reserved), historical,
     estimate:sum(done,r=>estimate(r.usage)),
     input:sum(done,r=>r.usage.input), hit:sum(done,r=>r.usage.hit), output:sum(done,r=>r.usage.output)
@@ -159,7 +178,7 @@ async function processJobs(jobs, live, ledger, {
     if (recognition) {
       // 结构化结果与旧 facts 隔离。绑定在预留时落盘，进程退出后仍可逐篇追溯。
       const object=result.rows?.length===1?result.rows[0]:null
-      result={usage:result.usage,...(object?{object}:{error:'响应结构无效或被截断'})}
+      result={usage:result.usage,...(object?{object,...(recognition.stage==='body'?{responseHash:hash(object)}:{})}:{error:'响应结构无效或被截断'})}
     }
     Object.assign(ledger[id],result,{reserved,at,settledAt})
     persist()

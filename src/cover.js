@@ -119,13 +119,14 @@ export async function articleGallery(item,opts={}) {
   // 让已核实的候选先占用实测名额，避免长文中的其他图片挤掉官方备用。
   const priority=variants=>Math.min(...variants.map(link=>{
     const p=proofs.get(link)
-    return p.sameEvent?(p.kind==='official'?1:0):2
+    return p.sameEvent?(p.kind==='official'?0:1):2
   }))
   for (const row of rows) row.sort((a,b)=>priority([a])-priority([b]))
   rows.sort((a,b)=>priority(a)-priority(b))
-  const tested=new Map()
+  const tested=new Map(),attempted=new Set()
   const images=await gallery(rows,async link=>{
     const {expected,...evidence}=proofs.get(link)
+    if (check) attempted.add(link)
     const prior=opts.offline && opts.digests?.[link]
     const checkedAt=check?at:prior?.checkedAt
     const hash=check?await attempt(check,link,opts):prior?.sha256
@@ -143,6 +144,7 @@ export async function articleGallery(item,opts={}) {
   const list=images.map(u=>tested.get(u))
   const best=list.find(t=>t.sameEvent)
   const cover=best?{url:best.url,article:url,sameEvent:true,sha256:best.sha256,checkedAt:best.checkedAt}:null
-  return {images,candidates:list,failures,cover,reason:cover?null:
+  const repeated=[...Map.groupBy(tested.values(),t=>t.sha256)].filter(([,group])=>group.length>1).map(([sha])=>sha)
+  return {images,repeated,offered:proofs.size,tested:attempted.size,candidates:list,failures,cover,reason:cover?null:
     list.length?'直链通过，待复核是否同场':failures.at(-1)||'没有合格图片'}
 }

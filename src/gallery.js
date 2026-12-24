@@ -57,7 +57,8 @@ export function candidates(html, type, url) {
   if (ref && (!URL.canParse(ref,url) || articleIdentity(new URL(ref,url).href)!==articleIdentity(article.href))) return []
   const juksy = article.hostname === 'www.juksy.com' && article.pathname.match(/^\/article\/(\d+)$/)
   const body = type === 'search' && portalBodies[new URL(url).hostname]
-  const root = $(body || selectors[type]).first()
+  const campaign = type.startsWith('socialbeta') && $('.cont_cam').length
+  const root = $(campaign ? '.cont_cam .content' : body || selectors[type]).first()
   root.find('aside,footer,.related,.recommend,.ad,.ads,.advert,.share,.linked-article-list,.main-right').remove()
   const rows = []
   // JUKSY 图片地址内含文章 ID。主图有时在 article 外面，只接受当前报道的目录。

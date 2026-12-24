@@ -61,12 +61,12 @@ test('A14 · verifyAccount 静态核验数字 ID、名称、认证、品牌与�
 
 const base = { participants: [{ name: 'EXO' }, { name: '泡泡玛特' }], market: 'cn', theme: { text: '星河企划' }, wave: '第一弹' }
 
-test('A13 · 反向参与方不改变判断，同主题才合并，不同波次/市场正确分场', () => {
+test('A13 · 反向参与方不改变判断，同主题或同波次合并，不同波次/市场正确分场', () => {
   const reversed = { ...base, participants: base.participants.toReversed() }
   assert.equal(judgeSameField(base, reversed).decision, 'same')
   assert.equal(judgeSameField(base, { ...base, wave: '第二弹' }).decision, 'distinct')
   assert.equal(judgeSameField(base, { ...base, market: 'overseas' }).decision, 'distinct')
-  assert.equal(judgeSameField(base, { ...base, theme: null }).decision, 'pending')
+  assert.equal(judgeSameField(base, { ...base, theme: null }).decision, 'same')
 })
 
 test('A13 · 参与方完全不同且波次不同，不得仅因同名主题判同场', () => {
@@ -74,10 +74,10 @@ test('A13 · 参与方完全不同且波次不同，不得仅因同名主题判�
   assert.equal(judgeSameField(base, other).decision, 'distinct')
 })
 
-test('A13 · 参与方重叠且同主题同市场才可判同场，否则分场或待比', () => {
-  // 参与方有重叠（EXO 相同）+ 同主题同市场 → same。
+test('A13 · 同主题但核心合作方不同，分场或待比', () => {
+  // 只重叠 EXO 不足以合并两个品牌。
   const overlap = { ...base, participants: [{ name: 'EXO' }, { name: '其他品牌' }] }
-  assert.equal(judgeSameField(base, overlap).decision, 'same')
+  assert.equal(judgeSameField(base, overlap).decision, 'pending')
   // 参与方完全不同 + 同主题同市场 → 分场。
   const disjoint = { ...base, participants: [{ name: '甲作品' }, { name: '乙品牌' }] }
   assert.equal(judgeSameField(base, disjoint).decision, 'distinct')

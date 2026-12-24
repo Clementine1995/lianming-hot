@@ -56,11 +56,12 @@ test('媒体正文图必须与同一条官宣的正文及分享图对应，URL �
       imageDigest:async u=>u===media || same?'a'.repeat(64):'b'.repeat(64)})
     const [entry]=planAdmissions(before,checked.pool,now).items
     assert.equal(entry.base.image_url,same?media:null)
-    assert.equal(entry.base.tier,same?'featured':'archive')
+    // 召回优先：封面是否核验通过只决定 image_url，不再决定 tier。
+    assert.equal(entry.base.tier,'featured')
   }
   const failed=await prepareCovers(pool,before,now,{fetchHtml:async()=>page,
     imageDigest:u=>{if (u===source) throw Error('timeout'); return 'a'.repeat(64)}})
   assert.equal(failed.results[0].cover,null)
   assert.ok(failed.results[0].failures.includes('品牌官网配图复查失败'))
-  assert.equal(planAdmissions(before,failed.pool,now).items[0].base.tier,'archive')
+  assert.equal(planAdmissions(before,failed.pool,now).items[0].base.tier,'featured')
 })

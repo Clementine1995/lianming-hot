@@ -50,7 +50,7 @@ function offlineLedger(storage) {
 }
 
 async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,load=file,collect=discover,
-  model,images={},readArticle,delayMs,settings,activityWrite}={},ctx={}) {
+  model,continueRounds=false,images={},readArticle,delayMs,settings,activityWrite}={},ctx={}) {
   const {values:v}=parseArgs({args,options:Object.fromEntries([['no-images',{type:'boolean'}],['include-gaps',{type:'boolean'}],...actions.map(k=>[k,{type:'boolean'}]),
     ...strings.map(k=>[k,{type:'string'}])])})
   const modes=actions.filter(k=>v[k])
@@ -189,9 +189,39 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
     const lane=local?'local':/^\d{4}-\d\d-\d\d-trial/i.test(batch)?'managed-trial':'managed-active'
     const pending='recognition-pending-'+lane+'.json'
     const checkpoint=rows=>storage.save(pending,rows)
-    const report=await recognize({raw,titles,config,ledger,clock,read:readArticle,delayMs,settings,
-      maxCalls:Number(v['max-calls']??100),limit:meta.limit,sourceIds:meta.sourceIds,scans:meta.scans,
-      waiting:storage.read(pending,[]),checkpoint,model:{...model,persist:()=>storage.save('ledger.json',ledger)}})
+    const rounds=[],searchCache=new Map(),pages=new Map()
+    const waitingAtStart=storage.read(pending,[])
+    const fetchArticle=readArticle??(!model?.send && (await import('../src/imgcheck.js')).publicHtml)
+    const readOnce=fetchArticle?(url=>{
+      if (!pages.has(url)) pages.set(url,Promise.resolve().then(()=>fetchArticle(url)))
+      return pages.get(url)
+    }):undefined
+    let report
+    // 同一采集快照只冻结一份最终计划。续轮仅改变请求批次，重启按原批次和逐篇缓存恢复。
+    for (let n=1;;n++) {
+      const id=n===1?batch:batch+'-r'+n
+      const previous=Object.values(ledger??{}).filter(e=>e.recognition?.batch===id).length
+      report=await recognize({raw:{...raw,batch:id},titles,before,config,ledger,clock,read:readOnce,delayMs,settings,
+        maxCalls:Number(v['max-calls']??100),limit:meta.limit,sourceIds:meta.sourceIds,scans:meta.scans,
+        waiting:waitingAtStart,searchCache,checkpoint,model:{...model,persist:()=>storage.save('ledger.json',ledger)}})
+      current()
+      const {calls,waiting,stopped}=report.summary
+      const stages=Object.fromEntries(['title','body','recheck'].map(k=>{
+        const {calls,sent}=report.summary[k]
+        return [k,{calls,sent}]
+      }))
+      rounds.push({batch:id,calls,previous,waiting,stopped,stages})
+      if (!continueRounds || v['max-calls'] || !waiting || stopped!=='本轮调用次数用尽' ||
+          totals(ledger,current(),config).pending || !calls && !previous) break
+      checkpoint([...new Map([...waitingAtStart,...report.waiting].map(w=>[w.url,w])).values()])
+    }
+    if (continueRounds) {
+      report.batch=batch
+      report.summary.rounds=rounds
+      for (const stage of ['title','body','recheck']) for (const k of ['calls','sent'])
+        report.summary[stage][k]=rounds.reduce((sum,r)=>sum+r.stages[stage][k],0)
+      report.summary.calls=rounds.reduce((sum,r)=>sum+r.calls,0)
+    }
     current()
     for (const [k,x] of Object.entries({scan:meta,before,raw,titles})) unchanged(k,x)
     const {queue}=assemble(raw,before,null,current(),{native:true,recognition:report})
@@ -256,7 +286,7 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
     covers=need('covers')
     const original=assemble(raw,before,checks,now,{native:meta.native,recognition}).pool
     for (const row of original.proposed) {
-      const proof=covers.find(c=>c.stage==='new' && c.url===row.url)
+      const proof=covers.find(c=>c.stage==='new' && c.url===row.url && c.fragmentId===row.fragmentId)
       if (proof?.offline || proof?.cover?.offline) throw Error('离线封面不能签发计划')
       if (proof?.articleChanged) row.conflict=true
       row.cover=proof?.cover??null

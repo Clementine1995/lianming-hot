@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { callLimit, cap, complete, loadLedger, totals } from './ledger.mjs'
+import { backfillCap, backfillMax, callLimit, cap, complete, dailyCap, loadLedger, totals } from './ledger.mjs'
 import { prepare, reserve, request } from '../test/deepseek-guide/model.mjs'
 import { collectedJobs, reviewCollected } from './collected.mjs'
 import { processBatch } from './workbuddy.mjs'
-import { index } from './store.mjs'
+import { hash, index } from './store.mjs'
 
 const first='2026-12-19T15:59:59.000Z', second='2026-12-19T16:00:00.000Z'
 const date='2026-12-19'
@@ -186,4 +186,44 @@ test('B3 A11 · 低于一元按低额，结构化与攻略共用锁、次数与�
   assert.equal(totals(ledger,first,{dailyCapMicros:cap+1}).daily.cap,cap)
   assert.throws(()=>totals(ledger,first,{dailyCapMicros:-1}),/微元/)
   assert.equal(m.sent,1)
+})
+
+test('补积压模式显式抬高日额度，稳态仍硬钳 ¥1，越界拒绝',async()=>{
+  // 稳态：dailyCapMicros 超过 ¥1 仍被钳回；不开 backfill 不放宽。
+  assert.equal(dailyCap({}),cap)
+  assert.equal(dailyCap({dailyCapMicros:cap+1}),cap)
+  assert.equal(dailyCap({backfill:false,dailyCapMicros:cap+1}),cap)
+  // 补积压：默认 ¥50，可自定义 ¥1–¥100，越界拒绝。
+  assert.equal(dailyCap({backfill:true}),backfillCap)
+  assert.equal(dailyCap({backfill:true,backfillCapMicros:10000000}),10000000)
+  assert.equal(dailyCap({backfill:true,backfillCapMicros:backfillMax}),backfillMax)
+  for (const bad of [cap-1,0,-1,backfillMax+1,1.5,'10'])
+    assert.throws(()=>dailyCap({backfill:true,backfillCapMicros:bad}),/补积压/)
+  // 额度抬升后当日可用随之增加，已用预留仍按同一账本累计。
+  const ledger=account()
+  ledger.old=billed(cap) // 已用满稳态 ¥1
+  assert.equal(totals(ledger,first).daily.remaining,0)
+  const config={backfill:true,backfillCapMicros:10000000}
+  assert.equal(totals(ledger,first,config).daily.cap,10000000)
+  assert.equal(totals(ledger,first,config).daily.remaining,10000000-cap)
+  // 补积压额度下可继续发送（稳态会因当日额度用尽而停）。
+  const m=mock(ledger)
+  assert.match((await complete([job],true,ledger,m.api)).stopped,/当日/)
+  assert.equal((await complete([job],true,ledger,{...m.api,config})).calls,1)
+})
+
+test('人工隔离绑定原始请求，全额占用，不伪造用量，原请求不可重发',async()=>{
+  const original={reserved:cost,at:first}
+  const ledger={[job.id]:{...original,isolation:{at:first,decision:'manual-full-reserve',digest:hash([job.id,original])}}}
+  const t=totals(ledger,Date.parse(first))
+  assert.equal(t.pending,0)
+  assert.equal(t.daily.isolated,1)
+  assert.equal(t.daily.committed,cost)
+  assert.equal(t.daily.paid,0)
+  assert.equal(t.daily.actual,null)
+  const m=mock(ledger)
+  assert.equal((await complete([job],true,ledger,m.api)).calls,0)
+  assert.equal((await complete([next],true,ledger,m.api)).calls,1)
+  ledger[job.id].reserved++
+  assert.throws(()=>totals(ledger),/隔离/)
 })

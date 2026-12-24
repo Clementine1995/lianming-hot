@@ -90,7 +90,7 @@ const fields='title,brand,ip_name,url,source,pub_date,region,category,brand_trac
 const relationSQL=['entities','entity_aliases','collection_activities','collab_participants','sources',
   'collab_sources','collab_products','collection_operations']
   .map(k=>k==='collection_activities'?`IF NOT v_append THEN ${insertRelations(k)} END IF;`:insertRelations(k)).join('\n')
-const name='public.lianming_b9_apply_v1'
+const name='public.lianming_b9_apply_v2'
 const body=`
 DECLARE
   v_expected jsonb; v_seen jsonb; v_op jsonb; v_main jsonb; v_activity jsonb;
@@ -116,7 +116,14 @@ BEGIN
     v_append := v_op->>'kind'='append';
     v_main := v_op->'main';
     IF jsonb_array_length(v_op#>'{relations,collection_operations}') IS DISTINCT FROM 1
-       OR NOT (jsonb_array_length(v_op#>'{relations,collab_sources}')>0) THEN
+       OR NOT (jsonb_array_length(v_op#>'{relations,collab_sources}')>0 OR
+         (v_append AND v_main->>'image_url' IS NOT NULL
+          AND v_op#>>'{expected,main,image_url}' IS NULL
+          AND v_main - 'image_url' = (v_op#>'{expected,main}') - 'image_url'
+          AND EXISTS (SELECT 1 FROM public.collab_sources s
+            WHERE s.collab_id=(v_main->>'id')::bigint AND s.original_url=v_main->>'url'
+              AND s.source_id=v_op#>>'{relations,collection_operations,0,source_id}'
+              AND s.fragment_id=v_op#>>'{relations,collection_operations,0,fragment_id}'))) THEN
       RAISE EXCEPTION 'B9 incomplete relations'; END IF;
     IF v_append THEN
       v_id := (v_main->>'id')::bigint;
@@ -126,7 +133,7 @@ BEGIN
         UPDATE public.collabs AS c SET
           brand=coalesce(c.brand,d.brand),ip_name=coalesce(c.ip_name,d.ip_name),
           region=coalesce(c.region,d.region),start_date=coalesce(c.start_date,d.start_date),
-          end_date=coalesce(c.end_date,d.end_date)
+          end_date=coalesce(c.end_date,d.end_date),image_url=coalesce(c.image_url,d.image_url)
           FROM jsonb_populate_record(NULL::public.collabs,v_main) d WHERE c.id=v_id
           RETURNING to_jsonb(c) INTO STRICT v_returned;
       END IF;

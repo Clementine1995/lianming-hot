@@ -4,7 +4,15 @@ import {load} from 'cheerio'
 import {cleanBody} from './article-text.js'
 
 const root='https://www.sina.cn'
+export const isMediaPost=url=>typeof url==='string' && url.startsWith(root) && postPath.test(url.slice(root.length))
 const postPath=/^\/news\/detail\/(\d{16})\.html$/
+export const sinaMedia={
+  profileUrl(id) {
+    if (!/^\d{6,12}$/.test(id)) throw Error('账号编号无效')
+    return root+'/media/'+id
+  },
+  isPost:isMediaPost,parseList:parseMediaList,parsePost:parseMediaPost
+}
 const dayMs=86400000
 const stamp=/^(20\d\d-\d\d-\d\d) (?:[01]\d|2[0-3]):[0-5]\d$/
 const tidy=s=>s.replace(/[\u200b\ufeff]/g,'').replace(/\s+/g,' ').trim()
@@ -83,7 +91,7 @@ export function parseMediaList(html,account,now,days=14,onTitle) {
     const title=headline(text) || tidy(text.split(/\r?\n/)[0])
     const prefix=compact(text)
     const row={url:root+path,title,date,source:account.name,accountId:account.id,
-      mediaTime,mediaDigest:digest(prefix),mediaLength:prefix.length}
+      profile:{id:account.id,enterprise:true,name:account.name,cert:account.cert},mediaTime,mediaDigest:digest(prefix),mediaLength:prefix.length}
     if (!safe(text) || /https?:\/\//i.test(title)) {
       onTitle?.({url:row.url,accountId:account.id,reason:'账号列表含敏感信息或仅链接'})
       continue
@@ -144,5 +152,7 @@ export function parseMediaPost(html,row,account) {
   if (!title || !row.title || prefix.length!==row.mediaLength || digest(prefix)!==row.mediaDigest ||
       !(compact(title).startsWith(compact(row.title)) || compact(row.title).startsWith(compact(title))))
     throw Error('列表与原帖正文不符或正文无效')
-  return {title,body,date:row.date,accountId:account.id,accountName:account.name,cert:account.cert}
+  const identity=row.profile?{platform:'sina-media',profile:row.profile,url:row.url,digest:row.mediaDigest,
+    author:{id:article.author.url.split('/').at(-1),enterprise:true,name:article.author.name,cert:account.cert}}:undefined
+  return {title,body,date:row.date,...(identity?{identity}:{}),accountId:account.id,accountName:account.name,cert:account.cert}
 }

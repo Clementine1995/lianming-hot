@@ -168,7 +168,7 @@ export function collectionSummary(batchId, files, { mode, now = Date.now(), erro
   const rs = recognition?.summary
   const recognitionLayer = modelOn && recognition ? {
     applicable: true, calls: n(rs?.calls), mode: recognition.mode ?? null,
-    title: rs?.title ?? null, body: rs?.body ?? null,
+    title: rs?.title ?? null, body: rs?.body ?? null, recheck: rs?.recheck ?? null, waiting: rs?.waiting ?? null,
     bySource: rs?.bySource ?? [], items: (recognition.items ?? []).length,
   } : { applicable: false, reason: modelOn ? '缺识别产物' : '模型关闭，免费路径' }
   const cost = computeCost(f, recognition, modelOn, storage, now, cloud)
@@ -201,7 +201,18 @@ export function collectionSummary(batchId, files, { mode, now = Date.now(), erro
       if (x.kind === 'review_change' || !nonCollab.has(key)) reviewKeys.add(key)
     }
   }
+  const covers = f('covers.json') ?? []
+  const ops = f('change-plan.json')?.operations ?? []
+  const photos = {
+    targets: covers.length, verified: covers.filter(x=>x.cover?.sameEvent && !x.offline && !x.cover.offline).length,
+    candidates: covers.reduce((n,x)=>n+(x.candidates?.length??0),0),
+    withCandidates: covers.filter(x=>x.candidates?.length).length,
+    pending: countBy(covers.filter(x=>!x.cover),'reason'),
+    added: storage.complete===true && storage.口径==='v2' ? ops.filter(o=>o.kind!=='append' && o.after.main.image_url).length : null,
+    filled: storage.complete===true && storage.口径==='v2' ? ops.filter(o=>o.kind==='append' && o.after.main.image_url).length : null,
+  }
   const experience = {
+    photos,
     pageVerified: false, note: '页面展示需独立实测，未测标未验',
     pendingReview: reviewKeys.size,
     noticeOnly,
@@ -282,6 +293,7 @@ export function renderSummaryMd(s) {
     ? `- 请求次数 ${s.recognition.calls ?? '未知'}　记录 ${s.recognition.items}`
       + `\n- 标题：应识别 ${s.recognition.title?.eligible ?? '未知'}　已发 ${s.recognition.title?.sent ?? '未知'}　缓存 ${s.recognition.title?.cached ?? '未知'}　失败 ${s.recognition.title?.failed ?? '未知'}　延期 ${s.recognition.title?.deferred ?? '未知'}`
       + `\n- 正文：应识别 ${s.recognition.body?.eligible ?? '未知'}　已发 ${s.recognition.body?.sent ?? '未知'}　缓存 ${s.recognition.body?.cached ?? '未知'}　失败 ${s.recognition.body?.failed ?? '未知'}　延期 ${s.recognition.body?.deferred ?? '未知'}`
+      + (s.recognition.recheck ? `\n- 二次解析（计入正文请求）：请求 ${s.recognition.recheck.calls}　通过 ${s.recognition.recheck.fresh}　缓存 ${s.recognition.recheck.cached}　失败 ${s.recognition.recheck.failed}　延期 ${s.recognition.recheck.deferred}　各阶段待续处理 ${s.recognition.waiting}` : '')
       + `\n- 按来源：${(s.recognition.bySource ?? []).map(b => `${b.sourceId} 列 ${b.listed}/标题发 ${b.title?.sent ?? 0}/正文发 ${b.body?.sent ?? 0}`).join('；') || '无'}`
     : `- 不适用：${s.recognition.reason}`, '')
   L.push('## 决策', `- 匹配结论：${mdCount(s.decisions.matches)}`, `- 变更类型：${mdCount(s.decisions.changes)}`,
@@ -292,6 +304,8 @@ export function renderSummaryMd(s) {
     `- 实际（仅回读通过）：${s.storage.countActual ? JSON.stringify(s.storage.countActual) : (s.storage.actual != null ? JSON.stringify(s.storage.actual) : '未知')}`,
     `- 原因：${s.storage.reasons?.length ? s.storage.reasons.join('；') : '无'}`, '')
   L.push('## 体验与成本', `- 页面实测：${s.experience.pageVerified ? '已验' : '未验'}　${s.experience.note}`,
+    `- 找到候选图 ${s.experience.photos.withCandidates} 篇，共 ${s.experience.photos.candidates} 张。未采用原因按篇统计为 ${mdCount(s.experience.photos.pending)}`,
+    `- 封面核验 ${s.experience.photos.verified}/${s.experience.photos.targets}，回读新增带图 ${s.experience.photos.added??'未知'}，存量补图 ${s.experience.photos.filled??'未知'}`,
     `- 待核队列 ${s.experience.pendingReview}`,
     `- 口径 ${s.cost.basis}　真实发送 ${s.cost.realSendCalls ?? 0} 次　模拟调用 ${s.cost.simulatedCalls ?? 0} 次`,
     `- 当日估算 ¥${s.cost.estimateYuan ?? '未知'}　逐次预留合计 ¥${s.cost.reservedYuan ?? '未知'}　剩余额度 ¥${s.cost.remainingYuan ?? '未知'}　实扣 ${s.cost.actualYuan == null ? '未知/未结算' : '¥' + s.cost.actualYuan}`,

@@ -55,7 +55,8 @@ test('品牌动态独立于通用搜索。授权新品能被发现，渠道、�
   assert.deepEqual(admission.items.map(x=>x.base.url),[link(1)])
   assert.equal(admission.items[0].base.ip_name,'星屿小镇')
   assert.equal(admission.items[0].base.start_date,null)
-  assert.equal(admission.items[0].base.tier,'archive')
+  // 召回优先：缺封面不再降级 archive。
+  assert.equal(admission.items[0].base.tier,'featured')
   assert.ok(queue.find(x=>x.url===link(2)).reason)
   assert.ok(queue.find(x=>x.url===link(3)).reason)
   assert.equal(review.coverage.selected,0)

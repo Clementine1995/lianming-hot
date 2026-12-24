@@ -1,3 +1,4 @@
+import { BODY_LIMIT } from './collection-schema.mjs'
 import { grouped, offers } from '../test/deepseek-guide/group.mjs'
 import { verifyCollab } from '../src/verify.js'
 import { extractGuide } from '../src/guide.js'
@@ -17,7 +18,7 @@ const instruction = '\n先判断正文有无明确、已公开的本次实体商
 
 export function plan(doc) {
   if (doc.unavailable) return {skip:'本次未读到原文'}
-  if (doc.body.length > 5200) return {skip:'长文超出单次范围'}
+  if (doc.body.length > BODY_LIMIT) return {skip:'长文超出单次范围'}
   // 已识别正文只复用本版有出处的候选。缺证、失败或延期均不生成第二份付费请求。
   if (doc.recognition) {
     const {docId,inputHash,requestId,reason}=doc.recognition

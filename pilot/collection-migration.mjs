@@ -7,7 +7,7 @@ import { associatedUrls, day, hash, revision, shanghai, urlKey } from './store.m
 import { legacyParties, normalizeName, participantKey, resolveEntity } from './entities.mjs'
 import { checkedSnapshot, clean, iso } from './calendar.mjs'
 import { resolveRefs, validateResult } from './collection-schema.mjs'
-import { sentences } from './recognition-protocol.mjs'
+import { sentences, ownsParty } from './recognition-protocol.mjs'
 import { publicImage } from '../src/imgcheck.js'
 import { collectionTables, snapshotCounts, snapshotDigest } from './collection-snapshot.mjs'
 
@@ -228,8 +228,8 @@ function sceneEvidence(doc,scene) {
   const {refs}=resolveRefs(scene,{[doc.docId]:{sentenceCount:lines.length}})
   const cites=(x,value)=>x.refs?.some(n=>lines[n-1]?.includes(value))
   if (!refs?.length || refs.some(n=>n<starts[index] || n>=(starts[index+1]??Infinity)) ||
-      scene.participants.some(p=>!cites(p,p.name)) ||
-      scene.issuer && !cites(scene.issuer,scene.issuer.name) || scene.theme && !cites(scene.theme,scene.theme.text) ||
+      [...scene.participants,...scene.contextParties??[]].some(p=>!cites(p,p.name)) ||
+      scene.publisherRelation && !ownsParty(scene,lines) || scene.issuer && !cites(scene.issuer,scene.issuer.name) || scene.theme && !cites(scene.theme,scene.theme.text) ||
       scene.marketEvidence?.some(m=>!cites(m,m.scope)) ||
       scene.products?.some(p=>!cites(p,p.name) || p.priceText && !cites(p,p.priceText)))
     throw Error('片段与原句引用不符')

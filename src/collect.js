@@ -13,7 +13,7 @@ import { parseDigestIndex, parseDigestSection } from './digest.js'
 import { recallSummary } from './recall.js'
 import { parseNowre } from './nowre.js'
 import { parseQQWeekly } from './qq-weekly.js'
-import { parseMediaList } from './sina-media.js'
+import { platformFor } from './account-platforms.js'
 import { extractGuide } from './guide.js'
 import { pickDateContext, dateWithdrawn } from '../guide/date-evidence.js'
 
@@ -494,14 +494,14 @@ export async function collectSource(source, now, stat, options={}) {
     if (attempted && stat.failures?.length===attempted) throw Error('全部入口抓取失败')
     return items
   }
-  if (source.type==='sina-media') {
+  const platform=platformFor(source)
+  if (platform) {
     const items=[]
     stat.accounts=[]
     for (const account of source.accounts) {
       const rows=await entry(async()=>{
-        if (!/^\d{6,12}$/.test(account.id)) throw Error('账号编号无效')
-        const html=await read('https://www.sina.cn/media/'+account.id)
-        return parseMediaList(html,account,now,source.freshnessDays,options.onTitle)
+        const html=await read(platform.profileUrl(account.id))
+        return platform.parseList(html,account,now,source.freshnessDays,options.onTitle)
       })
       stat.accounts.push({id:account.id,candidates:rows.length,failed:stat.failures?.at(-1)?.index===attempted})
       items.push(...rows)
@@ -651,7 +651,7 @@ async function main() {
 
   for (const source of sources) {
     // 品牌帖子必须按日采路径核对账号、认证和原帖，旧版离线列表不直接接收。
-    if (source.type==='sina-media') continue
+    if (platformFor(source)) continue
     console.log(`抓取 ${source.name} ...`)
     const stat = { id: source.id, name: source.name, type: source.type, raw: 0, error: null }
     try {
