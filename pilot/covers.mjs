@@ -6,6 +6,7 @@ import {load} from 'cheerio'
 import {verifiedBody,singleScene} from './recognition-protocol.mjs'
 import { articleGallery, coverMaterials } from '../src/cover.js'
 import { publicImage,publicHtml,imageDigest } from '../src/imgcheck.js'
+import { photoContext,choosePhoto } from './select-photo.mjs'
 import { noticeCover } from './posters.mjs'
 import { articleBody, leadPhoto } from './discover.mjs'
 import { reportedRelease } from './admission.mjs'
@@ -129,7 +130,9 @@ export async function prepareCovers(input,snapshot,now=Date.now(),options={}) {
         }
       } catch { item.reason='公告图复查失败'; continue }
     }
-    if (!galleries.has(url)) galleries.set(url,await articleGallery(source,opts))
+    const context=proof && siblings.length===1 && !fragmentId && !eligibleLead && !original?.image_url &&
+      !source.coverReview && !source.officialCover && !source.reader && photoContext(source.html,doc)
+    if (!galleries.has(url)) galleries.set(url,await articleGallery(source,{...opts,photoPriority:context?.priority}))
     const report=structuredClone(galleries.get(url))
     item.attempted=true
     item.offered=report.offered
@@ -166,6 +169,17 @@ export async function prepareCovers(input,snapshot,now=Date.now(),options={}) {
         report.cover={url:match.url,article:url,sameEvent:true,checkedAt:match.checkedAt,sha256:digest}
         report.reason=null
       }
+    }
+    if (context && !report.cover && report.candidates.length && (!opts.imageDigest || options.posterImage)) {
+      const {best,stats}=await choosePhoto(context,report,options)
+      item.selection=stats
+      if (best) {
+        const {candidate:photo,basis,position}=best
+        photo.sameEvent=true
+        report.cover={url:photo.url,article:url,sameEvent:true,checkedAt:photo.checkedAt,sha256:photo.sha256,
+          basis,position,photoDigest:doc.photoDigest}
+        report.reason=null
+      } else report.reason=stats.failed && stats.failed===stats.tested?'候选复测失败或图片已变':'图注、图前段落和图中文字不足以确认同场'
     }
     const {candidates,cover,reason,failures}=report
     if (cover && doc?.body) item.version=revision(doc)

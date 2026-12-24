@@ -67,10 +67,11 @@ function boundCover(proof,doc,now) {
   const {cover,url}=proof
   return !!cover && !proof.offline && !proof.articleChanged && !cover.offline &&
     doc?.url===url && doc.fragmentId===proof.fragmentId && cover.fragmentId===proof.fragmentId && !doc.conflict && verifiedBody(doc.recognition) && revision(doc)===proof.version &&
+    (!proof.selection || !doc.fragmentId && !!doc.photoDigest && cover.photoDigest===doc.photoDigest && Number.isSafeInteger(cover.position) && cover.position>0) &&
     cover.article===url && cover.sameEvent===true && publicImage(cover.url) && cover.url.startsWith('https://') &&
     /^[a-f0-9]{64}$/.test(cover.sha256) && Date.parse(cover.checkedAt)<=now && shanghai(cover.checkedAt)===shanghai(now) &&
     proof.candidates?.some(c=>c.url===cover.url && c.sha256===cover.sha256 && c.sameEvent===true &&
-      c.checkedAt===cover.checkedAt && (cover.basis!=='reported-lead' || c.kind==='article' && doc.lead===c.url))
+      c.checkedAt===cover.checkedAt && (!proof.selection || c.kind==='article') && (cover.basis!=='reported-lead' || c.kind==='article' && doc.lead===c.url))
 }
 
 function recompute({before,batch,raw,evidence,scan,checks,recognition,pin,queue,covers,decisions,approvals,now}) {

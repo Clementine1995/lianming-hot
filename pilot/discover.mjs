@@ -1,4 +1,5 @@
 // 从公开信源生成不可替换的原稿集合。列表线索、完整正文与审核决定分开保存。
+import {photoLayout} from './select-photo.mjs'
 import { BODY_LIMIT } from './collection-schema.mjs'
 import {readFileSync} from 'node:fs'
 import {setTimeout as sleep} from 'node:timers/promises'
@@ -240,6 +241,8 @@ export function articleReader({today,read=publicHtml,clock=Date.now,delayMs,page
         if (!row.existing && proof && !privateText(proof.quote)) doc.publisher=proof
       }
       doc.lead=leadPhoto(html,doc)
+      const layout=photoLayout(html,doc.url)
+      if (layout) doc.photoDigest=layout.digest
       pages?.set(url,html)
     } catch(e) {
       doc.unavailable=true
@@ -558,7 +561,7 @@ function primary(doc,row,now) {
 const flags=['pending','conflict','withdrawn','truncated','unavailable','ended','snippet','dateConflict','dateWithdrawn',
   'hasGuide','omit','state']
 const identity=['source','sourceId','brand','ip_name','region','public','checkedAt',...flags]
-const versionOf=(batch,d)=>hash([batch,revision(d),...identity.map(k=>d[k]),...(d.originalMetadata?[true]:[]),...(d.notice?[d.notice]:[]),...(d.publisher?[d.publisher]:[]),...(d.publisherSupport?[d.publisherSupport]:[]),...(d.lead?[d.lead]:[]),
+const versionOf=(batch,d)=>hash([batch,revision(d),...identity.map(k=>d[k]),...(d.originalMetadata?[true]:[]),...(d.notice?[d.notice]:[]),...(d.publisher?[d.publisher]:[]),...(d.publisherSupport?[d.publisherSupport]:[]),...(d.lead?[d.lead]:[]),...(d.photoDigest?[d.photoDigest]:[]),
   ...(d.accountId?[d.accountId,d.accountName,d.cert,d.mediaDigest,...(d.identity?[d.identity]:[])]:[])])
 function unsafeReview(value) {
   if (typeof value==='string') return value.startsWith('https://')?!safeLink(value):privateText(value)
@@ -627,6 +630,7 @@ export function assemble(raw,before,checks,now=Date.now(),{native=false,recognit
       const x={...pick(d,['title','date','public','checkedAt','unavailable','truncated','pending',
         'withdrawn','ended','dateConflict','dateWithdrawn','hasGuide']),url,conflict:held}
       if (d.public===true && !d.unavailable) x.body=d.body
+      if (native && d.photoDigest) x.photoDigest=d.photoDigest
       if (d.failure) x.failure=d.failure
       if (blocked) x.recognitionIssue=issue
       if (recognizedDoc) x.recognition={docId:recognizedDoc.docId,version:recognizedDoc.version,origin:recognizedDoc.origin,...recognizedDoc.body}

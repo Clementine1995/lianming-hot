@@ -1,4 +1,5 @@
 // 冻结原稿 → 历史响应兼容性回放 → 隔离库回读 → 独立评分。无在线模型或云端入口。
+import {photoLayout} from './select-photo.mjs'
 import {isDeepStrictEqual} from 'node:util'
 import assert from 'node:assert/strict'
 import {readFileSync,existsSync} from 'node:fs'
@@ -90,6 +91,8 @@ function pagesFor({raw},rows) {
     pages.set(doc.url,html)
     doc.originalMetadata=true
     doc.lead=leadPhoto(html,doc)
+    const layout=photoLayout(html,doc.url)
+    if (layout) doc.photoDigest=layout.digest
   }
   return pages
 }
@@ -263,7 +266,7 @@ export function audit(output,labels,verified={}) {
 
 export function codeDigest() {
   return hash(['real-recall','recall-settled','recall-images','admission','discover','recognition','recognition-protocol',
-    'entities','market','scheduling','store','activity-fixture','collection-migration','collection-snapshot','pipeline','activity-plan','collection-schema','ledger','intake','evidence','match-activity','daily','covers','brand-proof','publishers','../src/cover.js','../src/gallery.js','../src/imgcheck.js','../src/account-platforms.js','../src/dicts.js','../src/collect.js','../sources.json','../test/deepseek-guide/model.mjs']
+    'entities','market','scheduling','store','activity-fixture','collection-migration','collection-snapshot','pipeline','activity-plan','collection-schema','ledger','intake','evidence','match-activity','daily','covers','select-photo','local-ocr','local-ocr.ps1','brand-proof','publishers','../src/cover.js','../src/gallery.js','../src/imgcheck.js','../src/account-platforms.js','../src/dicts.js','../src/collect.js','../sources.json','../test/deepseek-guide/model.mjs']
     .map(name=>hash(readFileSync(new URL(name.includes('.')?name:name+'.mjs',import.meta.url),'utf8'))))
 }
 

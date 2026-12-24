@@ -119,7 +119,7 @@ export async function articleGallery(item,opts={}) {
   // 让已核实的候选先占用实测名额，避免长文中的其他图片挤掉官方备用。
   const priority=variants=>Math.min(...variants.map(link=>{
     const p=proofs.get(link)
-    return p.sameEvent?(p.kind==='official'?0:1):2
+    return p.sameEvent?(p.kind==='official'?0:1):6-(opts.photoPriority?.(link)??0)
   }))
   for (const row of rows) row.sort((a,b)=>priority([a])-priority([b]))
   rows.sort((a,b)=>priority(a)-priority(b))

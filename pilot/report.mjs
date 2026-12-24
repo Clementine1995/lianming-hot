@@ -207,6 +207,9 @@ export function collectionSummary(batchId, files, { mode, now = Date.now(), erro
     targets: covers.length, verified: covers.filter(x=>x.cover?.sameEvent && !x.offline && !x.cover.offline).length,
     candidates: covers.reduce((n,x)=>n+(x.candidates?.length??0),0),
     withCandidates: covers.filter(x=>x.candidates?.length).length,
+    selected: countBy(covers.filter(x=>x.selection && x.cover).map(x=>x.cover),'basis'),
+    rechecked: covers.reduce((n,x)=>n+(x.selection?.tested??0),0),
+    readable: covers.reduce((n,x)=>n+(x.selection?.readable??0),0),
     pending: countBy(covers.filter(x=>!x.cover),'reason'),
     added: storage.complete===true && storage.口径==='v2' ? ops.filter(o=>o.kind!=='append' && o.after.main.image_url).length : null,
     filled: storage.complete===true && storage.口径==='v2' ? ops.filter(o=>o.kind==='append' && o.after.main.image_url).length : null,
@@ -305,6 +308,7 @@ export function renderSummaryMd(s) {
     `- 原因：${s.storage.reasons?.length ? s.storage.reasons.join('；') : '无'}`, '')
   L.push('## 体验与成本', `- 页面实测：${s.experience.pageVerified ? '已验' : '未验'}　${s.experience.note}`,
     `- 找到候选图 ${s.experience.photos.withCandidates} 篇，共 ${s.experience.photos.candidates} 张。未采用原因按篇统计为 ${mdCount(s.experience.photos.pending)}`,
+    `- 自动补选复测 ${s.experience.photos.rechecked} 张，其中本机读到文字 ${s.experience.photos.readable} 张。选用依据 ${mdCount(s.experience.photos.selected)}`,
     `- 封面核验 ${s.experience.photos.verified}/${s.experience.photos.targets}，回读新增带图 ${s.experience.photos.added??'未知'}，存量补图 ${s.experience.photos.filled??'未知'}`,
     `- 待核队列 ${s.experience.pendingReview}`,
     `- 口径 ${s.cost.basis}　真实发送 ${s.cost.realSendCalls ?? 0} 次　模拟调用 ${s.cost.simulatedCalls ?? 0} 次`,

@@ -20,11 +20,12 @@ function filesOf(r) {
 }
 
 test('封面日报分开列出候选、归属、待核原因与回读，不把实测当作入库',()=>{
-  const files={'covers.json':[{stage:'new',candidates:[{},{}],cover:{sameEvent:true}},
+  const files={'covers.json':[{stage:'new',candidates:[{},{}],selection:{tested:2,readable:1},cover:{sameEvent:true,basis:'image-parties'}},
     {stage:'gap',candidates:[{}],reason:'待复核是否同场'},{stage:'new',candidates:[],reason:'图片直链未通过'}]}
   const summary=collectionSummary('2026-12-23-images',files,{now})
   const photos=summary.experience.photos
   assert.deepEqual([photos.candidates,photos.withCandidates,photos.verified,photos.added,photos.filled],[3,2,1,null,null])
+  assert.deepEqual([photos.rechecked,photos.readable,photos.selected["image-parties"]],[2,1,1])
   assert.match(renderSummaryMd(summary),/待复核是否同场 1/)
 })
 
