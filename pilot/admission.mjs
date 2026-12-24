@@ -363,6 +363,8 @@ export function evaluate(r,docs,now,requireBody=false) {
       !MARKETS.includes(r.region) || !CATEGORY_ORDER.includes(r.category) ||
       r.brand_track && !Object.hasOwn(TRACK_LABEL,r.brand_track) ||
       (!scene && !licensing && norm(r.brand)===norm(r.ip_name))) return '主记录身份、地区、日期或分类不明'
+  // 纯游戏内内容不进入联名主表。带有实体商品、周边、门店或线下活动的联动仍可保留。
+  if (virtualOnly(r.title, docs[0]?.body ?? '')) return '仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动'
   const report=reportedRelease(r,docs,now)
   if (!report) {
     const missing=proposalIssue(r,docs,now)
