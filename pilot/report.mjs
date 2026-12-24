@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { yuan, totals } from './ledger.mjs'
+import { recognitionUsage, yuan, totals } from './ledger.mjs'
 import { seal } from './activity-plan.mjs'
 import { validateResult } from './collection-schema.mjs'
 import { markets, marketOrder } from './market.mjs'
@@ -102,22 +102,39 @@ function classifyExecution(batchId, f, storage, diag, trial, modelOn, error) {
     missing: diag.missing ?? [], stopped: scan?.stopped ?? null, error: error ? String(error?.message ?? error) : null }
 }
 
-// 成本层：真实发送/模拟调用/估算/预留/实扣分列；无账本依据标未知，不硬编码零冒充已核实。
-function computeCost(f, recognition, modelOn, storage, now, cloud) {
-  const ledger = f('ledger.json'), config = f('deepseek.json') ?? {}
-  let daily = null
-  if (ledger && typeof ledger === 'object' && !Array.isArray(ledger)) {
-    try { daily = totals(ledger, now, config).daily } catch { daily = null }
+// 识别意外中断时只有逐笔账本。仅恢复本批用量统计，不据此补造识别结果、队列或封签。
+function unfinishedRecognition(batch, scan, mode, ledger, progress) {
+  const production = /^\d{4}-\d\d-\d\d-daily\d{6}$/.test(batch) &&
+    scan?.batch === batch && scan.native === true && scan.local === false
+  if (mode !== 'model' && mode !== 'mock' && !(mode == null && production)) return null
+  const {calls, title, body, recheck, pending} = recognitionUsage(ledger ?? {}, batch)
+  if (!calls && !pending && mode == null) return null
+  const count = value => calls ? value : null
+  const last = progress?.batch === batch && Array.isArray(progress.rounds) && progress.rounds.at(-1)
+  return {
+    applicable: true, frozen: false, reason: '识别结果未冻结，无法据此规划入库',
+    mode: mode === 'mock' ? 'mock' : 'deepseek',
+    calls: count(calls), pending: ledger ? pending : null,
+    title: { calls: count(title) }, body: { calls: count(body), firstCalls: count(body - recheck) },
+    recheck: { calls: count(recheck) },
+    ...(last ? { lastRound: { number: progress.rounds.length, completedAt: progress.completedAt,
+      archived: progress.archived, waiting: last.waiting, waitingUrls: last.waitingUrls, waitingByStage: last.waitingByStage,
+      modelDeferred: last.modelDeferred } } : {}),
   }
-  const simulated = recognition?.mode === 'mock'
-  const calls = n(recognition?.summary?.calls)
+}
+
+// 成本层：真实发送/模拟调用/估算/预留/实扣分列；无账本依据标未知，不硬编码零冒充已核实。
+function computeCost(recognition, modelOn, storage, daily, cloud, unfinished) {
+  const simulated = (recognition ?? unfinished)?.mode === 'mock'
+  // 预留落盘在发送之前。有未结算请求时，只有用量已核实的下界，不能断言总发送次数。
+  const calls = unfinished ? (unfinished.pending === 0 ? unfinished.calls : null) : (n(recognition?.summary?.calls) ?? 0)
   const realCloudWrites = !cloud ? 0 : storage.口径 === 'v2' && storage.complete ? storage.actual : null
   const cloudWriteBasis = !cloud ? '离线或只读流程，无真实云写入'
     : realCloudWrites == null ? '缺有效云回执或完整独立回读，未知' : '同批云回执与独立回读一致'
   return {
     basis: modelOn ? (simulated ? 'simulated-model' : 'real-model') : 'free',
-    simulatedCalls: modelOn && simulated ? (calls ?? 0) : 0,
-    realSendCalls: modelOn && !simulated ? (calls ?? 0) : 0,
+    simulatedCalls: modelOn && simulated ? calls : 0,
+    realSendCalls: modelOn && !simulated ? calls : 0,
     estimateYuan: daily ? yuan(daily.estimate) : null,
     reservedYuan: daily ? yuan(daily.reserved) : null,
     remainingYuan: daily ? yuan(daily.remaining) : null,
@@ -138,16 +155,23 @@ export function collectionSummary(batchId, files, { mode, now = Date.now(), erro
   const admission = f('admission.json'), recognition = f('recognition.json')
   const matches = f('matches.json'), changes = f('changes.json')
   const trial = /-trial/i.test(batchId)
-  const modelOn = mode === 'model' || (mode == null && !!recognition)
+  const scan = f('scan.json'), ledger = f('ledger.json')
+  let daily = null
+  if (ledger) {
+    try { daily = totals(ledger, now, f('deepseek.json') ?? {}).daily } catch { /* 账本异常，费用未知 */ }
+  }
+  const rs = recognition?.summary
+  const unfinished = recognition ? null : unfinishedRecognition(batchId, scan, mode, daily && ledger, f('recognition-progress.json'))
+  const modelOn = !!unfinished || mode === 'model' || mode === 'mock' || (mode == null && !!recognition)
   const items = raw?.items ?? []
   const urls = [...new Set(items.map(x => x.url))]
 
-  const scan = f('scan.json')
-  const cloud = !trial && scan?.local !== true && recognition?.mode !== 'mock' &&
+  const cloud = !trial && scan?.local !== true && (recognition ?? unfinished)?.mode !== 'mock' &&
     (modelOn || !!f('cloud-receipts.json') || (scan?.local === false && /^\d{4}-\d\d-\d\d-daily/.test(batchId)))
   const storage = independentStorage(f, batchId, now, cloud)
   const diag = diagnoseBatch(batchId, files)
   const execution = classifyExecution(batchId, f, storage, diag, trial, modelOn, error)
+  if (unfinished) execution.missing.push(unfinished.reason)
 
   const urlLayer = {
     raw: items.length, unique: urls.length, bySource: countBy(items, 'sourceId'),
@@ -165,13 +189,14 @@ export function collectionSummary(batchId, files, { mode, now = Date.now(), erro
     truncated: items.filter(x => x.truncated).length, conflict: items.filter(x => x.conflict).length,
     imageOnly,
   }
-  const rs = recognition?.summary
   const recognitionLayer = modelOn && recognition ? {
     applicable: true, calls: n(rs?.calls), mode: recognition.mode ?? null,
+    ...(rs?.cacheOnly ? { cacheOnly: true } : {}),
+    archived: rs?.archived, waitingByStage: rs?.waitingByStage, waitingUrls: rs?.waitingUrls, modelDeferred: rs?.modelDeferred,
     title: rs?.title ?? null, body: rs?.body ?? null, recheck: rs?.recheck ?? null, waiting: rs?.waiting ?? null,
     bySource: rs?.bySource ?? [], items: (recognition.items ?? []).length,
-  } : { applicable: false, reason: modelOn ? '缺识别产物' : '模型关闭，免费路径' }
-  const cost = computeCost(f, recognition, modelOn, storage, now, cloud)
+  } : unfinished ?? { applicable: false, reason: '模型关闭，免费路径' }
+  const cost = computeCost(recognition, modelOn, storage, daily, cloud, unfinished)
   const validStageResults = stage => {
     if (!stage || !['recognized', 'cached'].includes(stage.status) || !Array.isArray(stage.results)) return []
     return stage.results
@@ -232,7 +257,7 @@ export function collectionSummary(batchId, files, { mode, now = Date.now(), erro
 // 日采接入：从存储读取本批真实材料，独立复核后写同源 collection-summary.json / .md。
 // 尽力而为，绝不抛错（成功或异常均保留可确认的最后阶段、数量与原因）。
 const SUMMARY_FILES = ['scan.json', 'schedule.json', 'before.json', 'raw.json', 'queue.json', 'discovery.json', 'titles.json',
-  'recognition.json', 'recognition-queue.json', 'recognition-pin.json', 'pool.json', 'admission.json',
+  'recognition.json', 'recognition-queue.json', 'recognition-pin.json', 'recognition-progress.json', 'pool.json', 'admission.json',
   'input.json', 'covers.json', 'evidence.json', 'matches.json', 'changes.json', 'change-plan.json',
   'change-start.json', 'change-receipts.json', 'change-after.json', 'change-check.json', 'cloud-receipts.json',
   'receipts.json', 'after.json', 'base-check.json', 'delivery.json', 'final.json', 'final-check.json']
@@ -282,7 +307,7 @@ export function renderSummaryMd(s) {
     `- 实际新增来源 ${act('sources')} 个　实际新增商品 ${act('products')} 个`,
     `- 计划新增 ${plan('inserted')} 场　计划补充 ${plan('filled')} 场（计划≠实际，未回读通过不计实际）`,
     `- 待核 ${s.experience.pendingReview} 项　读取失败 ${s.read.failed} 篇`,
-    `- 实际花费 ${s.cost.actualYuan == null ? '未知/未结算' : '¥' + s.cost.actualYuan}（模拟调用 ${s.cost.simulatedCalls ?? 0} 次）`,
+    `- 实际花费 ${s.cost.actualYuan == null ? '未知/未结算' : '¥' + s.cost.actualYuan}（模拟调用 ${s.cost.simulatedCalls ?? '未知'} 次）`,
     `- 是否真正写入：${wrote}`, '')
   L.push('## 执行', `- 类型：${s.execution.kind}（${s.execution.kind === 'trial' ? '试跑' : '正式'}）　模式：${s.execution.mode}`,
     `- 日期：${s.execution.date}　最后完成阶段：${s.execution.lastStage ?? '未知'}`,
@@ -292,13 +317,22 @@ export function renderSummaryMd(s) {
     `- 按来源：${mdCount(s.urls.bySource)}`, `- 队列阶段：${mdCount(s.urls.queueStages)}`, '')
   L.push('## 已读', `- 完整正文 ${s.read.complete ?? '未知'}　图文公告 ${s.read.posters ?? '未知'}`,
     `- 有正文 ${s.read.withBody}　失败 ${s.read.failed}　截断 ${s.read.truncated}　冲突 ${s.read.conflict}　仅未核图 ${s.read.imageOnly}`, '')
-  L.push('## 识别', s.recognition.applicable
-    ? `- 请求次数 ${s.recognition.calls ?? '未知'}　记录 ${s.recognition.items}`
+  const progress=s.recognition.lastRound??s.recognition
+  L.push('## 识别', s.recognition.frozen === false
+    ? `- ${s.recognition.reason}。本批有用量记录的请求 ${s.recognition.calls ?? '未知'} 次，未结算预留 ${s.recognition.pending ?? '未知'} 笔`
+      + (s.recognition.pending ? '（发送状态未知）' : '')
+      + `\n- 标题请求 ${s.recognition.title.calls ?? '未知'} 次，首次正文请求 ${s.recognition.body.firstCalls ?? '未知'} 次，二次解析 ${s.recognition.recheck.calls ?? '未知'} 次`
+    : s.recognition.applicable
+    ? `- 本批请求次数 ${s.recognition.calls ?? '未知'}　记录 ${s.recognition.items}`
+      + (s.recognition.cacheOnly ? '（本次仅核对缓存，新增请求 0 次）' : '')
       + `\n- 标题：应识别 ${s.recognition.title?.eligible ?? '未知'}　已发 ${s.recognition.title?.sent ?? '未知'}　缓存 ${s.recognition.title?.cached ?? '未知'}　失败 ${s.recognition.title?.failed ?? '未知'}　延期 ${s.recognition.title?.deferred ?? '未知'}`
       + `\n- 正文：应识别 ${s.recognition.body?.eligible ?? '未知'}　已发 ${s.recognition.body?.sent ?? '未知'}　缓存 ${s.recognition.body?.cached ?? '未知'}　失败 ${s.recognition.body?.failed ?? '未知'}　延期 ${s.recognition.body?.deferred ?? '未知'}`
       + (s.recognition.recheck ? `\n- 二次解析（计入正文请求）：请求 ${s.recognition.recheck.calls}　通过 ${s.recognition.recheck.fresh}　缓存 ${s.recognition.recheck.cached}　失败 ${s.recognition.recheck.failed}　延期 ${s.recognition.recheck.deferred}　各阶段待续处理 ${s.recognition.waiting}` : '')
       + `\n- 按来源：${(s.recognition.bySource ?? []).map(b => `${b.sourceId} 列 ${b.listed}/标题发 ${b.title?.sent ?? 0}/正文发 ${b.body?.sent ?? 0}`).join('；') || '无'}`
     : `- 不适用：${s.recognition.reason}`, '')
+  if (progress.waitingByStage) L.push(
+    `- ${progress.number ? '第 '+progress.number+' 轮结束时' : '识别冻结时'}，归档旧稿 ${progress.archived} 条，待续 ${progress.waiting} 项，涉及 ${progress.waitingUrls} 个网址`,
+    `- 待续阶段　${mdCount(progress.waitingByStage)}。其中 ${progress.modelDeferred ?? '未知'} 项等待模型识别，实际请求数取决于分组和原文版本。`, '')
   L.push('## 决策', `- 匹配结论：${mdCount(s.decisions.matches)}`, `- 变更类型：${mdCount(s.decisions.changes)}`,
     `- 明确非合作（仅协议通过结果）：${s.decisions.nonCollab ?? '未知'}`,
     `- 跳过原因：${mdCount(s.decisions.skipped)}`, '')
@@ -311,7 +345,7 @@ export function renderSummaryMd(s) {
     `- 自动补选复测 ${s.experience.photos.rechecked} 张，其中本机读到文字 ${s.experience.photos.readable} 张。选用依据 ${mdCount(s.experience.photos.selected)}`,
     `- 封面核验 ${s.experience.photos.verified}/${s.experience.photos.targets}，回读新增带图 ${s.experience.photos.added??'未知'}，存量补图 ${s.experience.photos.filled??'未知'}`,
     `- 待核队列 ${s.experience.pendingReview}`,
-    `- 口径 ${s.cost.basis}　真实发送 ${s.cost.realSendCalls ?? 0} 次　模拟调用 ${s.cost.simulatedCalls ?? 0} 次`,
+    `- 口径 ${s.cost.basis}　真实发送 ${s.cost.realSendCalls ?? '未知'} 次　模拟调用 ${s.cost.simulatedCalls ?? '未知'} 次`,
     `- 当日估算 ¥${s.cost.estimateYuan ?? '未知'}　逐次预留合计 ¥${s.cost.reservedYuan ?? '未知'}　剩余额度 ¥${s.cost.remainingYuan ?? '未知'}　实扣 ${s.cost.actualYuan == null ? '未知/未结算' : '¥' + s.cost.actualYuan}`,
     `- 内存库写入 ${s.cost.memoryWrites ?? '未知'}　真实云写入 ${s.cost.realCloudWrites ?? '未知'}（${s.cost.cloudWriteBasis}）`,
     `- 停付 ${s.cost.stopReason ?? '无'}　${s.cost.note}`, '')

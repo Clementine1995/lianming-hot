@@ -145,6 +145,63 @@ test('B8整改·日报：成本分列，模拟与真实发送分开，无账本�
   assert.equal(s2.cost.reservedYuan, null)
 })
 
+test('正式识别中断时，按同批及续轮用量恢复请求数，不补签结果或云写入', () => {
+  const id = '2026-12-23-daily221500'
+  const row = (suffix, stage, recheck = false) => ({
+    at: new Date(now).toISOString(), reserved: 1000, usage: { input: 100, hit: 0, output: 50 },
+    recognition: { batch: id + suffix, stage, recheck },
+  })
+  const ledger = {
+    title: row('', 'title'), body: row('-r2', 'body'), repair: row('-r10', 'body', true),
+    other: row('1', 'title'), badSuffix: row('-r2x', 'body'), padded: row('-r03', 'title'),
+    first: row('-r1', 'body'), unrelated: { ...row('', 'title'), recognition: undefined, round: id },
+  }
+  const files = { 'scan.json': { batch: id, native: true, local: false }, 'ledger.json': ledger }
+  for (const mode of [undefined, 'model']) {
+    const s = collectionSummary(id, files, { now, mode, error: Error('EPERM') })
+    assert.equal(s.execution.mode, 'model')
+    assert.equal(s.execution.conclusion, 'error')
+    assert.equal(s.execution.lastStage, 'scan')
+    assert.equal(s.recognition.frozen, false)
+    assert.equal(s.recognition.calls, 3)
+    assert.equal(s.recognition.title.calls, 1)
+    assert.equal(s.recognition.body.calls, 2)
+    assert.equal(s.recognition.body.firstCalls, 1)
+    assert.equal(s.recognition.recheck.calls, 1)
+    assert.equal(s.cost.realSendCalls, 3)
+    assert.equal(s.cost.estimateYuan, 0.0048) // 当日估算包括其他批次，发送数只用本批
+    assert.equal(s.cost.actualYuan, null)
+    assert.equal(s.cost.realCloudWrites, null)
+    assert.equal(s.storage.countActual, null)
+    const md = renderSummaryMd(s)
+    assert.match(md, /识别结果未冻结/)
+    assert.match(md, /真实发送 3 次/)
+    assert.doesNotMatch(md, /免费路径|模型关闭/)
+  }
+  const mock = collectionSummary(id, files, { now, mode: 'mock' })
+  assert.equal(mock.cost.basis, 'simulated-model')
+  assert.equal(mock.cost.simulatedCalls, 3)
+  assert.equal(mock.cost.realSendCalls, 0)
+  assert.equal(mock.cost.realCloudWrites, 0)
+  const local = collectionSummary(id, { ...files, 'scan.json': { ...files['scan.json'], local: true } }, { now })
+  assert.equal(local.cost.realSendCalls, 0)
+  const other = collectionSummary(id, { ...files, 'ledger.json': { other: ledger.other } }, { now })
+  assert.equal(other.execution.mode, 'free')
+
+  ledger.pending = { ...row('-r11', 'body'), usage: undefined }
+  const partial = collectionSummary(id, files, { now })
+  assert.equal(partial.recognition.calls, 3)
+  assert.equal(partial.recognition.pending, 1)
+  assert.equal(partial.cost.realSendCalls, null)
+  assert.match(renderSummaryMd(partial), /未结算预留 1 笔/)
+  assert.match(renderSummaryMd(partial), /真实发送 未知/)
+  for (const unavailable of [null, { pending: ledger.pending }, { corrupt: { recognition: { batch: id } } }]) {
+    const s = collectionSummary(id, { ...files, 'ledger.json': unavailable }, { now, mode: 'model' })
+    assert.equal(s.cost.realSendCalls, null)
+    assert.doesNotMatch(renderSummaryMd(s), /真实发送 0 次/)
+  }
+})
+
 // ── B8 二次整改 · 独立复核复现的七问题专项回归 ──────────────────────────────
 
 test('二次整改#1：删 change-receipts，MD 用户速读实际数标未知，不用计划兜底；三处一致', async t => {

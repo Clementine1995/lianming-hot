@@ -4,7 +4,7 @@ import { readFileSync,lstatSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { hash,locked,read,save,shanghai } from './store.mjs'
-import { loadLedger,totals,callLimit,dailyCap,yuan } from './ledger.mjs'
+import { loadLedger,totals,callLimit,dailyCap,yuan,recognitionUsage } from './ledger.mjs'
 import { assemble,discover } from './discover.mjs'
 import {recognize} from './recognition.mjs'
 import {protocol} from './recognition-protocol.mjs'
@@ -50,7 +50,7 @@ function offlineLedger(storage) {
 }
 
 async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,load=file,collect=discover,
-  model,continueRounds=false,images={},readArticle,delayMs,settings,activityWrite}={},ctx={}) {
+  model,continueRounds=false,cacheOnly=false,images={},readArticle,delayMs,settings,activityWrite}={},ctx={}) {
   const {values:v}=parseArgs({args,options:Object.fromEntries([['no-images',{type:'boolean'}],['include-gaps',{type:'boolean'}],...actions.map(k=>[k,{type:'boolean'}]),
     ...strings.map(k=>[k,{type:'string'}])])})
   const modes=actions.filter(k=>v[k])
@@ -180,17 +180,26 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
         !same(recognition.versions,protocol(settings))) throw Error('识别结果、队列或协议已变，请另开批次')
   }
   if (v.recognize) {
+    ctx.mode=model?.send?'mock':'model'
     if (!initial || !meta.native || !titles || get('decisions') || get('receipts') || get('delivery'))
       throw Error('仅允许原生扫描后、首次冻结前识别')
     if (local && hash(storage.read(site)??null)!==meta.original) throw Error('站点已变，请重新采集')
     if (recognition) return {...status,replay:true,summary:recognition.summary}
     const config=storage.read('deepseek.json',{})
     const ledger=storage.read('ledger.json',null)
+    if (cacheOnly && (totals(ledger,current(),config).pending || !recognitionUsage(ledger,batch).calls))
+      throw Error('未找到本批已结算请求或有未结算请求，不能收尾')
     const lane=local?'local':/^\d{4}-\d\d-\d\d-trial/i.test(batch)?'managed-trial':'managed-active'
     const pending='recognition-pending-'+lane+'.json'
-    const checkpoint=rows=>storage.save(pending,rows)
+    const recovery='recognition-recovery-'+lane+'.json'
     const rounds=[],searchCache=new Map(),pages=new Map()
-    const waitingAtStart=storage.read(pending,[])
+    // 恢复清单保住未冻结、可能掉榜的来源。只有最近一轮完成后的待办才是上一轮剩余量。
+    const interrupted=storage.read(recovery,[])
+    const waitingAtStart=[...interrupted,...storage.read(pending,[])]
+    const checkpoint=rows=>{
+      storage.save(recovery,rows)
+      if (!rounds.length && !interrupted.length && !cacheOnly) storage.save(pending,rows)
+    }
     const fetchArticle=readArticle??(!model?.send && (await import('../src/imgcheck.js')).publicHtml)
     const readOnce=fetchArticle?(url=>{
       if (!pages.has(url)) pages.set(url,Promise.resolve().then(()=>fetchArticle(url)))
@@ -203,6 +212,7 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
       const previous=Object.values(ledger??{}).filter(e=>e.recognition?.batch===id).length
       report=await recognize({raw:{...raw,batch:id},titles,before,config,ledger,clock,read:readOnce,delayMs,settings,
         maxCalls:Number(v['max-calls']??100),limit:meta.limit,sourceIds:meta.sourceIds,scans:meta.scans,
+        archiveStale:!local || !meta.sourceIds,cacheOnly,
         waiting:waitingAtStart,searchCache,checkpoint,model:{...model,persist:()=>storage.save('ledger.json',ledger)}})
       current()
       const {calls,waiting,stopped}=report.summary
@@ -210,10 +220,14 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
         const {calls,sent}=report.summary[k]
         return [k,{calls,sent}]
       }))
-      rounds.push({batch:id,calls,previous,waiting,stopped,stages})
-      if (!continueRounds || v['max-calls'] || !waiting || stopped!=='本轮调用次数用尽' ||
+      const {archived,waitingUrls,waitingByStage,modelDeferred}=report.summary
+      rounds.push({batch:id,calls,previous,waiting,waitingUrls,waitingByStage,modelDeferred,stopped,stages})
+      if (!cacheOnly) {
+        put('recognition-progress',{batch,archived,rounds,completedAt:iso(current())})
+        storage.save(pending,report.waiting)
+      }
+      if (cacheOnly || !continueRounds || v['max-calls'] || !waiting || stopped!=='本轮调用次数用尽' ||
           totals(ledger,current(),config).pending || !calls && !previous) break
-      checkpoint([...new Map([...waitingAtStart,...report.waiting].map(w=>[w.url,w])).values()])
     }
     if (continueRounds) {
       report.batch=batch
@@ -222,14 +236,24 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
         report.summary[stage][k]=rounds.reduce((sum,r)=>sum+r.stages[stage][k],0)
       report.summary.calls=rounds.reduce((sum,r)=>sum+r.calls,0)
     }
+    const newCalls=report.summary.calls
+    if (cacheOnly) {
+      if (newCalls || totals(ledger,current(),config).pending ||
+          !(report.summary.title.cached || report.summary.body.cached)) throw Error('缺少有效缓存或有未结算请求，不能收尾')
+      const prior=recognitionUsage(ledger,batch)
+      for (const k of ['title','body','recheck']) report.summary[k].calls=prior[k]
+      report.summary.calls=prior.calls
+      report.summary.cacheOnly=true
+    }
     current()
     for (const [k,x] of Object.entries({scan:meta,before,raw,titles})) unchanged(k,x)
     const {queue}=assemble(raw,before,null,current(),{native:true,recognition:report})
     freeze('recognition-queue',queue)
     freeze('recognition',report)
     freeze('recognition-pin',{source:hash(meta),result:hash(report),queue:hash(queue)})
-    checkpoint(report.waiting)
-    return {...status,calls:report.summary.calls,summary:report.summary,stopped:report.summary.stopped||undefined,
+    if (cacheOnly) storage.save(pending,report.waiting)
+    storage.save(recovery,[])
+    return {...status,calls:newCalls,summary:report.summary,stopped:report.summary.stopped||undefined,
       usage:usage(ledger,current(),config)}
   }
   const articles=recognition?raw.items.concat(recognition.supplement):raw.items
@@ -432,7 +456,7 @@ export async function execute(args,deps={}) {
   finally {
     const storage=deps.storage??{read,save,listDaily}
     const clock=deps.clock??Date.now
-    if (ctx.batch) writeCollectionSummary(storage,ctx.batch,{now:clock(),error})
+    if (ctx.batch) writeCollectionSummary(storage,ctx.batch,{now:clock(),mode:ctx.mode,error})
   }
 }
 

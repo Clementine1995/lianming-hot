@@ -5,6 +5,7 @@ import {platformFor} from '../src/account-platforms.js'
 import {publicHtml} from '../src/imgcheck.js'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {isCollab,parseSearch} from '../src/collect.js'
+import {extractPeriod} from '../src/period.js'
 import {sourceOf} from './intake.mjs'
 import {assemble,articleKey,articleReader,privateText,linkedTitle} from './discover.mjs'
 import {owner} from './publishers.mjs'
@@ -30,6 +31,19 @@ function adapted(row) {
     (publisher!=='新创华' || row.url.includes('/catid/'+(s.type==='scla-news'?'16':'18')+'/'))
 }
 const permitted=(row,ids)=>Array.isArray(ids) && ids.includes(row.sourceId) && adapted(row)
+export const cacheOnlyStop='仅核对已有缓存，缺失识别留待续跑'
+const archiveReason='超过报道窗口且无有效活动或变更线索，已归档'
+// 日采的原始列表早于 discover 的时效筛选。保留清单和归档原因，避免等待提级把 P5 旧稿重新排进付费队列。
+// 日期和变更在此只用于决定是否继续读，准入仍须核实当日原稿。
+function outsideWindow(row,today,known,previous) {
+  if (!day(row.date) || ageDays(row.date,today)<=catalog.publishedAfterDays ||
+      row.changed || row.conflict || row.dateConflict) return false
+  const title=row.listTitle??row.title??''
+  if (previous?.listTitle && previous.listTitle!==title || /改期|延期|延长至|撤回|取消合作|更正/.test(title)) return false
+  return ![row,known,extractPeriod(title,row.date)].some(r=>r &&
+    !/模糊|推定|推断|发文日|在售措辞/.test(r.date_source??'') &&
+    [r.start_date,r.end_date].some(d=>day(d) && d>=today))
+}
 function bodyIssue(d,row,today,now) {
   if (d.unavailable) return d.failure||'未取得原稿'
   if (d.public!==true || d.truncated || d.snippet) return '非完整公开正文或仅有摘要'
@@ -142,7 +156,8 @@ function repairFocus(doc,reason) {
 }
 
 export async function recognize({raw,titles,ledger,config,clock=Date.now,model={},read,delayMs,maxCalls=100,
-  settings,limit,searchCache=new Map(),before={items:[]},waiting=[],sourceIds,checkpoint,scans=[]}) {
+  settings,limit,searchCache=new Map(),before={items:[]},waiting=[],sourceIds,checkpoint,scans=[],
+  archiveStale=false,cacheOnly=false}) {
   const scope=config.recognition
   if (config.collect!==true || !Array.isArray(scope?.titles) || !scope.titles.length)
     throw Error('未单独启用前置识别来源')
@@ -172,7 +187,15 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
   const prior=new Map(waiting.filter(w=>day(w.since) && Date.parse(today)-Date.parse(w.since)<=90*86400000)
     .map(w=>[articleKey(w.url),w]))
   const remaining=[],unseen=new Map(prior)
-  let stopped='',duplicates=0
+  const known=new Map(before.items.map(r=>[articleKey(r.url),r]))
+  const stale=row=>{
+    if (!archiveStale) return false
+    const id=articleKey(row.url),prev=prior.get(id)
+    // 同网址在两个栏目同时展示不同标题，不能把另一条在榜标题当作一次改稿。
+    const unchanged=prev?.listTitle && seen.has(hash([id,prev.listTitle]))
+    return outsideWindow(row,today,known.get(id),unchanged?null:prev)
+  }
+  let stopped='',duplicates=0,modelDeferred=0
   // 仅普通媒体可掉榜续读。按本日详情恢复标题与日期，不能用昨日缓存冒充本日材料。
   async function obtain(row) {
     const id=articleKey(row.url)
@@ -186,6 +209,11 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
   }
   for (const w of prior.values()) {
     if (listed.has(articleKey(w.url))) continue
+    if (stale(w)) {
+      unseen.delete(articleKey(w.url))
+      excluded.push({sourceId:w.sourceId,url:w.url,reason:archiveReason})
+      continue
+    }
     const s=sources.get(w.sourceId)
     if (!s || !permitted(w,scope.titles) || sourceIds && !sourceIds.includes(w.sourceId) ||
         platformFor(s) || ['scla','scla-news','digest','qq-weekly'].includes(s.type)) continue
@@ -199,10 +227,17 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
     for (const row of rows.splice(0)) registerTitle(row)
     const added=items.slice(start)
     // 掉榜补读可能再次发现官网，按实际登记结果接管旧待办。
-    for (const item of added) unseen.delete(articleKey(item.url))
-    if (!start || added.length) checkpoint?.([...unseen.values(),...items.map(i=>
+    for (const item of added) {
+      unseen.delete(articleKey(item.url))
+      if (!stale(item)) continue
+      item.priority=priorityOf(item,today)
+      item.archived=true
+      item.title={status:'skipped',reason:archiveReason}
+      item.body={status:'skipped',reason:archiveReason}
+    }
+    if (!start || added.length) checkpoint?.([...unseen.values(),...items.filter(i=>!i.archived).map(i=>
       prior.get(articleKey(i.url))??todo(i,'title','中断后重新核读'))])
-    return added
+    return added.filter(i=>!i.archived)
   }
   function registerTitle(row) {
     const {url,sourceId,title}=row
@@ -221,6 +256,8 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
       if (prev.date && row.date && prev.date!==row.date || prev.accountId!==row.accountId ||
           prev.mediaDigest!==row.mediaDigest || prev.image_url!==row.image_url) prev.conflict=true
       if (!prev.date && row.date) prev.date=row.date
+      if (row.changed) prev.changed=true
+      for (const field of ['start_date','end_date']) if (row[field]) prev[field]=row[field]
       if (permitted(row,scope.bodies)) prev.sourceId=sourceId
       duplicates++
       return
@@ -263,7 +300,8 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
       else jobs.push(job)
       i+=size
     }
-    if (jobs.length && left && !stopped) {
+    if (cacheOnly && jobs.length) stopped||=cacheOnlyStop
+    if (!cacheOnly && jobs.length && left && !stopped) {
       const budget=await complete(jobs,true,ledger,{...model,config,clock,day:today,maxCalls:left})
       left-=budget.calls
       calls[stage]+=budget.calls
@@ -278,6 +316,7 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
       if (target.status==='excluded') continue
       if (!requestId) {
         stopped||='本轮调用次数用尽'
+        modelDeferred++
         const resume=/当日剩余/.test(stopped)?'下个上海自然日有额度后重新核读':
           /未结算/.test(stopped)?'先核对未结算请求':'下一获准轮次重新核读'
         Object.assign(target,{status:'deferred',reason:stopped,resume})
@@ -344,8 +383,8 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
     for (const [query,{names,docIds}] of queries) {
       const report={query,docIds,urls:[],failures:[]}
       searches.push(report)
-      if (searches.length>3 || stopped || !left || limit!=null && docs.size>=limit) {
-        report.reason=stopped||(!left?'调用次数用尽':'本轮补搜或正文限额')
+      if (cacheOnly || searches.length>3 || stopped || !left || limit!=null && docs.size>=limit) {
+        report.reason=stopped||(cacheOnly?cacheOnlyStop:!left?'调用次数用尽':'本轮补搜或正文限额')
         continue
       }
       let hits
@@ -412,8 +451,8 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
       if (issue || !permitted(item,scope.bodies) || d.sourceId!==item.sourceId && !permitted(d,scope.bodies)) {
         item.body={status:'excluded',reason:issue||'正文未授权，未启用该来源的正文识别',...(!issue?{disabled:true}:{})}
         const previous=prior.get(articleKey(item.url))
-        if (previous && (!d || d.unavailable || item.body.disabled)) remaining.push(previous)
-        else if (!d || d.unavailable) remaining.push(todo(item,'body','下一轮重新核读原文'))
+        if (!d || d.unavailable) remaining.push(todo(item,'body','下一轮重新核读原文'))
+        else if (previous && item.body.disabled) remaining.push(previous)
         continue
       }
       bodies.push(item)
@@ -467,6 +506,9 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
       missed:ids.size-group.length,title,body:stats(group,'body'),recheck:stats(group,'recheck'),failures,error:scan?.error,incomplete})
   }
   const summary={listed:inventory.length,bySource,searches,incomplete:bySource.some(s=>s.incomplete),
+    archived:items.filter(i=>i.archived).length+excluded.filter(i=>i.reason===archiveReason).length,
+    waitingByStage:Object.fromEntries(Object.entries(Object.groupBy(remaining,w=>w.stage)).map(([k,v])=>[k,v.length])),
+    waitingUrls:new Set(remaining.map(w=>articleKey(w.url))).size,modelDeferred,
     title:stats(items,'title',calls.title,targets.size-items.length),body:stats(items,'body',calls.body),
     recheck:stats(items,'recheck',calls.recheck),waiting:remaining.length,
     calls:calls.title+calls.body,duplicates,excluded:excluded.length,stopped}

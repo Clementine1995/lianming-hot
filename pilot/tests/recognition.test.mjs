@@ -1150,6 +1150,99 @@ test('R5 101 次请求拆成两轮，共用账本，只冻结一个计划，同�
   assert.equal(m.calls.length,101)
 })
 
+test('日采归档超窗旧稿和过期待办，保留第 90 天、未来活动、变更及缺日期稿的核读机会',async()=>{
+  const old='2026-09-20',rows=Array.from({length:7},(_,i)=>doc(i,{date:old}))
+  rows[1].date='2026-09-21'
+  rows[4].title+=' 2026年12月24日开售'
+  const m=simulate(rows)
+  const oldEntry={id:1,title:'旧记录',url:site+'90001',brand:'甲品牌',ip_name:'乙作品',tier:'archive',pub_date:old,
+    source:'测试',region:'cn',category:'toy',brand_track:null,collab_type:'collab',fingerprint:null,completeness:5,
+    product:null,start_date:null,end_date:null,date_source:null,phase:null,image_url:null,also_urls:null,also_sources:null,
+    created_at:null,region_scope:null,cities:null,channels:null,last_verified_at:null}
+  m.options.load=()=>({readAt:new Date(m.options.clock()).toISOString(),items:[oldEntry],detailsAvailable:true,details:[]})
+  const collect=m.options.collect
+  m.options.collect=async opts=>{
+    const r=await collect(opts)
+    r.titles[2].end_date='2027-01-12'
+    r.titles[3].changed=true
+    r.titles[5].date=null
+    r.titles[6].start_date='2026-12-27'
+    r.titles[6].date_source='标题模糊日期推断'
+    return r
+  }
+  const queue='recognition-pending-managed-active.json'
+  m.data[queue]=[rows[0],doc(99,{date:old})].map(d=>({url:d.url,listTitle:d.title,date:d.date,sourceId,
+    stage:'body',since:'2026-12-15'}))
+  await m.scan('daily203900','--managed','snapshot')
+  const {summary}=await m.run('recognize')
+  assert.equal(summary.archived,3)
+  assert.equal(summary.title.fresh,5)
+  assert.equal(summary.waiting,0)
+  assert.deepEqual(m.data[queue],[])
+  assert.deepEqual(m.get('recognition').items.filter(r=>r.archived).map(r=>r.url),[rows[0].url,rows[6].url])
+  for(const i of [0,6,99]) {
+    assert(!m.reads.includes(doc(i).url))
+    assert(!m.calls.some(c=>c.documents.some(d=>d.title===doc(i).title)))
+  }
+})
+
+test('第二轮中断后只显示第一轮剩余，收尾不重发，已核项可规划，余项可跨日复用',async()=>{
+  const m=simulate(Array.from({length:4},(_,i)=>doc(i)))
+  m.data['deepseek.json'].perRunLimit=2
+  m.options.continueRounds=true
+  await m.scan('finish')
+  const {save}=m.options.storage
+  m.options.storage.save=(name,value)=>{
+    save(name,value)
+    if (name==='ledger.json' && totals(value).paid===3) throw Error('模拟第二轮中断')
+  }
+  await assert.rejects(m.run('recognize'),/模拟第二轮中断/)
+  m.options.storage.save=save
+  const summary=m.get('collection-summary')
+  assert.equal(summary.cost.simulatedCalls,3)
+  assert.equal(summary.recognition.frozen,false)
+  assert.deepEqual(summary.recognition.lastRound.waitingByStage,{body:3})
+  assert.equal(summary.recognition.lastRound.modelDeferred,3)
+  assert.equal(m.get('recognition-progress').rounds.length,1)
+  assert.equal(m.data['recognition-pending-local.json'].length,3)
+  assert.equal(m.data['recognition-recovery-local.json'].length,4)
+  const original=hash(m.data['ledger.json']),meter={...m.meter}
+  m.options.cacheOnly=true
+  const finish=await m.run('recognize')
+  assert.equal(finish.calls,0)
+  assert.equal(finish.summary.calls,3)
+  assert.equal(finish.summary.body.cached,2)
+  assert.deepEqual(finish.summary.waitingByStage,{body:2})
+  assert.equal(finish.summary.modelDeferred,2)
+  assert.equal(m.get('collection-summary').cost.simulatedCalls,3)
+  assert.equal(m.data['recognition-pending-local.json'].length,2)
+  assert.deepEqual(m.data['recognition-recovery-local.json'],[])
+  assert.equal(hash(m.data['ledger.json']),original)
+  assert.deepEqual(m.meter,meter)
+  assert((await m.run('plan','--no-images')).planned>0)
+  const accepted=m.get('admission').items.map(x=>x.base.url)
+  assert(!m.get('recognition').waiting.some(w=>accepted.includes(w.url)))
+  await m.run('plan','--no-images')
+  m.tomorrow()
+  m.options.cacheOnly=false
+  await m.scan('resume')
+  const next=await m.run('recognize')
+  assert.equal(next.calls,2)
+  assert.equal(next.summary.waiting,0)
+  assert.equal(m.calls.length,5)
+})
+
+test('缓存收尾拒绝未启动或未结算批次，不补签缺失识别',async()=>{
+  const m=simulate([doc(1)])
+  await m.scan('no-start')
+  m.options.cacheOnly=true
+  await assert.rejects(m.run('recognize'),/未找到本批已结算/)
+  m.data['ledger.json'].debt={at:new Date(m.options.clock()).toISOString(),reserved:500}
+  await assert.rejects(m.run('recognize'),/未结算/)
+  assert.equal(m.get('recognition-pin'),undefined)
+  assert.deepEqual(m.meter,{key:0,balance:0})
+})
+
 test('R5 连续新稿下积压稿提升优先级，跨日仍核对原文',async()=>{
   const old=doc(7,{date:'2026-11-10'})
   const m=simulate([old])

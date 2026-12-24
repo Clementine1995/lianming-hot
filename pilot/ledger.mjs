@@ -10,6 +10,17 @@ export const sum = (list,fn) => list.reduce((n,v)=>n+fn(v),0)
 export const estimate = ({input,hit,output}) => (input-hit)*2+hit/25+output*8
 export const yuan = n => +(n/1e6).toFixed(8)
 const committed = row => row.usage ? Math.ceil(estimate(row.usage)) : row.reserved
+// 仅统计同批和受控续轮。正文次数含二次解析，预留尚不能证明已经发送。
+export function recognitionUsage(ledger,batch) {
+  const rows=Object.values(ledger).filter(({recognition:r})=>
+    ['title','body'].includes(r?.stage) && typeof r.batch==='string' &&
+    (r.batch===batch || r.batch.startsWith(batch) && /^-r(?:[2-9]|[1-9]\d+)$/.test(r.batch.slice(batch.length))))
+  const settled=rows.filter(r=>r.usage)
+  const title=settled.filter(r=>r.recognition.stage==='title').length
+  const recheck=settled.filter(r=>r.recognition.stage==='body' && r.recognition.recheck===true).length
+  return {calls:settled.length,title,body:settled.length-title,recheck,
+    pending:rows.filter(r=>!r.usage && !r.isolation).length}
+}
 export function dailyCap(config) {
   // 补积压模式：显式开关 + 独立额度，不与稳态 dailyCapMicros 混用；关闭时仍硬钳 ¥1。
   if (config.backfill === true) {

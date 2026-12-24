@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, openSync, closeSync, unlinkSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import fs, { existsSync, mkdirSync, readFileSync, openSync, closeSync, unlinkSync } from 'node:fs'
 import { mergeHistory, verifiedAdditions } from '../guide/status.js'
 import { pairKey } from '../src/collect.js'
 
@@ -21,12 +21,20 @@ export function read(name, missing) {
 }
 export function save(name, data) {
   const file = new URL(name,root)
-  const tmp = new URL(name+'.tmp',root)
+  const tmp = new URL(name+'.'+randomUUID()+'.tmp',root)
   mkdirSync(new URL('.',file), { recursive:true })
   // 字符串（如 Markdown 日报）按正常文本保存，不做 JSON.stringify，避免变成带引号转义换行的单行串。
   const text = typeof data === 'string' ? data.replace(/\n*$/,'\n') : JSON.stringify(data,null,2)+'\n'
-  writeFileSync(tmp,text)
-  renameSync(tmp,file)
+  fs.writeFileSync(tmp,text,{flag:'wx'})
+  // Windows 短暂占用时只重试同一份文件的原子替换。失败保留原文件和独立临时副本供核账。
+  const delays = [20,50,100,200,400]
+  for (let i=0;;i++) {
+    try { return fs.renameSync(tmp,file) }
+    catch (error) {
+      if (i>=delays.length || !['EPERM','EBUSY','EACCES'].includes(error.code)) throw error
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,delays[i])
+    }
+  }
 }
 
 export function urlKey(url,documentOnly=false) {

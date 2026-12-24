@@ -1,0 +1,38 @@
+你负责联名速递（lianming-hot）的每日智能采集，使用已完成的新版流程：scan → recognize → plan → 受信云端适配器校验/写入 → 独立回读 → reconcile → 日报。所有不确定、缺备份、缺权限、缺原子事务或缺独立回读的步骤立即停止，不得把计划、模拟、内存 PGlite 或模型输出当作线上成功。
+
+一、运行条件与任务身份
+
+1. 只在 D:\Documents\WorkBuddy\2026-12-01-19-39-16\lianming-hot 工作。核对 git 分支和 HEAD，不覆盖未提交、未跟踪、忽略文件、.env、.workbuddy、pilot/local、data 或账本。不修改任务自身、定时规则、数据库结构或权限。
+2. 使用 D:\Program Files\nodejs\node.exe，主版本必须为 24；npm 使用同目录 npm.cmd。不要安装依赖。
+3. 先运行 `.\workbuddy-daily.cmd --check`，记录退出码、项目目录、账本状态和当日北京时间日期。不输出密钥、分享码、账本明细、原始正文或模型响应。
+4. 回读确认自动化任务仍为 5095a1e4-e5e8-44d7-a440-0f991cb59eb4、ACTIVE、Asia/Shanghai 每天 21:00、项目目录不变。不符即停止并报告，不新建任务。
+
+二、只读管理快照
+
+1. 只用 mcp__genie-baas__workbuddy_cloudservice_db_exec_sql，applicationId=wbapp_xJcfplAzA3ksc3kOcjhCiz，mode=read。禁止 DDL、迁移、插入、更新、删除。db/details.sql 与 db/collection-v2.sql 已在 B9 完成，日常不得重跑；db/migration.sql 永久禁止。
+2. 用现有受信脚本以独立只读查询导出当天完整 v2 管理快照：`node pilot/local/workbuddy/b9/export-v2.mjs pilot/local/workbuddy/b9/<批次>/pre-snapshot v2-snapshot`。核对 schemaVersion=2、11 张表、counts 与 digest；失败即停止。
+3. 确认 RLS 保持开启，collabs 与 collab_details 的 anon/authenticated 只有 SELECT，没有 INSERT、UPDATE、DELETE、TRUNCATE；任何受保护关系表对客户端不可读不可写。不满足即停止。
+
+三、扫描、识别与计划
+
+1. 按北京时间生成唯一正式批次 `YYYY-MM-DD-dailyHHmmss`，写入 `pilot/local/daily/<批次>/`。
+2. 运行 `.\workbuddy-daily.cmd --scan --managed <本次 v2 快照路径> --batch <批次>`。核对 scan.json、before.json、raw.json、queue.json、discovery.json，如实记录来源失败。
+3. 在首次 --plan 之前运行 `.\workbuddy-daily.cmd --recognize --batch <批次>`。日常识别不得附加 `--max-calls 2` 或任何固定小值；调用上限由 `pilot/local/deepseek.json` 的 perRunLimit（100）与每日 ¥1 额度控制。`--max-calls 2` 仅是 2026-12-23 B9 一次性小批验证参数，不用于日常。核对 recognition.json 的 mode=deepseek、items、excluded、title/body 两阶段 calls、缓存、失败、deferred、stopped 与账本记录；模型失败、超时或未结算不得计为非合作、日期失效或已确认，也不得进入写入计划。
+4. 费用只看账本，单日全项目上限 ¥1。reserved、estimated、remaining、actual 分开报告；actual 为空必须写“实扣未知”，不能用 estimated 代替。
+5. 计划只能由现有受信适配器注入最小权限冻结：`node pilot/local/workbuddy/b9/cloud-adapter.mjs plan <批次> pilot/local/workbuddy/b9/<批次>`（必要时先 freeze-plan）。核对 change-plan.json 的 status、executable、operations、skipped、digest。plan 只读，不写云库。
+
+四、写入、独立回读与对账
+
+1. operations>0 时，生产写入必须由受信云端适配器在真实数据库事务窗口内完成并返回真实 RETURNING 与回执，禁止 `--apply-changes`、手拼 SQL 或把模型输出当回执。现有适配器只实现了零写入校验路径；若无法完成带 RETURNING 的真实事务写入，停止在计划阶段并逐条报告阻断原因，不得绕过或修改业务代码。
+2. operations=0 时，必须同时满足 change-plan 已冻结同批、cloud-receipts.batch 与计划一致、status=success、confirmed 为非负整数、readback.confirmed 与 confirmed 相等、change-check.complete=true、change-check.actual 与 confirmed 相等，才可记为“安全空跑”。有 hold 候选时逐条返回实际阻断原因，不得宣称非零写入成功。
+3. 提交后必须用独立 mode=read 重新导出主表与九张关系表生成 change-after.json，再由适配器 reconcile 或 `--reconcile` 复核，要求 batch、digest、主键、URL、关系数量和字段逐项一致。不得用事务内部缓存冒充独立回读。
+4. 真实云回执保存为同批 `cloud-receipts.json`，至少含 batch、confirmed（非负整数）、status=success、readback.confirmed 且与 confirmed 完全相等；缺失、异批、小数、负数或失败状态一律按未知处理。
+
+五、日报与站点
+
+1. 日报区分：实际新增活动、实际更新活动、实际新增来源、实际新增商品、待核、读取失败、DeepSeek 调用次数、缓存次数、预留金额、估算金额、实扣金额、真实云写入数；待核与读取失败不得写成成功。
+2. 仅当静态产物确有变化且满足 README 与 guide/RELEASE.md 条件时，才执行 `npm.cmd run release:pack`、`release:check` 并发布；只发布 live 与 static，禁止上传 data、pilot/local、.env、.workbuddy、账本、快照、原始正文或模型材料；未经审核的商品、价格和渠道不得公开。无变化则不重新发布并说明。
+
+六、返回结果
+
+用中文返回摘要与相对路径，不返回密钥、分享码、完整账本、原始正文或模型响应。必须报告：批次与各步退出码、任务状态与调度、快照 digest、识别调用/缓存/失败/deferred 与费用（reserved/estimated/remaining/actual）、plan 状态与 operations、云回执与独立回读、reconcile 结果、实际新增/更新/来源/商品/待核数量、站点是否发布与验证、未完成项及其影响与恢复步骤。任何安全条件、原子性、权限、备份、回读或任务身份不满足时停止并明确报告失败原因。

@@ -7,6 +7,7 @@ import {checkAccess,cloudSnapshot,commitCloud,frozenInput,rights,workbuddy,write
 import {sameTables} from './activity-check.mjs'
 import {management} from './activity-plan.mjs'
 import {execute} from './daily.mjs'
+import {cacheOnlyStop} from './recognition.mjs'
 import {writeCollectionSummary} from './report.mjs'
 import {callLimit,dailyCap,loadLedger,totals} from './ledger.mjs'
 
@@ -41,7 +42,8 @@ function validRecognition(get,batch) {
   const r=get('recognition')
   const s=r?.summary
   if (r?.batch!==batch || r.mode!=='deepseek' || !s || !(s.calls || s.title.cached || s.body.cached) ||
-      s.stopped && !['本轮调用次数用尽','当日剩余额度或余额不足以预留','当日剩余额度不足以预留'].includes(s.stopped))
+      s.stopped && !(s.cacheOnly && s.stopped===cacheOnlyStop) &&
+      !['本轮调用次数用尽','当日剩余额度或余额不足以预留','当日剩余额度不足以预留'].includes(s.stopped))
     throw Error('前置识别中断或缺有效记录')
 }
 function batchFiles(batch) {
@@ -65,7 +67,7 @@ async function run([cmd,batch,digest,...rest]) {
     create(folder+'installed.json',result)
     return result
   }
-  if (!['collect','sample','plan','commit','probe','rollback-plan'].includes(cmd) || rest.length ||
+  if (!['collect','sample','finish','plan','commit','probe','rollback-plan'].includes(cmd) || rest.length ||
       !/^\d{4}-\d\d-\d\d-daily\d{6}$/.test(batch) ||
       (!['probe','rollback-plan'].includes(cmd) && !batch.startsWith(shanghai(Date.now())+'-')) ||
       (cmd==='commit'?!/^[a-f0-9]{64}$/.test(digest):digest!==undefined)) throw Error('命令、日期、批次或摘要错误')
@@ -99,9 +101,10 @@ async function run([cmd,batch,digest,...rest]) {
     const r=await execute(['--recognize','--batch',batch],{continueRounds:cmd==='collect'})
     budget()
     validRecognition(get,batch)
-    const {title,body,recheck,waiting,stopped}=r.summary
+    const {title,body,recheck,waiting,waitingUrls,waitingByStage,modelDeferred,archived,stopped}=r.summary
     return {batch,listed:scan.listed,received:scan.received,complete:scan.complete,posters:scan.posters,
-      pending:scan.pending,failedSources:scan.failedOrEmpty,rounds:r.summary.rounds,title,body,recheck,waiting,stopped,usage:r.usage}
+      pending:scan.pending,failedSources:scan.failedOrEmpty,rounds:r.summary.rounds,title,body,recheck,
+      archived,waiting,waitingUrls,waitingByStage,modelDeferred,stopped,usage:r.usage}
   }
   const before=get('before')
   const verified=read(folder+'verified.json')
@@ -109,6 +112,17 @@ async function run([cmd,batch,digest,...rest]) {
       verified?.appId!==appId || verified?.restored!==true ||
       get('scan')?.local!==false || get('scan')?.native!==true) throw Error('缺本批可恢复的完整管理基线')
   budget()
+  // 显式收尾只允许当日、已扫描但未冻结的批次。原文须重新核对，不发模型请求，不规划或提交。
+  if (cmd==='finish') {
+    if (['recognition','recognition-pin','recognition-queue','manifest','change-plan','cloud-plan-check',
+      'change-start','change-receipts','change-after','cloud-receipts'].some(k=>get(k)!==undefined))
+      throw Error('已有冻结或写入痕迹，禁止重新收尾')
+    const r=await execute(['--recognize','--batch',batch],{cacheOnly:true})
+    validRecognition(get,batch)
+    const {title,body,recheck,archived,waiting,waitingUrls,waitingByStage,modelDeferred,stopped}=r.summary
+    return {batch,cacheOnly:true,calls:r.calls,batchCalls:r.summary.calls,title,body,recheck,
+      archived,waiting,waitingUrls,waitingByStage,modelDeferred,stopped,usage:r.usage}
+  }
   validRecognition(get,batch)
   const activityWrite={permissions:rights,approvals:[]}
   const planOnce=async()=>{

@@ -5,7 +5,7 @@ import { material, now, rehearsal, rights, syntheticSource } from '../activity-f
 import { buildChangePlan, assertFrozenChangePlan } from '../activity-plan.mjs'
 
 // 只带入上批合成缓存，重新获取同一组文章，独立生成本批原稿、识别绑定与证据。
-async function cachedPlan(first, corrupt=false) {
+async function cachedPlan(first, corrupt=false, hold=false) {
   const batch='2026-12-23-cache'
   const data=structuredClone({'ledger.json':first.data['ledger.json'],'deepseek.json':first.data['deepseek.json']})
   if (corrupt) {
@@ -15,17 +15,38 @@ async function cachedPlan(first, corrupt=false) {
   }
   const storage={read:(k,f)=>structuredClone(data[k]??f),save:(k,v)=>{data[k]=JSON.parse(JSON.stringify(v))}}
   const get=k=>data['daily/'+batch+'/'+k+'.json']
-  const {collect,read}=syntheticSource()
+  const {collect,read,docs}=syntheticSource(hold?3:2)
   const run=(...args)=>execute([...args,'--batch',batch],{
     storage,clock:()=>now,load:()=>first.before,collect,readArticle:read,delayMs:0,
-    model:{send:async()=>assert.fail('同输入缓存不应重发')},activityWrite:{permissions:rights}
+    model:{send:async()=>assert.fail('同输入缓存不应重发')},activityWrite:first.activityWrite
   })
   await run('--scan','--managed','fixture')
   const result=await run('--recognize')
   assert.equal(result.calls,0)
+  if (hold) {
+    const {url,version}=get('recognition-queue').find(x=>x.url===docs[1].url)
+    storage.save('daily/'+batch+'/checks.json',{batch,items:[{url,version,pending:true,reason:'核对原文后合作方身份仍存疑'}]})
+  }
   await run('--plan','--no-images')
+  if (hold) {
+    const digest=get('change-plan').digest
+    await run('--plan','--no-images')
+    assert.equal(get('change-plan').digest,digest)
+    assert.equal((await run('--apply-changes')).changeStatus,'complete')
+  }
   return get
 }
+
+test('首次规划前标记单篇待核，其余可信场次在隔离库写入并独立回读',async t=>{
+  const get=await cachedPlan(await rehearsal(t,{count:3}),false,true)
+  const {docs}=syntheticSource(3)
+  const urls=get('change-after').items.map(i=>i.url)
+  assert(!urls.includes(docs[1].url))
+  assert(urls.includes(docs[2].url))
+  assert.equal(get('change-check').countActual.inserted,1)
+  assert.equal(get('change-check').status,'complete')
+  assert(!get('change-plan').operations.some(o=>o.basis.some(x=>x.url===docs[1].url)))
+})
 
 test('有效正文缓存重新核验后允许新增和补证，仍核对权限、版本与批次',async t=>{
   const first=await rehearsal(t)
