@@ -239,7 +239,7 @@ v1.0 两轮验收中 A00 通过，A01、A02 未完全通过。原记录保留在
 2. 记录正式任务可取得的材料与缺件，分清正式运行和只读复测。当前缺少 12 月 21 日正式批次证据，零新增原因保留“未知”。B1 无需等待找回历史材料。
 3. 保存可读的合成正反例、存量快照及片段，标明来源与可用范围。报告可验证标题，不自带完整原文。旧快照与 486 行公开观察分开记录。
 
-**已有文件**　原报告 `pilot/reports/2026-12-21-candidates.html` 只读。基线材料见 `pilot/make-baseline.mjs`、`pilot/baseline-diagnose.mjs`、`pilot/collection-baseline.test.mjs`、`test/collection-cases.json`。本机输出为 `pilot/local/baseline/` 下的 `baseline.json` 和 `missing-evidence.md`。
+**已有文件**　原报告 `pilot/reports/2026-12-21-candidates.html` 只读。基线材料见 `pilot/make-baseline.mjs`、`pilot/baseline-diagnose.mjs`、`pilot/tests/collection-baseline.test.mjs`、`test/collection-cases.json`。本机输出为 `pilot/local/baseline/` 下的 `baseline.json` 和 `missing-evidence.md`。
 
 **交付与限制**　A00–A02。216 个网址可复算，样本可供离线开发，现有日采路径不变。B0 诊断脚本只供排查，未经 B7、B8 对应验收，不据此确认生产写入、触发补写或判断调度状态。
 
@@ -250,7 +250,7 @@ v1.0 两轮验收中 A00 通过，A01、A02 未完全通过。原记录保留在
 3. 用独立标注核对样本编号、片段内容或摘要、预期结果及引用的存量 ID。正序、逆序分别与标注比较，不能从待测输入同时生成预期。覆盖 `c001` 与 `c002` 片段错挂、片段缺失或重复、快照 ID 缺失或重复。纯标题样本允许没有片段和存量引用。
 4. 说明输入输出、动作名、版本与关闭模型时的免费路径。只约定接口，实际识别调用和变更后重放交 B3。
 
-**文件**　拟增 `pilot/collection-schema.mjs`、`pilot/collection-schema.test.mjs`。复用 `test/collection-cases.json`，按需补充 `pilot/collection-baseline.test.mjs` 的独立预期。核对 `pilot/analyze.mjs`、`pilot/literal.mjs`、`pilot/store.mjs`、`test/deepseek-guide/model.mjs`、`test/deepseek-guide/group.mjs` 和 `pilot/DAILY.md`。
+**文件**　拟增 `pilot/collection-schema.mjs`、`pilot/tests/collection-schema.test.mjs`。复用 `test/collection-cases.json`，按需补充 `pilot/tests/collection-baseline.test.mjs` 的独立预期。核对 `pilot/analyze.mjs`、`pilot/literal.mjs`、`pilot/store.mjs`、`test/deepseek-guide/model.mjs`、`test/deepseek-guide/group.mjs` 和 `pilot/DAILY.md`。
 
 **交付与回退**　A03–A05。交标题与正文两组可运行样例、校验结果和协议说明。用本地 JSON 验证，无需接入真实模型、数据库、日采流程或生产对账。原 `facts` 流程保持可用。
 
@@ -308,7 +308,7 @@ v1.0 两轮验收中 A00 通过，A01、A02 未完全通过。原记录保留在
 4. 正文超时、受限或跳转失败时先持久化，使用既有重试机制。保留原标题、双方、型号作为查找条件，从已适配来源找替代报道并独立取证。不得借用其他文章冒充原文或绕过登录。记录原链接失败和替代来源成功两种结果。
 5. 合作真实性、参与方、市场或场次待核时保留私有候选和已核信息。已核品牌、版权方或获授权主体明确官宣且范围清楚，先建基础预告，无须先公布商品、价格、开售动作或精确日期。明确转述媒体仍须符合 §3.2。争议日期不进确定日历。若其是旧稿唯一时效依据，该稿待核。明确结束的活动不重新推荐。
 
-**文件**　`sources.json`、`src/sina-media.js`、`pilot/brand-proof.mjs`、`pilot/publishers.mjs`、`pilot/market.mjs`、`pilot/discover.mjs`、`pilot/admission.mjs`、`pilot/posters.mjs`、`pilot/local-ocr.mjs`、`pilot/local-ocr.ps1`、`pilot/covers.mjs`，按需核对 `src/split.js`、`src/verify.js`。扩展同名测试及 `pilot/brand-discovery.test.mjs`，拟增 `pilot/market.test.mjs`。
+**文件**　`sources.json`、`src/sina-media.js`、`pilot/brand-proof.mjs`、`pilot/publishers.mjs`、`pilot/market.mjs`、`pilot/discover.mjs`、`pilot/admission.mjs`、`pilot/posters.mjs`、`pilot/local-ocr.mjs`、`pilot/local-ocr.ps1`、`pilot/covers.mjs`，按需核对 `src/split.js`、`src/verify.js`。扩展同名测试及 `pilot/tests/brand-discovery.test.mjs`，拟增 `pilot/tests/market.test.mjs`。
 
 **交付与回退**　A13–A17。提交信源角色变更前后、同场节点与原句对应关系、图文和失败恢复用例。复用 B3 的候选事实，不为同一正文另发一次语义请求。某个来源误放时只降级该来源并冻结受影响候选。
 
@@ -319,7 +319,7 @@ v1.0 两轮验收中 A00 通过，A01、A02 未完全通过。原记录保留在
 3. 新增映射保留 `collabs.id`、原主链接和旧名称。别名、历史写反、疑似重复只建立可追溯关联。不要直接重跑 `db/migration.sql` 的旧回填，也不要按重算指纹清理历史。旧版两表快照可预览，新写入需新版完整管理快照。
 4. 给出 URL 唯一、指纹唯一的过渡细节及实测插入结果。验证三方合作、单方授权、多场同文、同月异款重放，执行前后逐行比对旧主表及详情，保留失败重跑和回退证据。
 
-**文件**　参考 `db/migration.sql`、`db/details.sql`、`db/preflight.sql`、`src/dicts.js`、`src/collect.js`。拟增 `db/collection-v2.sql`、`pilot/entities.mjs`、`pilot/collection-migration.mjs`、`pilot/collection-migration.test.mjs`。同步 `pilot/calendar.mjs` 的快照校验、`pilot/store.mjs`、`src/serve-snapshot.js` 和 `pilot/snapshot.test.mjs`。
+**文件**　参考 `db/migration.sql`、`db/details.sql`、`db/preflight.sql`、`src/dicts.js`、`src/collect.js`。拟增 `db/collection-v2.sql`、`pilot/entities.mjs`、`pilot/collection-migration.mjs`、`pilot/tests/collection-migration.test.mjs`。同步 `pilot/calendar.mjs` 的快照校验、`pilot/store.mjs`、`src/serve-snapshot.js` 和 `pilot/tests/snapshot.test.mjs`。
 
 **交付与回退**　A18–A20。交关系图、字段映射、冲突清单、旧行摘要和 PGlite 前后对比。缺历史快照时使用合成库，真实迁移标未验。回退先切旧读路径，保留新增关系供核查，不删存量行。
 
@@ -329,7 +329,7 @@ v1.0 两轮验收中 A00 通过，A01、A02 未完全通过。原记录保留在
 2. 同一批用统一索引，不仅比较第一组 100 条。输入顺序颠倒后事件结果一致，选择主来源的依据稳定。跨日以已回读的活动和来源为准。旧 `pairKey` 与 `fingerprint` 服务历史检索，避免 `collisions` 又把已核不同场的活动拦掉。
 3. 输出 `matches.json` 和 `changes.json`。每个目标只生成一份合并后的差异，含新增、追加来源、补字段、追加商品、独立分场、待核、无变化。人工审核可查哪个字段来自哪个版本。B6 不执行 SQL。
 
-**文件**　拟增 `pilot/match-activity.mjs`、`pilot/match-activity.test.mjs`，修改 `pilot/admission.mjs`、`pilot/store.mjs`、`pilot/pipeline.mjs`、`pilot/discover.mjs`，核对 `pilot/batch.mjs`、`pilot/intake.mjs`。回归 `pilot/admission.test.mjs`、`pilot/large-pool.test.mjs`。
+**文件**　拟增 `pilot/match-activity.mjs`、`pilot/tests/match-activity.test.mjs`，修改 `pilot/admission.mjs`、`pilot/store.mjs`、`pilot/pipeline.mjs`、`pilot/discover.mjs`，核对 `pilot/batch.mjs`、`pilot/intake.mjs`。回归 `pilot/tests/admission.test.mjs`、`pilot/tests/large-pool.test.mjs`。
 
 **交付与回退**　A21–A25。给出同稿、同场、跨市场、跨波次、角色反转和含糊案例的逐字段比对。回退时保留只读建议，停用新版变更计划。
 
@@ -341,7 +341,7 @@ v1.0 两轮验收中 A00 通过，A01、A02 未完全通过。原记录保留在
 4. 对齐批次、版本、计划、回执与写后回读，逐项核对 ID、URL、字段及未授权行。缺少必要回执、异批或内容矛盾时，相关实际数标未知，先读后判，不盲重发。证据完整时，计划 1 确认 0 是零写入，只有 `0 < 确认数 < 计划数` 才算部分成功。中断只认已验证连续前缀。新增、补字段、加来源、加商品分开统计。回读发现未计划变化即停写。
 5. 回退保留前后值及批次引用。只能反转该批写后版本仍一致且无后续依赖的操作。遇人工改动、新引用、已发布攻略或撤回立即隔离。不得直接恢复整表覆盖其他写入。回退后重新核验主键、引用、展示和操作记录。
 
-**文件**　`pilot/insert.mjs`、`pilot/admission.mjs`、`pilot/daily.mjs`、`pilot/pipeline.mjs`、`pilot/reconcile.mjs`、`pilot/calendar.mjs`、`pilot/store.mjs`。复用 `pilot/repair.mjs` 与 `pilot/delivery.mjs` 的保护思路。拟增 `pilot/activity-write.mjs`、`pilot/activity-write.test.mjs` 和版本化 `change-plan.json`、`change-receipts.json`、`change-check.json`。原 `base-check.json` 的新增含义保持不变。
+**文件**　`pilot/insert.mjs`、`pilot/admission.mjs`、`pilot/daily.mjs`、`pilot/pipeline.mjs`、`pilot/reconcile.mjs`、`pilot/calendar.mjs`、`pilot/store.mjs`。复用 `pilot/repair.mjs` 与 `pilot/delivery.mjs` 的保护思路。拟增 `pilot/activity-write.mjs`、`pilot/tests/activity-write.test.mjs` 和版本化 `change-plan.json`、`change-receipts.json`、`change-check.json`。原 `base-check.json` 的新增含义保持不变。
 
 **交付与回退**　A26–A29。用 PGlite 完成新建、更新、重放、并发拒绝和条件回退，展示写前、计划、写后及回退四份差异。A28 复用 `pilot/baseline-diagnose.mjs` 暴露的反例，修正或替换其写入判定，避免两套口径。关闭 v2 写入口后不再产生关系或更新操作。
 
@@ -352,7 +352,7 @@ v1.0 两轮验收中 A00 通过，A01、A02 未完全通过。原记录保留在
 3. 新版数据按旧 Guide 字段兼容输出。检查静态封面、小笺和攻略的字段及版本绑定。对旧链接和补充前后快照跑同一套展示断言。已回读确认写入、页面展示不符时单列展示问题，不报写入中断，不触发补写。未通过 A6 的商品及时间只做待审材料。不要在前端自行补齐模型未核实的信息。
 4. 以同一套冻结样本跑旧逻辑、免费新逻辑、模拟模型新逻辑。按来源对照原始标题、实际进入识别的标题、有效结果、正文读取与提取次数、跨日缓存、准确率、活动召回、误合并、重复卡片、费用和旧行变化。复验手动补缺同档顺序、跨日与断点恢复。交付独立验收所需的命令和定位信息。
 
-**文件**　`pilot/daily.mjs`、`pilot/reconcile.mjs`、`pilot/report.mjs`、`pilot/delivery.mjs`、`src/serve-snapshot.js`，拟增 `pilot/collection-e2e.test.mjs`。核对 `guide/cloud.js`、`guide/app.js`、`guide/feed.js`、`guide/quality.js`、`guide/published.js`、`guide/interest.js`、`guide/calendar.js`、`guide/status.js`。仅在投影不足时修改对应消费者。开发和打包入口以 `src/serve.js`、`src/release.js` 为准。
+**文件**　`pilot/daily.mjs`、`pilot/reconcile.mjs`、`pilot/report.mjs`、`pilot/delivery.mjs`、`src/serve-snapshot.js`，拟增 `pilot/tests/collection-e2e.test.mjs`。核对 `guide/cloud.js`、`guide/app.js`、`guide/feed.js`、`guide/quality.js`、`guide/published.js`、`guide/interest.js`、`guide/calendar.js`、`guide/status.js`。仅在投影不足时修改对应消费者。开发和打包入口以 `src/serve.js`、`src/release.js` 为准。
 
 **交付与回退**　A30–A33。交 `collection-summary.json`、`collection-summary.md`、对照表和页面证据。保留原界面读路径和旧站点包，展示回退不恢复旧数据库。未实测页面时标记未验。
 
@@ -380,7 +380,7 @@ v1.0 两轮验收中 A00 通过，A01、A02 未完全通过。原记录保留在
 4. **每周自动抽检。** 复用[只读周复核模板](../cloud-status-review-prompt.md)和日报，从新增、更新、待核及拒绝结果中抽样，核对原文和同场关系。结合独立对照清单排查漏采。周报列样本量、疑似错发与漏采、重复与误合并、失效信源、积压时长、费用及需人工处理数。未经证实的异常单列，抽检不直接改库。
 5. **只提醒需要介入的异常。** 正常零新增、单次读取失败、普通待补证只入报告。关键来源持续失败、写入回读矛盾、疑似误发或费用无法对账时，按影响暂停相关操作，列出影响范围、证据和建议动作。同一问题合并提醒，恢复后标记已解决。仅通过已授权渠道发送脱敏摘要，未配置渠道时保留本地待办。
 
-**文件**　优先复用 `pilot/delivery.mjs`、`pilot/calendar.mjs`、`pilot/discover.mjs`、`pilot/rotation.mjs`、`pilot/ledger.mjs`、`pilot/reconcile.mjs`、`pilot/report.mjs`。拟增 `pilot/collection-ops.test.mjs`。启动时再按实际范围更新 `pilot/DELIVERY.md`、`pilot/DAILY.md`、`guide/RELEASE.md`、`cloud-status-review-prompt.md` 和相关任务说明，不增设并行写库任务。
+**文件**　优先复用 `pilot/delivery.mjs`、`pilot/calendar.mjs`、`pilot/discover.mjs`、`pilot/rotation.mjs`、`pilot/ledger.mjs`、`pilot/reconcile.mjs`、`pilot/report.mjs`。拟增 `pilot/tests/collection-ops.test.mjs`。启动时再按实际范围更新 `pilot/DELIVERY.md`、`pilot/DAILY.md`、`guide/RELEASE.md`、`cloud-status-review-prompt.md` 和相关任务说明，不增设并行写库任务。
 
 **交付与回退**　A37–A41。交付只读对照、分项开关与权限清单、补证前后记录、周报和异常处置示例。比较启用前后需人工复核的比例、错发和漏放情况，防止靠全部搁置来减少人工量。关闭某一项即恢复该项 A6 独立审核，基础采集继续。已写内容按原版本、回执和后续依赖逐条核查，沿用 A6 回退机制。未获生产授权时只交付离线验证结果。
 

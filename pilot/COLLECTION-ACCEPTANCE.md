@@ -54,19 +54,19 @@ console.log("候选网址",data.length,"完整正文分段",bands)
 
 | 批次 | 现有回归命令 | 本批点测命令 |
 |---|---|---|
-| B0 | `node test/run.mjs` | `node --test pilot/collection-baseline.test.mjs` |
-| B1 | `node --test pilot/review.test.mjs pilot/workbuddy.test.mjs` | `node --test pilot/collection-baseline.test.mjs pilot/collection-schema.test.mjs` |
-| B2 | `node --test pilot/rotation.test.mjs pilot/large-pool.test.mjs pilot/discover.test.mjs pilot/reported.test.mjs` | 在左侧追加边界、逆序与跨日用例 |
-| B3 | `node --test pilot/ledger.test.mjs pilot/daily.test.mjs pilot/workbuddy.test.mjs` | `node --test pilot/recognition.test.mjs pilot/brand-discovery.test.mjs pilot/sina-media.test.mjs`，另核对第 5.1 节来源样例 |
-| B4 | `node --test pilot/brand-proof.test.mjs pilot/brand-discovery.test.mjs pilot/sina-media.test.mjs pilot/publishers.test.mjs pilot/posters.test.mjs pilot/local-ocr.test.mjs pilot/covers.test.mjs` | `node --test pilot/market.test.mjs pilot/evidence.test.mjs`，另复跑第 5.1 节边界样例 |
-| B5 | `node --test pilot/insert.test.mjs pilot/snapshot.test.mjs` | `node --test pilot/collection-migration.test.mjs` |
-| B6 | `node --test pilot/admission.test.mjs pilot/large-pool.test.mjs` | `node --test pilot/match-activity.test.mjs` |
-| B7 | `node --test pilot/reconcile.test.mjs pilot/repair.test.mjs pilot/delivery.test.mjs pilot/pipeline-details.test.mjs pilot/daily.test.mjs` | `node --test pilot/activity-write.test.mjs` |
-| B8 | `node test/run.mjs`，含 Guide、日历、自动化、展示兼容 | `node --test pilot/collection-e2e.test.mjs` |
+| B0 | `node test/run.mjs` | `node --test pilot/tests/collection-baseline.test.mjs` |
+| B1 | `node --test pilot/tests/review.test.mjs pilot/tests/workbuddy.test.mjs` | `node --test pilot/tests/collection-baseline.test.mjs pilot/tests/collection-schema.test.mjs` |
+| B2 | `node --test pilot/tests/rotation.test.mjs pilot/tests/large-pool.test.mjs pilot/tests/discover.test.mjs pilot/tests/reported.test.mjs` | 在左侧追加边界、逆序与跨日用例 |
+| B3 | `node --test pilot/tests/ledger.test.mjs pilot/tests/daily.test.mjs pilot/tests/workbuddy.test.mjs` | `node --test pilot/tests/recognition.test.mjs pilot/tests/brand-discovery.test.mjs pilot/tests/sina-media.test.mjs`，另核对第 5.1 节来源样例 |
+| B4 | `node --test pilot/tests/brand-proof.test.mjs pilot/tests/brand-discovery.test.mjs pilot/tests/sina-media.test.mjs pilot/tests/publishers.test.mjs pilot/tests/posters.test.mjs pilot/tests/local-ocr.test.mjs pilot/tests/covers.test.mjs` | `node --test pilot/tests/market.test.mjs pilot/tests/evidence.test.mjs`，另复跑第 5.1 节边界样例 |
+| B5 | `node --test pilot/tests/insert.test.mjs pilot/tests/snapshot.test.mjs` | `node --test pilot/tests/collection-migration.test.mjs` |
+| B6 | `node --test pilot/tests/admission.test.mjs pilot/tests/large-pool.test.mjs` | `node --test pilot/tests/match-activity.test.mjs` |
+| B7 | `node --test pilot/tests/reconcile.test.mjs pilot/tests/repair.test.mjs pilot/tests/delivery.test.mjs pilot/tests/pipeline-details.test.mjs pilot/tests/daily.test.mjs` | `node --test pilot/tests/activity-write.test.mjs` |
+| B8 | `node test/run.mjs`，含 Guide、日历、自动化、展示兼容 | `node --test pilot/tests/collection-e2e.test.mjs` |
 | B9 | `npm test`，按权限另核实实际环境、模式及回执 | 按 B9 交付的版本化手册执行，禁用旧命令猜测新操作 |
-| B10 | 启动后再跑 `node --test pilot/delivery.test.mjs pilot/calendar.test.mjs pilot/reconcile.test.mjs pilot/ledger.test.mjs` | 拟增 `node --test pilot/collection-ops.test.mjs`，离线模拟写入和通知 |
+| B10 | 启动后再跑 `node --test pilot/tests/delivery.test.mjs pilot/tests/calendar.test.mjs pilot/tests/reconcile.test.mjs pilot/tests/ledger.test.mjs` | 拟增 `node --test pilot/tests/collection-ops.test.mjs`，离线模拟写入和通知 |
 
-Windows 真机 OCR 可单独执行 `$env:TEST_LOCAL_OCR='1'` 后运行 `node --test pilot/local-ocr.test.mjs`。在测试窗口恢复原环境变量。没有中文 OCR 能力时记录未测，不把模拟输出算成真机通过。
+Windows 真机 OCR 可单独执行 `$env:TEST_LOCAL_OCR='1'` 后运行 `node --test pilot/tests/local-ocr.test.mjs`。在测试窗口恢复原环境变量。没有中文 OCR 能力时记录未测，不把模拟输出算成真机通过。
 
 ## 2. 验收矩阵
 

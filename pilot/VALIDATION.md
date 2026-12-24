@@ -59,4 +59,4 @@ PR TIMES 首次遇域名跳转，改用公开目标地址。NOWRE 首次有 4 �
 
 模型调用中一条输出无法解析，初版暂停。按已核验的输入 1042、命中 384、输出 123 登记到本批账本，保留失败记录，没有重发该文。后续客户端自动分开处理已计量的无效输出和用量不明的失败。合计输入 27,575，缓存命中 9,088，输出 3,515，按 [DeepSeek 高峰价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) 每百万未命中、命中、输出分别为 2、0.04、8 元。余额接口执行前后未显出扣差，实际扣费看账单。
 
-本地校验使用 node --test pilot/pilot.test.mjs、node pilot/verify.mjs、npm test、npm run audit:check、node test/verify-guide.mjs、node test/deepseek-guide/check.mjs 和 git diff --check。报告已核对桌面宽度及 390 像素移动布局。原有正式质量检查仍有待核提醒，不影响独立结果。
+本地校验使用 node --test pilot/tests/pilot.test.mjs、node pilot/verify.mjs、npm test、npm run audit:check、node test/verify-guide.mjs、node test/deepseek-guide/check.mjs 和 git diff --check。报告已核对桌面宽度及 390 像素移动布局。原有正式质量检查仍有待核提醒，不影响独立结果。

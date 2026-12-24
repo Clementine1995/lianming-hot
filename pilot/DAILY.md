@@ -125,7 +125,7 @@ B9 正式批次必须先运行 `--recognize`。只有同版正文识别成功或
 - `recognition.json` 中 `firstBody` 记录需补解析的首轮结果，`body` 是最终状态。按 `summary.body` 统计文章和全部正文请求，`summary.recheck` 为其中的补解析子集，不叠加。日报同步列出补解析和全部阶段待办数。只有最终结果可进入自动准入。
 - `dailyCapMicros` 可下调每日微元额度，最高 1000000。每次预留不超过 200000 微元，输出最多 1100 token，单轮合计不超过 100 次。额度耗尽等下个上海自然日，次数耗尽等下一获准轮次，未结算先停付核账。待办按本机、管理试跑和正式环境分别保存在 `recognition-pending-*.json`。同批重复识别只读结果，后续获准轮次新开批次重新取证。待办阶段 `recheck` 表示只待补解析。同一时效档内先处理这类待办，跨日重新核对来源授权和当日原文。未改稿复用已付首轮，改稿按新输入重新识别。普通媒体掉榜后可凭原链接复读，需要账号、栏目或上游链接认证的来源等待再次取得对应证据。未结算先核账，不能自动重试。回退时停止调用 `--recognize`，新批次只运行免费步骤，保留原账本与已冻结材料。
 
-本地无费用回归用 `node --test pilot/recognition.test.mjs pilot/recognition-sources.test.mjs`。设置 `B3_TRACE=1` 可查看模拟的逐篇记录和混合请求。有 12 月 22 日合成联调账本的本机还可用 `node pilot/recognition-smoke.mjs --replay` 离线检查两份旧响应。仅在另获授权后才可用 `--confirm-paid-synthetic` 替换 `--replay`，仅测试固定虚构材料，最多 2 次，使用官方客户端、同一锁与账本，不修改配置。此入口不能代替真实来源抽样验收。
+本地无费用回归用 `node --test pilot/tests/recognition.test.mjs pilot/tests/recognition-sources.test.mjs`。设置 `B3_TRACE=1` 可查看模拟的逐篇记录和混合请求。有 12 月 22 日合成联调账本的本机还可用 `node pilot/recognition-smoke.mjs --replay` 离线检查两份旧响应。仅在另获授权后才可用 `--confirm-paid-synthetic` 替换 `--replay`，仅测试固定虚构材料，最多 2 次，使用官方客户端、同一锁与账本，不修改配置。此入口不能代替真实来源抽样验收。
 
 ## 可选的付费审核
 

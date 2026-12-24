@@ -49,7 +49,7 @@
 
 ```powershell
 node test/run.mjs
-node --test --test-isolation=none pilot/daily.test.mjs pilot/ledger.test.mjs pilot/workbuddy.test.mjs pilot/reported.test.mjs pilot/review.test.mjs pilot/delivery.test.mjs pilot/pipeline-details.test.mjs pilot/reconcile.test.mjs
+node --test --test-isolation=none pilot/tests/daily.test.mjs pilot/tests/ledger.test.mjs pilot/tests/workbuddy.test.mjs pilot/tests/reported.test.mjs pilot/tests/review.test.mjs pilot/tests/delivery.test.mjs pilot/tests/pipeline-details.test.mjs pilot/tests/reconcile.test.mjs
 ```
 
 已有 [提取实验记录](VALIDATION.md) 可用于设计对照。提取命中、可审核、已写入、用户可见分别统计。历史命中数不代表当前线上攻略数量。
@@ -58,7 +58,7 @@ node --test --test-isolation=none pilot/daily.test.mjs pilot/ledger.test.mjs pil
 
 下文新增的模块、文件名和测试均为**拟开发交付物**。代码和合成测试进 Git。批次材料拟存放在已忽略的 `pilot/local/guide-backfill/<批次号>/`，队列保存在其上级目录。原文、凭据、账本、快照、审批材料和 SQL 不进 Git、不随站点发布。下文的 JSON 文件名均相对此批次，队列除外。
 
-每步新增的测试命名为 `pilot/backfill-<名称>.test.mjs`。例如第 1 步实现后运行 `node --test --test-isolation=none pilot/backfill-queue.test.mjs`。后续按各步名称替换 `queue`，并重跑第 0 步回归。
+每步新增的测试命名为 `pilot/tests/backfill-<名称>.test.mjs`。例如第 1 步实现后运行 `node --test --test-isolation=none pilot/tests/backfill-queue.test.mjs`。后续按各步名称替换 `queue`，并重跑第 0 步回归。
 
 ### 1. 盘点缺口，建立独立队列
 

@@ -42,12 +42,12 @@
 
 分支 codex/recall-first，基线 c5654f019349dee7b7d145e95c6dbd6f5be16204。保留了原工作区修改。模型 deepseek-flash，schema 1。photos12 代码摘要 b82e1473fdd5c6314dd82a313288442ae1b985d88e561e28e448d2e131977fd7，冻结摘要 d9f6322b5f9908215f6072e108316bb1501d37adbb2c78be8ffdf4b57724887d。协议、输入与标签摘要见报告。collect 每轮最多 100 次，受控续轮共享上海自然日账本，sample 单轮。无新增生产数据库结构。
 
-仓库根目录 PowerShell 复评命令如下。全量 npm.cmd test 成功，Node 测试 427 项中 426 通过，1 项本机中文 OCR 跳过。全量日志见 pilot/local/r78-full-live13.log。
+仓库根目录 PowerShell 复评命令如下。复评依赖原验收机的 `pilot/recall-truth.txt` 与冻结材料。全量 npm.cmd test 成功，Node 测试 427 项中 426 通过，1 项本机中文 OCR 跳过。全量日志见 pilot/local/recall-78/logs/r78-full-live13.log。
 
 ~~~powershell
 $env:Path = 'D:\Program Files\nvm\v24.16.0;' + $env:Path
 npm.cmd test
-node.exe --test pilot/real-recall.test.mjs pilot/brand-proof.test.mjs pilot/collection-six.test.mjs
+node.exe --test pilot/tests/real-recall.test.mjs pilot/tests/brand-proof.test.mjs pilot/tests/collection-six.test.mjs
 node.exe pilot/real-recall.mjs score photos12 photos11
 ~~~
 

@@ -4,6 +4,13 @@
 
 智能采集开发按[当前 PRD 与来源对照](COLLECTION-PRD.md#公开来源与分工)和[分批验收手册](COLLECTION-ACCEPTANCE.md#51-b3-与-b4-交接)推进。[独立攻略补全计划](GUIDE-BACKFILL.md)暂缓。下文的旧攻略摘录和研究命令不决定一手联名预告能否建档。
 
+## 目录速查
+
+- 日采入口见 [daily.mjs](daily.mjs)，生产接入见 [B9 手册](B9-WORKBUDDY.md)。
+- [tests/](tests/) 集中存放回归测试。运行 `npm.cmd run pilot:test`，单项示例为 `node.exe --test pilot/tests/real-recall.test.mjs`。
+- 召回验收见 [需求](RECALL-78-PRD.md) 和 [实测报告](RECALL-78-DELIVERY.md)。[reports/](reports/) 存放可随仓库查看的报告。
+- `local/` 存放本机批次、账本和验收材料。评分标签 `recall-truth.txt` 仅保留在原验收机，不随 Git 分发。
+
 ## 日采与复核
 
 下载或拉取本分支后，双击打开 [2026 年 12 月 21 日未入库候选复测明细](reports/2026-12-21-candidates.html)，可离线筛选 216 条候选并导出 CSV。该清单来自当晚第二次复测，和定时任务的正式入库回执分开统计。
@@ -84,7 +91,7 @@ node pilot/run.mjs --since 2026-12-16
 # 定向复核窗口内已经发现的文章，不要求它仍在列表
 node pilot/run.mjs --scan --recheck --feeds fashion,sneaker,fashion2 --limit 16
 # 测试均离线。第二条需要本机 12 月 18 日的 25 篇和对应报告
-node --test pilot/pilot.test.mjs
+node --test pilot/tests/pilot.test.mjs
 node pilot/verify.mjs
 ```
 

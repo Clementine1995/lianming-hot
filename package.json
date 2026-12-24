@@ -25,7 +25,7 @@
     "pilot:review": "node pilot/handoff.mjs",
     "pilot:plan": "node pilot/handoff.mjs --plan",
     "pilot:preview": "node src/serve.js --pilot",
-    "pilot:test": "node --test pilot/*.test.mjs",
+    "pilot:test": "node --test pilot/tests/*.test.mjs",
     "cloud:snapshot": "node src/cloud-snapshot.js",
     "migration:plan": "node src/migrate-details.js",
     "migration:check": "node test/verify-migration.mjs --snapshot",
