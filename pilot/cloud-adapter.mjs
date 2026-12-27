@@ -56,7 +56,8 @@ export async function cloudSnapshot(query,clock=Date.now) {
 
 export function frozenInput(get,batch) {
   return {batch,...Object.fromEntries(['before','raw','scan','checks','recognition','covers','decisions',
-    'evidence','matches','changes'].map(k=>[k,get(k)])),pin:get('recognition-pin'),queue:get('recognition-queue')}
+    'evidence','matches','changes'].map(k=>[k,get(k)])),pin:get('recognition-pin'),queue:get('recognition-queue'),
+    review:get('review-plan')}
 }
 export function payloadFor(plan,input,baseline,now) {
   validatePlan(plan,now)

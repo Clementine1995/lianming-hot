@@ -77,7 +77,7 @@ export async function rehearsal(t, { count=2, permissions=rights, db, atomic=tru
 }
 
 export function material(get) {
-  return {batch:get('raw').batch,...Object.fromEntries(['before','raw','scan','recognition','checks','covers','decisions','evidence','matches','changes'].map(k=>[k,get(k)])),
+  return {batch:get('raw').batch,...Object.fromEntries(['before','raw','scan','recognition','checks','covers','decisions','evidence','matches','changes'].map(k=>[k,get(k)])),review:get('review-plan'),
     pin:get('recognition-pin'),queue:get('recognition-queue')}
 }
 export function authorization(get,permissions=rights,approvals) {

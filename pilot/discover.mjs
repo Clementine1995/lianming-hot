@@ -568,13 +568,37 @@ function unsafeReview(value) {
   return value && typeof value==='object' && Object.values(value).some(unsafeReview)
 }
 
+// 逐条审核决定：整篇 checks 沿用原有挂起字段，另支持按场次（url#fragmentId）隔离 PASS/HOLD/REJECT。
+function reviewDecision(entry) {
+  if (!entry || typeof entry!=='object') return undefined
+  const s=typeof entry.status==='string'?entry.status:typeof entry.decision==='string'?entry.decision:''
+  const v=s.trim().toLowerCase()
+  if (['pass','approve','approved'].includes(v)) return 'pass'
+  if (['hold','pending'].includes(v)) return 'hold'
+  if (['reject','rejected','exclude','excluded'].includes(v)) return 'reject'
+  if (entry.pending===true) return 'hold'
+  return undefined
+}
+const holdReason=entry=>typeof entry?.reason==='string'&&entry.reason.trim()?entry.reason.trim().slice(0,120):'待核'
+
 // 每一个主稿都计入队列。审核者只提供可回溯证据，不能用白名单挑选送审对象、分级或指定指纹。
 export function assemble(raw,before,checks,now=Date.now(),{native=false,recognition}={}) {
   if (!Array.isArray(raw?.items) || !native && raw.items.length>100 || !raw.batch ||
       checks && (checks.batch!==raw.batch || !Array.isArray(checks.items))) throw Error('批次、原稿或核验文件格式有误')
   const known=new Map(before.items.map(x=>[key(x.url),x]))
-  const reviews=new Map((checks?.items||[]).map(x=>[x.url,x]))
-  if (reviews.size!==(checks?.items?.length||0)) throw Error('核验链接重复')
+  const reviews=new Map(),sceneReviews=new Map()
+  for (const entry of checks?.items??[]) {
+    if (!entry || typeof entry.url!=='string') throw Error('核验文件格式有误')
+    if (entry.fragmentId!==undefined) {
+      if (typeof entry.fragmentId!=='string' || !/^s[1-9]\d*$/.test(entry.fragmentId)) throw Error('核验场次格式有误')
+      const k=entry.url+'#'+entry.fragmentId
+      if (sceneReviews.has(k)) throw Error('核验链接重复')
+      sceneReviews.set(k,entry)
+    } else {
+      if (reviews.has(entry.url)) throw Error('核验链接重复')
+      reviews.set(entry.url,entry)
+    }
+  }
   const items=[],proposed=[],queue=[],reports=[]
   const requireBody=!!recognition || requiresBody(before)
   const excluded=new Map((recognition?.excluded??[]).filter(r=>r.url).map(r=>[key(r.url),r.reason]))
@@ -616,7 +640,8 @@ export function assemble(raw,before,checks,now=Date.now(),{native=false,recognit
       throw Error('审核含私有链接、敏感信息或非法字段')
     // 每场沿用同一份原文与版本。整篇手填证据不能代替逐场核实。
     const split=scenes?.length>1 && verifiedBody(recognizedDoc.body) && !old && !c
-    for (const scene of split?scenes:[singleScene(recognizedDoc?.body)]) {
+    const docScenes=split?scenes:[singleScene(recognizedDoc?.body)]
+    for (const scene of docScenes) {
       const fragment=split?{fragmentId:scene.fragmentId}:{}
       const brandParty=scene?.participants.find(p=>p.role==='brand')
       const ipParty=scene?.participants.find(p=>p.role==='ip')
@@ -625,7 +650,23 @@ export function assemble(raw,before,checks,now=Date.now(),{native=false,recognit
         scenes?recognizedDoc.body.issues?.[scene?.fragmentId] || sceneIssue(scene,old??c,shanghai(now)):
         d.body?.length>BODY_LIMIT?`正文超过 ${BODY_LIMIT} 字符，待核`:undefined
       const market=scenes?{market:scene?.market??'unknown'}:marketOf({title:d.title||'',body:d.body||''})
-      const held=conflict || !!issue || !!d.conflict || !!d.omit || d.state==='withheld' || !!c && onHold(c) || !!market.marketNote ||
+      // 场次级审核绑定同一原文版本；与整篇 legacy checks 叠加，任一层挂起/排除即隔离该场。
+      const scopeKey=url+'#'+(scene?.fragmentId??'s1')
+      const scoped=sceneReviews.get(scopeKey)
+      if (scoped) {
+        if (scoped.version!==version) throw Error('审核与本次原稿版本不符')
+        if (unsafeReview({...scoped,version:undefined})) throw Error('审核含私有链接、敏感信息或非法字段')
+        sceneReviews.delete(scopeKey)
+      }
+      const scopedDecision=reviewDecision(scoped),wholeDecision=c?reviewDecision(c):undefined
+      if (scopedDecision==='reject' || wholeDecision==='reject') {
+        queue.push({url,...fragment,version,title:d.title,date:d.date,stage,
+          reason:'逐项审核 REJECT：'+holdReason(scopedDecision==='reject'?scoped:c)})
+        continue
+      }
+      const held=conflict || !!issue || !!d.conflict || !!d.omit || d.state==='withheld' ||
+        !!c && (onHold(c) || wholeDecision==='hold') || scoped && (onHold(scoped) || scopedDecision==='hold') ||
+        !!market.marketNote ||
         !scenes && market.market!=='unknown' && !!(c?.region || old?.region) && (c?.region || old?.region)!==market.market
       const x={...pick(d,['title','date','public','checkedAt','unavailable','truncated','pending',
         'withdrawn','ended','dateConflict','dateWithdrawn','hasGuide']),url,conflict:held}
@@ -720,6 +761,6 @@ export function assemble(raw,before,checks,now=Date.now(),{native=false,recognit
     const pending=queue.find(x=>x.url===a.doc.url && x.fragmentId===a.doc.fragmentId)
     if (pending) delete pending.reason
   }
-  if (reviews.size) throw Error('核验含本次未读的主链接')
+  if (reviews.size || sceneReviews.size) throw Error('核验含本次未读的主链接')
   return {pool:{batch:raw.batch,items,proposed},queue}
 }

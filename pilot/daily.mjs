@@ -15,8 +15,9 @@ import { checkedSnapshot,planDelivery } from './delivery.mjs'
 import { reconcileRun } from './reconcile.mjs'
 import { writeCollectionSummary } from './report.mjs'
 import { applyLocalBase,applyLocalDetails,makeEvidence,makeMatch,makeProtectedChangePlan,recheckProtectedChangePlan,prepareRun,qualify } from './pipeline.mjs'
+import { buildReviewPlan } from './item-review.mjs'
 
-const actions=['check','init-local','scan','local-run','recognize','inspect','plan','live','apply-local','restore-local','reconcile','details','verify-details','apply-changes']
+const actions=['check','init-local','scan','local-run','recognize','inspect','review','plan','live','apply-local','restore-local','reconcile','details','verify-details','apply-changes']
 const strings=['batch','from','managed','sources','limit','max-calls']
 const file=name=>{
   const stat=lstatSync(name)
@@ -260,6 +261,7 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
   const writeLocal=v['apply-local']||v['local-run']
   if (!local && writeLocal) throw Error('禁止把管理快照写入本地站点')
   const checks=get('checks'),materials=get('materials')
+  let reviewPlan=get('review-plan')
   if (materials!==undefined && (materials?.batch!==batch || !Array.isArray(materials.items) ||
       materials.items.some(x=>!articles.some(d=>d.url===x.url)))) throw Error('封面材料须与原稿同批同链接')
   const shared=storage.read('excerpts.json',{}),notes=get('excerpts')
@@ -268,7 +270,8 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
   const sources={meta,checks,materials,pin}
   function checkFiles(){
     current()
-    for(const [k,x] of Object.entries({scan:meta,before,raw,checks,materials,decisions,excerpts:notes})) unchanged(k,x)
+    for(const [k,x] of Object.entries({scan:meta,before,raw,checks,materials,decisions,excerpts:notes,
+      ...(get('review-plan')!==undefined?{'review-plan':get('review-plan')}:{})})) unchanged(k,x)
     unchanged('recognition',recognition)
     unchanged('recognition-pin',pin)
     if (meta.titles && (hash(need('titles'))!==meta.titles || hash(need('queue'))!==meta.queue) ||
@@ -283,11 +286,11 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
     put('candidates',{batch,queue,results})
     return {...status,articles:queue.length,withCandidates:results.filter(r=>r.candidates.length).length}
   }
-  if (initial && !(v.plan || v['local-run'])) throw Error('请先用 --plan 冻结本批计划')
+  if (initial && !(v.plan || v['local-run'] || v.review)) throw Error('请先用 --plan 冻结本批计划')
   const protectedBatch=before.schemaVersion===2 && !local && (activityWrite || get('change-plan')?.executable)
   if (v['apply-changes'] && (!protectedBatch || initial || get('restored') || get('receipts') || get('after') || get('a6')))
     throw Error('缺少独立冻结计划或已进入其他交付流程')
-  if (protectedBatch && !v.plan && !v['apply-changes']) throw Error('受保护批次须独立核对，不混用其他交付流程')
+  if (protectedBatch && !v.plan && !v.review && !v['apply-changes']) throw Error('受保护批次须独立核对，不混用其他交付流程')
   const {ledger,notice,config}=v['apply-changes']?{ledger:{}}:v.live ? {ledger:loadLedger(true,storage.read('ledger.json',null)),
     config:storage.read('deepseek.json',{})}:offlineLedger(storage)
   if (decisions && (initial || v.live)) throw Error('请在计划生成及模型审核后单独核对 decisions.json')
@@ -325,7 +328,7 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
     if (v['apply-changes']) {
       checkFiles()
       const frozen={batch,before,raw,scan:meta,checks,recognition,pin,queue:get('recognition-queue'),covers,decisions,
-        evidence:need('evidence'),matches:need('matches'),changes:need('changes')}
+        evidence:need('evidence'),matches:need('matches'),changes:need('changes'),review:reviewPlan}
       if (frozen.evidence.inputHash!==hash(input)) throw Error('冻结证据与输入不符')
       const {permissions,approvals,db,atomic}=activityWrite
       const plan=recheckProtectedChangePlan(need('change-plan'),{...frozen,permissions,approvals,now})
@@ -375,16 +378,28 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
   const match=makeMatch({input,admission,pool,before},now)
   saveReport('matches',match.matches)
   saveReport('changes',match.changes)
+  // 逐项业务审核：未冻结的候选审核清单先落盘并绑定当前材料；正式计划只接纳 PASS 项。
+  if (protectedBatch && reviewPlan===undefined) {
+    reviewPlan=buildReviewPlan({batch,before,raw,checks,recognition,covers,decisions,evidence:need('evidence'),
+      matches:need('matches'),changes:need('changes'),admission,input,now})
+    freeze('review-plan',reviewPlan)
+    reviewPlan=get('review-plan')
+  }
   const frozen={batch,raw,before,scan:meta,checks,recognition,pin,queue:get('recognition-queue'),covers,decisions,
-    evidence:need('evidence'),matches:need('matches'),changes:need('changes'),now,
+    evidence:need('evidence'),matches:need('matches'),changes:need('changes'),review:reviewPlan,now,
     permissions:activityWrite?.permissions,approvals:activityWrite?.approvals}
-  if (protectedBatch && !initial) recheckProtectedChangePlan(need('change-plan'),frozen)
+  if (v.review) {
+    if (!reviewPlan) throw Error('缺逐项审核清单')
+    return {...status,review:{digest:reviewPlan.digest,...reviewPlan.summary},plan:false}
+  }
+  if (protectedBatch && !initial && get('change-plan')!==undefined) recheckProtectedChangePlan(need('change-plan'),frozen)
   else saveReport('change-plan',makeProtectedChangePlan(frozen))
   const {budget,coverage}=review
   Object.assign(status,{local,notice,usage:notice?null:usage(ledger,now,config),calls:budget.calls,cached:budget.cached,
     stopped:budget.stopped||undefined,inputHash:review.inputHash,targets:coverage.targets,selected:coverage.selected,
     reviewed:coverage.reviewed,calendar:calendar.items.length,planned:admission.items.length,
-    skipped:admission.skipped.length,provenCovers:covers.filter(x=>x.cover).length})
+    skipped:admission.skipped.length,provenCovers:covers.filter(x=>x.cover).length,
+    ...(reviewPlan?{review:{digest:reviewPlan.digest,...reviewPlan.summary}}:{})})
   if (v.plan || v.live) return status
 
   const targets=coverage.results

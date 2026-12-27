@@ -12,6 +12,7 @@ import { bodyInput, bodyScenes, verifiedBody } from './recognition-protocol.mjs'
 import { collectIncoming, planActivities, offerKeys } from './match-activity.mjs'
 import { resolveEntity, normalizeName } from './entities.mjs'
 import { day, hash, revision, shanghai, urlKey } from './store.mjs'
+import { REVIEW_KIND, REVIEW_STATUSES, checkReviewPlan, reviewBindings } from './item-review.mjs'
 
 export const PLAN_KIND='collection-change-plan'
 export const RIGHTS=['baseInsert','baseUpdate','relations','products','extensions','a6']
@@ -259,8 +260,25 @@ function fillCovers(operations,{before,batch,covers,raw,scan,decisions},permissi
   }
 }
 function frozenHashes(args) {
-  return Object.fromEntries(['raw','evidence','matches','changes','scan','checks','recognition','pin','queue','covers','decisions','approvals']
+  return Object.fromEntries(['raw','evidence','matches','changes','scan','checks','recognition','pin','queue','covers','decisions','approvals','review']
     .map(k=>[k,hash(args[k]??null)]))
+}
+
+// 逐项审核清单只接受当前材料与独立复算一致的版本；缺项或状态非法一律停止，不猜测放行。
+function reviewMap(args) {
+  const review=args.review
+  checkReviewPlan(review)
+  if (review.kind!==REVIEW_KIND || review.batch!==args.batch) throw Error('逐项审核清单批次或类型不符')
+  if (!equal(review.bindings,reviewBindings(args))) throw Error('逐项审核清单与冻结材料不符')
+  if (!Array.isArray(review.items) || !review.summary) throw Error('逐项审核清单格式异常')
+  const map=new Map()
+  for (const item of review.items) {
+    if (!item || typeof item.key!=='string' || !REVIEW_STATUSES.includes(item.status) || typeof item.code!=='string')
+      throw Error('逐项审核项格式异常')
+    if (map.has(item.key)) throw Error('逐项审核项重复')
+    map.set(item.key,item)
+  }
+  return map
 }
 export function buildChangePlan(args) {
   const {before,batch,matches,changes,now=Date.now(),expiresAt}=args
@@ -268,8 +286,19 @@ export function buildChangePlan(args) {
   const result=recompute({...args,now})
   if (!equal(json(result.matches),matches) || !equal(json(result.changes),changes)) throw Error('B6 匹配、变更或依据与独立复算不符')
   const permissions=Object.fromEntries(RIGHTS.map(k=>[k,args.permissions?.[k]===true]))
+  const reviewed=args.review==null?null:reviewMap(args)
   const operations=[],skipped=[]
   for (const change of changes) {
+    // 逐项隔离：仅 PASS 的候选变更进入正式操作；HOLD/REJECT 与缺审核项单独记入跳过清单。
+    if (reviewed && ['create','split','append'].includes(change.kind)) {
+      const verdict=reviewed.get(change.key)
+      if (!verdict) {skipped.push({key:change.key,reason:'缺逐项审核结果，暂停入库'});continue}
+      if (verdict.status!=='PASS') {
+        skipped.push({key:change.key,reason:'逐项审核 '+verdict.status+'：'+verdict.reason,
+          review:{status:verdict.status,code:verdict.code}})
+        continue
+      }
+    }
     const op=operation(change,{...args,permissions,units:result.units})
     if (typeof op==='string') skipped.push({key:change.key,reason:op})
     else operations.push(op)
@@ -280,6 +309,7 @@ export function buildChangePlan(args) {
   return seal(json({schemaVersion:2,kind:PLAN_KIND,status:ready?'ready':'blocked',executable:ready,batch,
     createdAt:new Date(now).toISOString(),expiresAt:expiresAt??new Date(now+86400000).toISOString(),
     permissions,baseline:{readAt:before.readAt,digest:before.digest,counts:before.counts},frozen:frozenHashes(args),
+    ...(reviewed?{review:{digest:args.review.digest,summary:args.review.summary}}:{}),
     operations:operations.sort((a,b)=>a.operation_id.localeCompare(b.operation_id)),skipped}))
 }
 export function freezeChangePlan(args) {

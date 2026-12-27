@@ -67,7 +67,7 @@ async function run([cmd,batch,digest,...rest]) {
     create(folder+'installed.json',result)
     return result
   }
-  if (!['collect','sample','finish','plan','commit','probe','rollback-plan'].includes(cmd) || rest.length ||
+  if (!['collect','sample','finish','review','plan','commit','probe','rollback-plan'].includes(cmd) || rest.length ||
       !/^\d{4}-\d\d-\d\d-daily\d{6}$/.test(batch) ||
       (!['probe','rollback-plan'].includes(cmd) && !batch.startsWith(shanghai(Date.now())+'-')) ||
       (cmd==='commit'?!/^[a-f0-9]{64}$/.test(digest):digest!==undefined)) throw Error('命令、日期、批次或摘要错误')
@@ -125,22 +125,34 @@ async function run([cmd,batch,digest,...rest]) {
   }
   validRecognition(get,batch)
   const activityWrite={permissions:rights,approvals:[]}
+  if (cmd==='review') {
+    if (['change-start','change-plan','cloud-plan-check','change-receipts','change-after'].some(k=>get(k)!==undefined))
+      throw Error('已有冻结计划或执行痕迹，禁止重新审核')
+    const r=await execute(['--review','--batch',batch],{activityWrite})
+    const reviewPlan=get('review-plan')
+    if (!reviewPlan || reviewPlan.batch!==batch) throw Error('未生成逐项审核清单')
+    return {batch,reviewDigest:reviewPlan.digest,review:reviewPlan.summary,plan:false}
+  }
   const planOnce=async()=>{
     await execute(['--plan','--batch',batch],{activityWrite})
     return get('change-plan')
   }
   if (cmd==='plan') {
     if (get('change-start')) throw Error('已有执行痕迹，禁止重新规划')
+    if (!get('review-plan')) await execute(['--review','--batch',batch],{activityWrite})
+    if (!get('review-plan') || get('review-plan').batch!==batch) throw Error('缺逐项审核清单')
     const first=await planOnce()
     const plan=await planOnce()
     if (!equal(first,plan)) throw Error('两次冻结复算不符')
     const result={batch,digest:plan.digest,status:plan.status,executable:plan.executable,
-      operations:plan.operations.length,skipped:plan.skipped.length}
+      operations:plan.operations.length,skipped:plan.skipped.length,review:plan.review??null}
     if (!get('cloud-plan-check')) put('cloud-plan-check',result)
     else if (!equal(result,get('cloud-plan-check'))) throw Error('计划核对记录不符')
     return result
   }
-  const plan=get('change-plan')
+  const plan=get('change-plan'),reviewPlan=get('review-plan')
+  if (!reviewPlan || reviewPlan.batch!==batch || plan?.frozen?.review!==hash(reviewPlan))
+    throw Error('缺逐项审核清单或与计划不符')
   if (plan?.digest!==digest || get('cloud-plan-check')?.digest!==digest || !plan.executable ||
       get('evidence')?.inputHash!==hash(get('input')) || !get('manifest')?.images)
     throw Error('计划被阻断或证据不完整')
