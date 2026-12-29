@@ -1,0 +1,5347 @@
+{
+  "kind": "human-review",
+  "report": "2026-12-26_28-daily-combined",
+  "sourceBatches": [
+    "2026-12-26-daily210056",
+    "2026-12-27-daily210105",
+    "2026-12-28-daily210050"
+  ],
+  "exportedAt": "2026-12-29T09:13:37.202Z",
+  "items": [
+    {
+      "url": "https://socialbeta.com/campaign/29296",
+      "title": "YOYO 成功闯入 Kpop 圈！",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库 具体是：ILLIT × YOYO",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29324",
+      "title": "蕉内祝你羊年「喜羊羊」",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "这种别名重复应入库，具体是：蕉内 × 喜羊羊与灰太狼",
+      "autoVerdict": "审核未过",
+      "autoWhy": "参与方「喜羊羊和灰太狼」与主库既有名称「喜羊羊与灰太狼」仅写法差异，疑似别名重复，归一主体后可入库"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29247",
+      "title": "Maison Kitsuné 携手 GARÇON BY GARÇON 把年味穿上身",
+      "source": "SocialBeta·跨界联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29289",
+      "title": "MANNER × KIRSH 再续圣诞前缘",
+      "source": "SocialBeta·跨界联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29286",
+      "title": "茉莉奶白「静候葡萄熟」",
+      "source": "SocialBeta·跨界联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "应入库，查看具体原文后，茉莉奶白 × 葡萄成熟时。虽然是歌曲，但却是推出了具体的产品。",
+      "autoVerdict": "审核未过",
+      "autoWhy": "参与方为泛称占位「歌曲 IP」，未指明具体作品或权利人，需补核主体后重建"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29298",
+      "title": "匡威和周杰伦在上海卖起了奶茶！",
+      "source": "SocialBeta·跨界联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "这种别名重复应入库",
+      "autoVerdict": "审核未过",
+      "autoWhy": "参与方「PHANTACI」与主库既有名称「PHANTACi」仅写法差异，疑似别名重复，归一主体后可入库"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2242400.shtml",
+      "title": "PS5全新手柄神似富江联名款！玩家看着很阴间",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。PlayStation×LISA",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2241530.shtml",
+      "title": "肯德基联动《复联5》！末日套餐 还有Doom手办",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28919",
+      "title": "海底捞邀各位少侠赴一场江湖宴",
+      "source": "SocialBeta·游戏IP",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。海底捞 x 影之刃零",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202610/2238430.shtml",
+      "title": "影驰京东双十一速览：新品显卡、联名音箱齐登场，买卡抽京豆/E卡/游戏码",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "影驰&漫步者花再联名音箱。确实这种的只有一部分算联名信息，需要考虑如何处理",
+      "autoVerdict": "审核未过",
+      "autoWhy": "促销/大促汇总稿，联名商品信息夹在促销内容中，需补独立发布依据"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2238316.shtml",
+      "title": "《影之刃零》联动腾讯大作！新刀帅炸 免费送福利",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。三角洲行动 x 影之刃零",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2236455.shtml",
+      "title": "《影之刃零》联动《三角洲行动》！宣传视频首曝",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。三角洲行动 x 影之刃零。\n如果是重复的，需要只入库一次",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202610/2233359.shtml",
+      "title": "信仰竞化 绝技碾压 ROG×影之刃零联名主板火热预约",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。ROG x 影之刃零。\n如果是重复的，需要只入库一次",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2232701.shtml",
+      "title": "《影之刃零》联名手柄玩家返图！细节丰富精美",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。《影之刃零》与盖世小鸡。如果是重复的，需要只入库一次",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2231576.shtml",
+      "title": "《昭和米国物语》官宣合作盖世小鸡 联名手柄在路上",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "这个只是未来会推出联名，产品应该也有了，只是时间不确定，也应该入库建立一下档案，只不过展示优先级不高。",
+      "autoVerdict": "审核未过",
+      "autoWhy": "冠名赞助、官方指定或仅合作参展，未推出联名商品或消费权益"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2230662.shtml",
+      "title": "《影之刃零》全新联名首发定了 10款重磅单品非常帅",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。《影之刃零》 x 吉考斯工业。如果是重复的，需要只入库一次",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2226186.shtml",
+      "title": "LPL流量王！TheShy联名鼠标狂卖2000万:粉丝太能买",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "审核未过",
+      "autoWhy": "销售成绩/销量回顾报道，非联名发布依据，需补独立发布来源或并入既有记录"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202610/2221628.shtml",
+      "title": "VITURE 携手《赛博朋克 2077》亮相 REDLAND 2026 全新联名XR眼镜年底发售",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "算联动吧，正文内容：双方正式宣布：VITURE 与《赛博朋克：边缘行者》第二季的全新联名 XR 眼镜将于年底发售。",
+      "autoVerdict": "审核未过",
+      "autoWhy": "拆场后各段分别判定：「线下体验/展区活动，未见联名商品或消费权益，需核实是否属主题消费活动」（HOLD）；「仅回顾 2025 年已售罄/结束的旧联名，本场无本年度新内容」（REJECT）"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2280778.shtml",
+      "title": "《霍格沃茨之遗2》重大变化！将与哈利波特剧版联动",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "霍格沃茨之遗2 联动 哈利波特剧版。也算联动吧，霍格沃兹之遗 之前非常火的游戏，现在出续作，不应该识别不到",
+      "autoVerdict": "审核未过",
+      "autoWhy": "未识别到明确联名商品、限定周边或消费权益，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29283",
+      "title": "GirlsCrush × yuy 玉摄入「萌」力量",
+      "source": "SocialBeta·跨界联名",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "这种别名重复应入库",
+      "autoVerdict": "审核未过",
+      "autoWhy": "参与方「yuy 玉」与主库既有名称「YUY玉」仅写法差异，疑似别名重复，归一主体后可入库"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29229",
+      "title": "瑞幸咖啡 × 原神来一场冬日茶话会",
+      "source": "SocialBeta·IP联名",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。如果是重复的，需要只入库一次",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29218",
+      "title": "喜茶 × SKULLPANDA 慵懒过冬",
+      "source": "SocialBeta·IP联名",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。如果是重复的，需要只入库一次",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29217",
+      "title": "爷爷不泡茶 × 以闪亮之名「莓」遇新章",
+      "source": "SocialBeta·游戏IP",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。如果是重复的，需要只入库一次",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202612/2265091.shtml",
+      "title": "致敬Faker六冠！雷蛇推出专属联名鼠标：售价1399元",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。如果是重复的，需要只入库一次",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29081",
+      "title": "麦当劳 × EVA 还原经典名场面！",
+      "source": "SocialBeta·联名产品",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。如果是重复的，需要只入库一次",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29323",
+      "title": "霸王茶姬 × Snoopy 一起暖暖过冬天",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "未形成可执行变更（同场/重复或匹配待核）是什么意思？我查看了原文链接，应该入库。如果是重复的，需要只入库一次",
+      "autoVerdict": "审核未过",
+      "autoWhy": "准入通过，但未形成可执行变更（同场/重复或匹配待核），隔离保留"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29301",
+      "title": "合作上保洁大叔，大宝你算是捡到「宝」了！",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "HOLD",
+      "reason": "确实没推出专门的联名商品，但是这个大叔最近挺火的，需要考虑这种如何处理，如果放宽，会有什么其他影响",
+      "autoVerdict": "审核未过",
+      "autoWhy": "广告宣传片或达人广告，未推出联名商品或可核消费权益"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29309",
+      "title": "Burberry 在上海开启 170 周年典藏展",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "HOLD",
+      "reason": "确实需要识别是否有专门的联名产品，具体方案呢？",
+      "autoVerdict": "审核未过",
+      "autoWhy": "以展览/周年庆为主体，附随少量合作设计商品，需核实是否属独立联名商品"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29304",
+      "title": "Songmont 和小羊一起「撞」开春天",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "查看了联名正文，是 Songmont  联名 羊年，这种确实没有具体IP，但是应该也算，毕竟中国年的属相也算。",
+      "autoVerdict": "审核未过",
+      "autoWhy": "未识别到明确联名商品、限定周边或消费权益，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29270",
+      "title": "小米把「叠叠乐」名场面用冰雕了出来！",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "审核未过",
+      "autoWhy": "冠名赞助、官方指定或仅合作参展，未推出联名商品或消费权益"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2281344.shtml",
+      "title": "国民手游《王者荣耀》联动国民级IP！喜羊羊实机首曝",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "这个是明显的联动：王者荣耀 x 喜羊羊与灰太狼，需要考虑这种如何处理，如果放宽，会有什么其他影响",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29338",
+      "title": "喜茶第一家门店焕新开业",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "不算联名",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29327",
+      "title": "火山引擎打造跨时空功夫短片《寻找李连杰》",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "不算联名",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29345",
+      "title": "bilibili 发布年度 Z100 好物榜",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "不算联名",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://nowre.com/fashion/1087833/frgmt-x-nonnative-quanxin-artist-proof-lianmingxiliejijiangfashou/",
+      "title": "FRGMT x nonnative 全新 ARTIST PROOF 联名系列即将发售",
+      "source": "NOWRE 现客",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "必要信息正文里都有，只不过应当归为海外：FRGMT x nonnative 全新 ARTIST PROOF 联名，该系列将于 2027 年 1 月 2 日正式发售，届时可通过 nonnative 实体店（东京、大阪）、COVERCHORD 福冈店及其线上商城，以及 ARTIST PROOF 线上商店和官方授权经销商购入",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://nowre.com/fashion/1087820/neighborhood-xieshou-nanga-yu-subu-tuichuxinnianlianmingxilie/",
+      "title": "NEIGHBORHOOD 携手 NANGA 与 SUBU 推出新年联名系列",
+      "source": "NOWRE 现客",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "必要信息正文里都有，只不过应当归为海外\nNEIGHBORHOOD 携手 NANGA 与 SUBU 推出新年联名系列，NEIGHBORHOOD x NANGA x SUBU 2027 新年系列将于 2027 年 1 月 2 日日本时间中午 12 点正式发售，届时将在 NEIGHBORHOOD 日本官网 上架，其中 DOWN SW JACKET 也将在 NANGA 官方线上商店 同步发售。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://nowre.com/sneaker/1087802/mizuno-xieshou-beams-tuichulianmingxiekuanmorelia-ls/",
+      "title": "MIZUNO 携手 BEAMS 推出联名鞋款「MORELIA LS」",
+      "source": "NOWRE 现客",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "必要信息正文里都有，只不过应当归为海外",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29336",
+      "title": "ChatGPT 在韩国开出首家快闪店",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "正文中相关信息都有，具体的商品照片也有的",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5381039271969916.html",
+      "title": "官宣！京东服饰冬日时尚大片正式发布！",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5381039276164926.html",
+      "title": "2026最后一疯! 和JohnsonMeow 一起喵~",
+      "source": "肯德基",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "链接都打不开，需要确认这一条是怎么捕获到的，是不是信源有问题！",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5381185217762187.html",
+      "title": "⏰12月28日 19-22点",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "不算联动，只是可能有折扣",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5381190266917050.html",
+      "title": "🎄圣诞惊喜上线，好礼即刻送达！🎁",
+      "source": "屈臣氏中国",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "不算联动，只是可能有折扣",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2280872.shtml",
+      "title": "喜羊羊灰太狼联名夸父炸串 食物印着一坨答辩引热议",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "这个链接能打开，但是这不算联名，虽然标题中有",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.itbear.com.cn/html/2026-12/1644016.html",
+      "title": "三星推游戏联名存储礼盒 涵盖9100 PRO与多款存储卡",
+      "source": "360资讯·定向扫描·联名 礼盒",
+      "days": [
+        "2026-12-28",
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "标题来源未启用这个问题也会过滤掉一些东西，能打开啊，而且联动内容也有：三星电子宣布与游戏《碧蓝幻想 Relink 无尽黄昏》",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2280597.shtml",
+      "title": "卡普空的小萝莉，因联动可食用了…",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "虽然标题有联动，但是看正文知道不是联动",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29333",
+      "title": "天猫 × 曾舜晞上演「值得爱」快穿大片！",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "个人觉得不算，没有推出具体的联名产品，更多算是代言宣传性质",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://shouyou.gamersky.com/news/202612/2279955.shtml",
+      "title": "火炬之光：无限首个联动赛季？！携手《刺客信条》定档1月15日！",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "这也不算是DLC以及游戏内皮肤或游戏道具吧，有两个完整的IP，可以算，不一定要有实体商品或线下活动，虚拟商品也算。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29326",
+      "title": "三全把美羊羊和沸羊羊煮一锅了？",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "查看正文得知，三全联动《喜羊羊与灰太狼》，也有具体商品，应入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29335",
+      "title": "勃肯推出 2027 羊年新春系列",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "查看了联名正文，是 BIRKENSTOCK 勃肯 联动 羊年，这种确实没有具体IP，但是应该也算，毕竟中国年的属相也算。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5380088011165969.html",
+      "title": "官宣 | 迪士尼米奇玩心无界系列手办",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "POPMART泡泡玛特新浪发的，而且也有具体商品，米奇玩心无界手办。但这应该是 泡泡玛特推出的产品吧",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5380065409370677.html",
+      "title": "好礼加「杯」，你的典藏好礼已就位❗️",
+      "source": "PeetsCoffee皮爷咖啡",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个说法不严谨，或者说要放宽。但是具体商品是节日典藏会员礼包，不算联动，不应入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5380088011165178.html",
+      "title": "官宣 | 迪士尼米奇玩心无界系列手办",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "已经存在一条了，属于去重问题www.sina.cn/news/detail/5380088011165969.html 跟这个一样的",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379952108375410.html",
+      "title": "M·A·C「轻」尤雾弹家族首次限定包装",
+      "source": "MAC魅可",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "这个应该是推出新品，不属于联动，而不应该归集到标题来源未启用，需要解决这个问题",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5380042705604320.html",
+      "title": "🎄圣诞焕白，笑容先发光！",
+      "source": "屈臣氏中国",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "标题来源未启用，这个问题需要解决，不应因为标题来源未启用而直接跳过分析",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379804910322889.html",
+      "title": "恭喜@1高分 1名用户获得【哈利波特联名礼盒】。微博官方唯一抽奖工具@微博抽奖平台 对本次抽奖进行监督，结果公正有效。公示链接：",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个问题需要解决，不应因为标题来源未启用而直接跳过分析。但看标题不属于联名",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5380072911405072.html",
+      "title": "星星人说：幸福是会闪着光的🌟",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "www.sina.cn/news/ 这个来源的质量都不高，能否换成泡泡玛特的官网呢？",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5380080454599481.html",
+      "title": "官宣 | 天线宝宝系列还是个宝宝毛绒挂件",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "www.sina.cn/news/ 这个来源的质量都不高，能否换成泡泡玛特的官网呢？而且链接已经失效",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379982311817383.html",
+      "title": "圣诞许的愿，新年会给你答案。 那些未曾说出口的期许，我们替你放进了许愿机。 12/22-12/25，「双旦许愿机」限时开启。@京东服饰 携手【DW×小羊肖恩】，把一整年的期许装进可",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "DW×小羊肖恩 应该已经入库过了",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379952108637075.html",
+      "title": "圣诞的星光落进眼里，新年换个新模样✨ 年末的仪式感，就藏在一副好看的眼镜里。 12/25-1/1，「双旦许愿机」限时开启。@京东服饰 携手Fakeme 把圣诞浪漫和新年期许一起打包",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "看正文不属于联动",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29318",
+      "title": "B 站 2026 年度弹幕「懂你意思」",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "待核、冲突、已结束或撤回。原因不准确，看正文这不属于联动",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29295",
+      "title": "又到了一年一度领好利来日历的时候了！",
+      "source": "SocialBeta·品牌周边",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "待核、冲突、已结束或撤回。原因不准确，看正文这不属于联动",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29303",
+      "title": "阿嬷手作送你一颗红心土芭乐",
+      "source": "SocialBeta·消费场景·餐饮",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用。这个原因不准确，看正文这不属于联动",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29294",
+      "title": "GORE-TEX 品牌为 Salomon 新品加点「科技」",
+      "source": "SocialBeta·消费场景·新品营销",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "标题来源未启用。这个原因不准确，看正文这不属于联动GORE-TEX 品牌以科技加持 Salomon",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29302",
+      "title": "特仑苏一口气冠名五场跨年！",
+      "source": "SocialBeta·消费场景·线下营销",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用。这个原因不准确，看正文这不属于联动",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5378880044534602.html",
+      "title": "❖ 泡泡玛特 | 共鸣GONG 《海绵宝宝》“比奇堡的居民们”搞怪毛绒『第三弹』 新品发售 ❖",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "标题来源未启用，这个原因不准确。POPMART泡泡玛特新浪发的，而且也有具体商品，但这应该是 泡泡玛特推出的产品吧",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5378970641498446.html",
+      "title": "如「粤」而至，越来越美！收下这份赵粤专属见面会通关指南！✨",
+      "source": "屈臣氏中国",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个原因不准确。这应该属于代言",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5378987485826514.html",
+      "title": "【什么？真的在 吃到带黄金的水饺了！】",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "标题来源未启用，这个原因不准确。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5378865091314342.html",
+      "title": "@ 玩具大咖，你的肯德基玩具柜即将上线",
+      "source": "肯德基",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个原因不准确。点进去看不算联动",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202612/2276474.shtml",
+      "title": "战损十字键＋红黑握柄！飞智八爪鱼6 Pro《影之刃零》联名款图赏",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "飞智八爪鱼6 Pro《影之刃零》联名款，属于联名。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2276179.shtml",
+      "title": "梦幻联动！IU和Faker同台上顶流韩综《拜托了冰箱》：大秀厨艺",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "IU跟Faker是两个人，不算联动，应该是识别到了标题中文字，梦幻联动，但是为啥会跳过，如果是deepseek 解析应该能分析出来",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29282",
+      "title": "20 块钱吃不了盖饭，但可以吃 6 个肯德基的蛋挞！",
+      "source": "SocialBeta·跨界营销",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "待核、冲突、已结束或撤回。为什么会是这个原因，看正文不属于联动",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5378508949819146.html",
+      "title": "年底的快乐是肯德基爷爷给的！👑",
+      "source": "肯德基",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个原因不准确。点进去看不算联动",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5378140168786089.html",
+      "title": "“叮” 的一声，新年的愿望开始倒计时✨",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个原因不准确。点进去看不算联动",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5378260965524774.html",
+      "title": "Nyota｜和小猫一起 慢慢享受时光🐾",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "标题来源未启用，这个原因不准确。点进去 Nyota 这个算不算联动需要核实",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5378170368034491.html",
+      "title": "SANI，自然不一样——冬日系列上新啦💫",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个原因不准确。点进去看不算联动，只是普通的上新产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5378155268539712.html",
+      "title": "📢重磅官宣｜京东奥莱快闪店登陆宿迁京东天地",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个原因不准确。应该是程序识别问题，官宣这两个字被抓到了",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://post.smzdm.com/p/ae6o8p53/",
+      "title": "（未取到标题）",
+      "source": "什么值得买",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "标题都没读取到为啥会采集到？",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377792881197696.html",
+      "title": "mini DUCKOO：做什么都好，只要在一起！",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "标题来源未启用，这个原因不准确。POPMART泡泡玛特新浪发的，而且也有具体商品，但这应该是 泡泡玛特推出的产品吧",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377505993427434.html",
+      "title": "EXO×泡泡玛特|可爱掉落，开启毛绒绒的日常！",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "标题来源未启用，这个原因不准确。POPMART泡泡玛特新浪发的，而且也有具体商品，但这应该是 泡泡玛特推出的产品吧",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377475795226573.html",
+      "title": "什么是暖？ 京东服饰携手26大品牌，给出26个答案——",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个原因不准确。点进去看不算联动，只是普通的上新产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377460696253068.html",
+      "title": "⏰手表×图书 考试双buff神装来袭！",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个原因不准确。点进去看不算联动，只是普通的上新产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377536196609576.html",
+      "title": "Nyota｜和小猫一样，自在享受生活☁️",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "标题来源未启用，这个原因不准确。点进去 Nyota 这个算不算联动需要核实",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377445592040692.html",
+      "title": "📣MANITO超级大牌日来啦！倒计时1天！",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个原因不准确。点进去看不算联动，只是普通的上新产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2272332.shtml",
+      "title": "《饿狼传说：群狼之城》×《东京复仇者》联动DLC“佐野万次郎”“龙宫寺坚”今日上线！角色动画预告片公开",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "需要deepseek读一下正文再判断",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://ol.gamersky.com/news/202612/2271459.shtml",
+      "title": "《逆战：未来》S4.3《灵笼》联动特别篇12月17日上线，评价为夯!",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "需要deepseek读一下正文再判断",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29268",
+      "title": "星星人首次成为春晚官方吉祥物",
+      "source": "SocialBeta·消费场景·潮玩",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "看正文应该算联动，星星人 x 春晚吉祥物，需要deepseek读一下正文再判断",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377174647605061.html",
+      "title": "❤️‍🔥「炽热」系列上新，仿邮票卡盲盒已加入小卖部必吃榜！",
+      "source": "谷知谷知GOOOODS",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "标题来源未启用，这个原因不准确。需要deepseek读一下正文再判断",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377143607397538.html",
+      "title": "❖ 泡泡玛特 | 共鸣GONG“比奇堡的居民们”搞怪毛绒『第三弹』 即将上线 ❖",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "重复采集了",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377083213090094.html",
+      "title": "SKULLPANDA积木｜今夜，雾中古堡将被唤醒",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "标题来源未启用，这个原因不准确。需要deepseek读一下正文再判断",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2269533.shtml",
+      "title": "《黎明行者之血》联动《天国拯救2》！新活动官宣",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "版本、日期或来源状态待核，这个原因不准确。需要deepseek读一下正文再判断",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5376811417993266.html",
+      "title": "Hirono × 五条人 | 不见不散",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "标题来源未启用，这个原因不准确。需要deepseek读一下正文再判断",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5376796314307703.html",
+      "title": "🌙 读本好书，睡个好觉",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "标题来源未启用，这个原因不准确。需要deepseek读一下正文再判断",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5376841612789234.html",
+      "title": "圣诞赴约，体面随行✨",
+      "source": "屈臣氏中国",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个原因不准确。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5376720819456512.html",
+      "title": "好朋友出门玩耍",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "标题来源未启用，这个原因不准确。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2267776.shtml",
+      "title": "蒂法三度亮相TGA！联动国产游戏 夯爆了",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "应该入库，正文来看，联动了国产游戏",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5376449025673077.html",
+      "title": "💄羊年限定第三代「仿生膜」精华口红",
+      "source": "屈臣氏中国",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "应该入库，正文来看，联动了羊年",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5376329807825441.html",
+      "title": "🎉 嘿！别走开！张凌赫准备了惊喜送给你！ 🔥 上京东搜【陌森超级星礼】参与互动，速get@MOLSION陌森眼镜 专属定制礼盒！💎 解锁@张凌赫z 同款新品眼镜，更有全新周边等超多",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5376343334460632.html",
+      "title": "复联5上映倒计时｜漫威英雄，换种「方」式登场",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "这个标题来源新浪不太行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5376116837324610.html",
+      "title": "冬日寒潮来袭，腰背颈先扛不住？",
+      "source": "屈臣氏中国",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "屈臣氏 × BKT 暖心联动上线，看正文内容应该入库的",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5375965842113194.html",
+      "title": "暖冬礼遇 饰启新愿 ✨",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "看正文应当入库，京东携手@潮宏基在线，但这个信源信息太少",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5376071538312933.html",
+      "title": "预热 | 咦？好像发现了亮晶晶的东西...",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "这个信源信息太少",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5375965846307127.html",
+      "title": "MINISO × Blythe梦核少女系列来啦✨",
+      "source": "名创优品",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "MINISO × Blythe，但这个信源信息太少，标题来源未启用不应该作为跳过的理由",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2266689.shtml",
+      "title": "《最终幻想7》三部曲完结在即！多项联动筹备中:粉丝有福了",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "只是筹备中，并没有实际落地",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2266408.shtml",
+      "title": "为了和卡拉OK联动，卡普空派出了丧尸歌姬",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "但是我能正常打开网站",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2265758.shtml",
+      "title": "两款游戏同时联动3D女神蒂法 为啥感觉建模天差地别?",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "正文质量太差",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2265474.shtml",
+      "title": "守望先锋官宣联动猪猪侠！国外玩家懵逼：什么鬼？",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "HOLD",
+      "reason": "我能正常打开网站，而且该联动库里已经有了",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29188",
+      "title": "吴磊成为 Burberry 美妆代言人",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "代言人确实可以跳过，除非有专门产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29196",
+      "title": "茉莉奶白新片有点「虎」！",
+      "source": "SocialBeta·消费场景·餐饮",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "短片不入库，但原因不应该是：标题来源未启用",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29141",
+      "title": "许飞也拿到自己的大喜茶啦！",
+      "source": "SocialBeta·消费场景·餐饮",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "随机的许飞灵感小卡，正文确实有联动，但原因不应该是：标题来源未启用",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2261841.shtml",
+      "title": "《今天晚上吃烧烤》把牌组做成一根串 食材挨着才触发联动",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "我能打开，第二个问题，这只是物品之间联动，而非真正联动，应该还是程序硬编码问题",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2260152.shtml",
+      "title": "凌波橙汁说是 麦当劳和EVA的联名太地狱了吧？",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "这个信源也不太行，我看正文是一个人发布了帖子",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29162",
+      "title": "On 昂跑陪伴跑者轻松「上马」",
+      "source": "SocialBeta·消费场景·限定产品",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "不属于联名",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202612/2259392.shtml",
+      "title": "如影破刃，致达本心!致态×《影之刃零》联名礼盒震撼上市",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "是属于联名，版本、日期或来源状态待核具体原因是啥",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29129",
+      "title": "卡姿兰官宣虞书欣成为全球品牌代言人",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "代言不入库，除非有特定产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29134",
+      "title": "兰蔻邀你成为「圣诞盛宴」主角",
+      "source": "SocialBeta·消费场景·快闪",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "圣诞将近，兰蔻以「节日盛宴」为灵感推出 2026 圣诞限定盛宴彩妆系列，正文就符合入库了",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29132",
+      "title": "Dior 把经典手袋建了出来？",
+      "source": "SocialBeta·消费场景·快闪",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "标题来源未启用，这个原因不准确。需要deepseek读一下正文再判断",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/16/id/1138/ip/10.html",
+      "title": "《犬夜叉》30周年 × 高德地图 联动来袭",
+      "source": "新创华·品牌动态·犬夜叉",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "看图片内容属于联动，而且标题也符合",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "纯图片公告，无文字正文，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29070",
+      "title": "丽思卡尔顿 × ULT. 开启「奇思艺旅」",
+      "source": "SocialBeta·消费场景·快闪",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "看图片内容属于联动，而且标题也符合。标题来源未启用这个原因不准确",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202611/2248247.shtml",
+      "title": "雷蛇联名杜蕾斯！更持久 今晚开一局",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "缺本日核实的一手依据、双方或活动市场。怎么判断的。太过于严格，看标题以及正文，就是该入库的，并且图片也有",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29042",
+      "title": "相宜本草官宣厉娜成为品牌心动大使",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "代言以及大使不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29024",
+      "title": "霸王茶姬把店开进了菜市场里！",
+      "source": "SocialBeta·消费场景·快闪",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "新开店不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29063",
+      "title": "孙千荣升为敷尔佳亚太区面膜品牌代言人",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "代言以及大使不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28894",
+      "title": "tbh × Monchhichi 开了家「萌趣大酒店」",
+      "source": "SocialBeta·消费场景·快闪",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "tbh 携手 Monchhichi 以「tbh Grand Hotel」限定概念，特别定制酒店主题图库与专属形象。看正文应该入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2246839.shtml",
+      "title": "《赛博朋克2》高层拜访金亨泰:点赞NS2剑星 要联动?",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "联名不确定",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28971",
+      "title": "Off-White × JISOO 解锁游园新乐趣",
+      "source": "SocialBeta·消费场景·快闪",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "有主题快闪店，并且是线下活动，应该入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28951",
+      "title": "ukiss 和 Pingu 给打工人的「妆」态松松绑",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "属于联名。标题来源未启用这个限制太严格太怪",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28939",
+      "title": "Bobbi Brown × 大都会博物馆「系出名画」",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "属于联名。标题来源未启用这个限制太严格太怪",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28934",
+      "title": "植村秀 × Sonny Angel 解锁全套天使「妆」备",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "属于联名。标题来源未启用这个限制太严格太怪",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28923",
+      "title": "Melissa × 泡泡玛特陪小朋友自在探索",
+      "source": "SocialBeta·消费场景·潮玩",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "属于联名。标题来源未启用这个限制太严格太怪",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2242219.shtml",
+      "title": "周杰伦母亲公司卖机器狗了！巨星传奇联手宇树跨界合作：首发即获1000台订单",
+      "source": "游民星空·跨界",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "需要再核查，用deepseek看看",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28918",
+      "title": "乐事土豆乐园正式落地西安",
+      "source": "SocialBeta·消费场景·快闪",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "开店不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2241157.shtml",
+      "title": "《时之笛RE》发售当天就更新！手机联动超多功能",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "读正文不属于真正意义的联动。而不是仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动，这个理由",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2241235.shtml",
+      "title": "《PUBG》44.1版本更新 IVE联动内容上线",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "属于联动",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28917",
+      "title": "苹果妹妹闯进毕生之研实验室了？",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "Apple Gal 苹果妹妹，属于联动",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2240181.shtml",
+      "title": "卡普空《龙之信条2》官宣重大更新！联动内容上线",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2240844.shtml",
+      "title": "《守望先锋》《剑星》新联动皮肤实机展示：伊芙扭来扭去",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2240191.shtml",
+      "title": "3D区双神碰撞！《守望先锋》《剑星》联动上线",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28913",
+      "title": "薇诺娜与敏感相「yuy」",
+      "source": "SocialBeta·消费场景·卡通IP",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "正文如下：今日，专研敏感肌的国产功效护肤品牌薇诺娜正式官宣将与近期热度颇高的治愈系插画 IP「YUY玉」开启联名合作，双方将以「与敏感相愈」为主题，同步释出多款联名周边",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28885",
+      "title": "茉酸奶 × 自嘲熊开启苹果「狂欢夜」",
+      "source": "SocialBeta·消费场景·卡通IP",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "属于联名",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2239421.shtml",
+      "title": "两大神作联动！黑百合伊芙皮肤太顶了",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2239317.shtml",
+      "title": "《剑星》伊芙联动《胜利女神：妮姬》",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28877",
+      "title": "郝熠然荣升为资生堂品牌大使",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "品牌大使不入库，除非有专属产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28887",
+      "title": "王者荣耀把玩家「黑话」搬上了周年庆舞台？",
+      "source": "SocialBeta·游戏IP",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "周年庆舞台不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2238345.shtml",
+      "title": "使徒煎灭计划？EVA也太能用联动圈钱了",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "文章质量一般",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2238319.shtml",
+      "title": "《最终幻想14》联动《EVA》！最新PV曝光",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "只是曝光，还不确定到底有没有",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28882",
+      "title": "侯明昊成为乐事品牌代言人",
+      "source": "SocialBeta·消费场景·快闪",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "品牌大使不入库，除非有专属产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2238231.shtml",
+      "title": "影之刃零联动皮肤首曝！梁其伟自曝是三角洲忠实粉丝",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2238125.shtml",
+      "title": "《三国志 战棋版》联动《最终幻想》！骑着陆行鸟上战场",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28843",
+      "title": "LABUBU 出拓麻歌子了？",
+      "source": "SocialBeta·消费场景·潮玩",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28872",
+      "title": "Fenty Beauty × CASETiFY 联名系列正式登场",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202610/2237297.shtml",
+      "title": "ROG×影之刃零联名主板开售 双11陪你踏入影境江湖",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "重复或同组合待比"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202610/2236836.shtml",
+      "title": "拯救者推出《影之刃零》联名定制游戏本 四款机型14798元起开启预售",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2236376.shtml",
+      "title": "EVA不愧是联动界的公交车 很难想象这俩能联动上",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "HOLD",
+      "reason": "看正文是联动，但是文章质量不佳",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2234834.shtml",
+      "title": "致态《影之刃零》联名固态引爆线下 玩家喊话roll一个",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "读取失败"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2234682.shtml",
+      "title": "ROG×《影之刃零》联名开卖！最高38999元",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "重复或同组合待比"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2234571.shtml",
+      "title": "（未取到标题）",
+      "source": "游民星空",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "标题都没有",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2234388.shtml",
+      "title": "《影之刃零》发售在即，聊一款联名定制的游戏本",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2234106.shtml",
+      "title": "雷鸟×BLG联名AR眼镜并非全部仅退款 活动名额限量",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "文章质量不佳，像是个人发的帖子",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28807",
+      "title": "奈雪的茶 ×《卡斯波和丽莎》带你重返 1999",
+      "source": "SocialBeta·消费场景·卡通IP",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202610/2233762.shtml",
+      "title": "联想拯救者AIPC成为《影之刃零》官方合作伙伴 定制机即将公布",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2233534.shtml",
+      "title": "《影之刃零》联名手柄实物展示！三大款式酷炫拉满",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "文章质量不佳，像是个人发的帖子",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28813",
+      "title": "魏大勋成为 Burberry 新晋彩妆代言人",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "品牌大使不入库，除非有专属产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28789",
+      "title": "植村秀在乌镇「妆」点戏梦",
+      "source": "SocialBeta·消费场景·快闪",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "无具体联名",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202610/2231703.shtml",
+      "title": "银翼霜甲 致在驰骋：致态TiPro9000固态硬盘X吹雪联名版正式开售!",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28770",
+      "title": "MANNER × ZIWI 换个视角让世界更大",
+      "source": "SocialBeta·消费场景·限定产品",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2228220.shtml",
+      "title": "阿娇钟欣潼晒近2.8万港币LV联名宠物外出包 网友调侃：狗用的我都用不起",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "并不是联名",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28720",
+      "title": "乌镇水乡飞来一只 Hirono 小野！",
+      "source": "SocialBeta·消费场景·潮玩",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可。今年乌镇戏剧节，泡泡玛特旗下 IP Hirono 小野再度返场，携手乌镇戏剧节推出「暂泊」联名系列。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2231213.shtml",
+      "title": "最高579块！《影之刃零》联名手柄更新 新外观可免费获得",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2230471.shtml",
+      "title": "38999元！《影之刃零》联名新品售价公布 奢华全家桶",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "重复或同组合待比"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2230295.shtml",
+      "title": "盖世小鸡官宣《第五人格》女选手桃晚安担任全球代言人！联名手柄即将推出",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "代言人不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2229853.shtml",
+      "title": "影之刃零这个联名键盘挺好看的 但宣传图是AI做的？",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "文章质量不佳，像是个人发的帖子",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2229140.shtml",
+      "title": "ROG联名《影之刃零》主机价格公布 5070款26999元",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "重复或同组合待比"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28759",
+      "title": "瞿颖和 tbh 的黑皮长腿 Kitty 百分百适配！",
+      "source": "SocialBeta·消费场景·卡通IP",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28728",
+      "title": "Valentino 开了个「巧克力工坊」？​",
+      "source": "SocialBeta·消费场景·限定产品",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "HOLD",
+      "reason": "跟巧克力联动，应该不属于，但又有具体产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28731",
+      "title": "Ulike × 小玉 yuy 上班暂停来「漂亮」一下！",
+      "source": "SocialBeta·消费场景·卡通IP",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202610/2226989.shtml",
+      "title": "信仰铸刃 ROG×影之刃零联名主板首曝",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "重复或同组合待比"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28697",
+      "title": "CASETiFY 再次携手 ZO&FRIENDS 推出全新联名系列",
+      "source": "SocialBeta·消费场景·卡通IP",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2224640.shtml",
+      "title": "13位科学家联名警告社媒危害：靠意志力极难戒手机",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "REJECT",
+      "reason": "硬编码问题",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202610/2223621.shtml",
+      "title": "ROG公布《影之刃零》联名限定装备 覆盖显示器、键盘、机箱等",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2222707.shtml",
+      "title": "五件套！《影之刃零》全新联名产品公布 奢华高调",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "重复或同组合待比"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2222648.shtml",
+      "title": "3.4万元！《影之刃零》超帅联名新品开启预购",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "重复或同组合待比"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28650",
+      "title": "拍立得 × 小玉全球首店落「沪」老洋房",
+      "source": "SocialBeta·消费场景·卡通IP",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2221618.shtml",
+      "title": "LISA联名款DualSense手柄开启预售 美欧日多地预售火速售罄",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2220931.shtml",
+      "title": "韩团女星LISA联名PS5手柄开预购 639港币",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28638",
+      "title": "CASETiFY 携手 Hello Kitty 唤醒 Y2K 复古潮流",
+      "source": "SocialBeta·消费场景·卡通IP",
+      "days": [
+        "2026-12-28"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://nowre.com/fashion/1086959/palace-x-oakley-lianmingxiliejijiangfabu/",
+      "title": "（未取到标题）",
+      "source": "NOWRE",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "标题都没有",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.yystv.cn/n/1013425",
+      "title": "（未取到标题）",
+      "source": "游研社",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "标题都没有",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.yystv.cn/n/1012855",
+      "title": "（未取到标题）",
+      "source": "游研社",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "标题都没有",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.yystv.cn/n/1011279",
+      "title": "（未取到标题）",
+      "source": "游研社",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "标题都没有",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29334",
+      "title": "特别特鲜泡面官宣许飞为「特别大使」",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "大使不入库，除非有特定产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.163.com/dy/article/LF2N5J8F0530KB7U.html",
+      "title": "从原著全集到联名礼盒 京东图书汇集哈利·波特正版IP好书点亮冬夜阅读",
+      "source": "360资讯·定向扫描·联名 礼盒",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "看正文确实是有真实的产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2278949.shtml",
+      "title": "《梦幻模拟战》联动《零之轨迹》！新增原创全新剧情",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "HOLD",
+      "reason": "看正文存在待确认字样，这些都可以交给deepseek进一步解析",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379708985540927.html",
+      "title": "《名侦探柯南》化妆舞会 满赠规则来咯~",
+      "source": "谷知谷知GOOOODS",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "信源质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2279371.shtml",
+      "title": "《识质存在》联动一秒出戏！戴安娜顶着泡面头演结局",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "正文质量不行，并非有正确的虚拟产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379646149365389.html",
+      "title": "🔥 福古老金总裁价到 × 双旦古法黄金云逛展",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "信源质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379619920021937.html",
+      "title": "2026年最后一个黑金生日礼！再不领就没了！",
+      "source": "名创优品",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "没有具体联名产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29329",
+      "title": "白敬亭「痛街」迎来最美季节！",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "没有具体联名产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29320",
+      "title": "可隆和朱亚文、林更新、戴军一起「探境勃朗峰」",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "没有具体联名产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29311",
+      "title": "脉动拯救安小鸟的「宝娟嗓」",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。脉动跟甄嬛传",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379604823938529.html",
+      "title": "每一个香甜的雪夜，心愿小队都会温馨守护！",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "HOLD",
+      "reason": "应该是泡泡马特自家产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29317",
+      "title": "淘宝闪购 × 李诞为「啥也没干成」的人正名！",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "没有具体联名产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379642241846196.html",
+      "title": "舞会拉开序幕，解锁全部假面🎩",
+      "source": "谷知谷知GOOOODS",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "30周年化妆舞会纪念周边，有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379612372895170.html",
+      "title": "爷爷！爷爷！快还我爷爷！",
+      "source": "肯德基",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "HOLD",
+      "reason": "有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29307",
+      "title": "野兽派羊年和你一起「做个神仙」",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29330",
+      "title": "于适成为 Cavalleria Toscana 亚太区代言人",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "代言人不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29321",
+      "title": "KENZO × 陈粉丸把春天搬进橱窗",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29265",
+      "title": "Aesop 首入长安，化瓶身为城砖",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "没有具体联名产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5378502556910830.html",
+      "title": "【 年度好物大赏】",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29274",
+      "title": "昂跑发布 2027 羊年限定系列",
+      "source": "SocialBeta·消费场景·新品营销",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29276",
+      "title": "白小纯成为 AYOR TOYS 青春代言人",
+      "source": "SocialBeta·消费场景·潮玩",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "虽然是代言人，但有具体的特定周边，处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2275606.shtml",
+      "title": "怪猎荒野联动老头环？恶搞新闻引热议 玩家很期待",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "未被证实",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29292",
+      "title": "怡宝展现纯粹美好的「怡」年",
+      "source": "SocialBeta·消费场景·线下营销",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "没有具体联名产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29204",
+      "title": "植村秀这次不许卡，只「许飞」！",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "没有具体联名产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2274782.shtml",
+      "title": "《007》新作官宣！詹姆斯邦德未来或联动劳拉",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "未证实",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377883478165499.html",
+      "title": "当 MOLLY 遇上 Maje，一场关于风格的双倍「Magic」正在发生。",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29277",
+      "title": "纪梵希官宣美妆心动大使云旗",
+      "source": "SocialBeta·消费场景·美妆",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "代言人不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29262",
+      "title": "蚂蚁保在《复仇者联盟 5》里挖彩蛋",
+      "source": "SocialBeta·跨界联名",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "没有具体联名产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202612/2274781.shtml",
+      "title": "微星毁灭博士联名显卡开售！5070卖6300元",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29260",
+      "title": "小宇宙发布 2026 年度词语「真实」",
+      "source": "SocialBeta·消费场景·线下营销",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "没有具体联名产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377838179421523.html",
+      "title": "正港三丽鸥复古小熊手表盲盒，新品上线！",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29189",
+      "title": "Diptyque 在上海开启「奇幻森林」限时秘境",
+      "source": "SocialBeta·消费场景·快闪",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "HOLD",
+      "reason": "只有上海线下？而且好像没有具体产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377415393314055.html",
+      "title": "超人气IP mofusand 猫福珊迪在@美团外卖 带来冬日限定惊喜！",
+      "source": "PeetsCoffee皮爷咖啡",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377566387996868.html",
+      "title": "官宣 | 哈利·波特魔法目的地POP CUBE系列手办",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377573938010776.html",
+      "title": "官宣 | 角落小伙伴令人安心的角落系列手办",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377558838250843.html",
+      "title": "官宣 | 嗅嗅财来财来系列毛绒挂件",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5377053005188268.html",
+      "title": "【官宣📢ROSYDOEDIAN服饰旗舰店上线京东✨ 】",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "上线而不是联名",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5376418827208588.html",
+      "title": "❖ 共鸣GONG |《银魂》“四肢软软时”系列毛绒 新品发售 ❖",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202612/2268614.shtml",
+      "title": "限量2077块！送修《赛博朋克》联名SSD惨遭官方丢弃",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "硬编码检测了联名而非真正的联名",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5376449028819875.html",
+      "title": "最好的礼物是，",
+      "source": "屈臣氏中国",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "HOLD",
+      "reason": "有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29231",
+      "title": "Hirono 与五条人的联名竟是一只蟑螂？",
+      "source": "SocialBeta·IP联名",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5376101737563022.html",
+      "title": "【漫威迷看过来🔥复联5联名新品手表上线京东！ 】",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "HOLD",
+      "reason": "有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5375966043963763.html",
+      "title": "和SKULLPANDA一起，缝补灵感",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "有具体产品，但正文质量不行",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29227",
+      "title": "联动沈阳保洁大叔，瑞幸也拍出老钱风了！",
+      "source": "SocialBeta·消费场景·餐饮",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "HOLD",
+      "reason": "网络红人的联名，到底该不该入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://ol.gamersky.com/news/202612/2267311.shtml",
+      "title": "三省联动、千帧护航┃蚂蚁电竞2026 TGA无畏契约ANTGAMER全国挑战赛S8赛季收官",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "硬编码检测了联名而非真正的联名",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://shouyou.gamersky.com/news/202612/2265900.shtml",
+      "title": "《太空杀》x《十日终焉》联动玩法焕新!",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29200",
+      "title": "Malbon Golf 携手上马开启「不正经迈拉松」",
+      "source": "SocialBeta·消费场景·限定产品",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2263906.shtml",
+      "title": "《流浪地球3》豪华合作阵容!华为在列 网友求联名手机",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-27"
+      ],
+      "status": "REJECT",
+      "reason": "没有真正的产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "二次解析仍待核：缺号、重号、错篇或结构校验失败"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5380314499121427.html",
+      "title": "🎀 IVE Fall into Sweetness｜甜蜜探店日记",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "探店不算",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29340",
+      "title": "龟宝香居携手朱一龙祝你「归来是好年」",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "没有真正的产品，相当于代言人",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5380420347626345.html",
+      "title": "新年的一年即将开启💘",
+      "source": "名创优品",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "Chiikawa华服系列，有联名，但是正文质量差",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5380329595734907.html",
+      "title": "在星星人的闪闪日常里，生活事小 快乐最大！",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "HOLD",
+      "reason": "泡泡玛特自家产品上新",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29325",
+      "title": "朱栈官宣邝玲玲为品牌大使",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "品牌大使不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29332",
+      "title": "73Hours 携「羊羊得亿」系列祝你新年「咩烦恼」",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "跟羊年联动，应该入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2278367.shtml",
+      "title": "《生化9》《鬼泣》联动：里昂穿但丁皮肤 手斧换魔剑",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2278303.shtml",
+      "title": "《生化危机：安魂曲》联动官宣！格蕾丝新皮肤来了",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2278555.shtml",
+      "title": "《喜羊羊与灰太狼》成羊年最抢手IP!数十品牌抢着联名",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "只是报道有很多联名，并没有具体联名产品信息",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "二次解析仍待核：缺号、重号、错篇或结构校验失败"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379348128598222.html",
+      "title": "🎉MINISO SPACE上海港汇恒隆店火热开业！！！",
+      "source": "名创优品",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "开业不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2278332.shtml",
+      "title": "蝙蝠战车来了！极氪联名蝙蝠侠 明天预售明年1月上市",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2278441.shtml",
+      "title": "华为手表首款珍珠联名表带！携手赫拉珠宝打造",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29316",
+      "title": "千问办公让你在黄龙岛上实现 Token 自由",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "开店等不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "二次解析仍待核：区分核心合作主体与出镜角色、背景组织及下属产品线"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379257536613304.html",
+      "title": "生活这件小事里，有闪闪发光的日常✨",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "HOLD",
+      "reason": "泡泡玛特自家产品上新",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29306",
+      "title": "淘宝闪购携手湾仔码头打造公益快闪",
+      "source": "SocialBeta·消费场景·线下营销",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "HOLD",
+      "reason": "公益快闪，有线下但是没有具体能买的产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2278628.shtml",
+      "title": "兔娘官宣联动国产游戏《不问凡尘》！玩家能玩合欢宗兔娘了",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29275",
+      "title": "小红书用 2026 回答 2027",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "演讲不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29288",
+      "title": "闫桉成为潘婷品牌大使",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "品牌大使不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29313",
+      "title": "知乎用一支年终短片感谢 AI",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "短片不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "缺本日核实的一手依据、双方或活动市场"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29310",
+      "title": "BURTON 陪雪场女孩「FUN 心向野」",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "没有具体推出产品",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "待核、冲突、已结束或撤回"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379333029627646.html",
+      "title": "CRYBABY｜飞行鹰，准备起飞！🦅",
+      "source": "POPMART泡泡玛特",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "泡泡玛特自家产品上新",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.163.com/dy/article/LER7BBD60511BO5A.html",
+      "title": "GT系列最美新年礼来了！华为WATCH GT 7与HELAS联名表带开启预售",
+      "source": "360资讯·定向扫描·联名 预售",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.sina.cn/news/detail/5379038806019616.html",
+      "title": "🎁京东新品·礼遇上新季",
+      "source": "京东服饰",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "单纯上新不入库",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2277326.shtml",
+      "title": "卡普空发文！《龙之信条2》联动活动进行中",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动"
+    },
+    {
+      "url": "https://www.163.com/dy/article/LEORS2PH0511B8LM.html",
+      "title": "三星推出《暗喻幻想》联名礼盒，捆绑990固态硬盘、P9 MicroSD Express存储卡",
+      "source": "360资讯·定向扫描·联名 礼盒",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/16/id/1133/ip/13.html",
+      "title": "麦当劳 x 新世纪福音战士 极密文档释出...",
+      "source": "新创华·品牌动态·新世纪福音战士",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "纯图片公告，无文字正文，待核"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/16/id/1137/ip/10.html",
+      "title": "犬夜叉×乐刻APP 赴约的风已经抵达！第三弹上线啦~",
+      "source": "新创华·品牌动态·犬夜叉",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "纯图片公告，无文字正文，待核"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/16/id/1134/ip/13.html",
+      "title": "小杨生煎 x 新世纪福音战士 第二波袭击！！使徒接连降临！！",
+      "source": "新创华·品牌动态·新世纪福音战士",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "纯图片公告，无文字正文，待核"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/16/id/1121/ip/13.html",
+      "title": "小杨生煎 x 新世纪福音战士 使徒“煎”灭计划！",
+      "source": "新创华·品牌动态·新世纪福音战士",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正的联动。处理好重复即可。",
+      "autoVerdict": "准入跳过",
+      "autoWhy": "纯图片公告，无文字正文，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29314",
+      "title": "伟龙，全世界第一尊重喜羊羊的品牌出现了！",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "同网址已在库（主链接或关联链接），版本、目标与证据未变化"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29308",
+      "title": "Colorkey ×《喜羊羊与灰太狼》邀你一起「羊羊得亿」！",
+      "source": "SocialBeta·案例总索引",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "同网址已在库（主链接或关联链接），版本、目标与证据未变化"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29279",
+      "title": "奈雪的茶和可爱「堆」在一起",
+      "source": "SocialBeta·跨界联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "同网址已在库（主链接或关联链接），版本、目标与证据未变化"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29287",
+      "title": "植村秀 × 歌剧魅影看见「面具之下」",
+      "source": "SocialBeta·跨界联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "同网址已在库（主链接或关联链接），版本、目标与证据未变化"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202612/2275240.shtml",
+      "title": "549块！国产《如龙》联名手柄太帅了 24号开售",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "同网址已在库（主链接或关联链接），版本、目标与证据未变化"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202612/2274940.shtml",
+      "title": "复联5联名5070显卡溢价超70%！性能完全没进步",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2273753.shtml",
+      "title": "《最终幻想》联动肯德基！蒂法也爱吃鸡？",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29264",
+      "title": "安慕希，把王子璇送进复仇者联盟了？",
+      "source": "SocialBeta·跨界联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29257",
+      "title": "NIKE × 马思唯 × AFGK 推出全新联名 Air Force 1",
+      "source": "SocialBeta·联名产品",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29250",
+      "title": "幸运咖 × 小王子坠入浪漫星球",
+      "source": "SocialBeta·跨界联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2270254.shtml",
+      "title": "漫威大作联动《复联5》 美队皮肤过于朴素很还原",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29256",
+      "title": "肯德基投靠「复联」反派了？",
+      "source": "SocialBeta·IP联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29237",
+      "title": "肯德基为《沙丘 3》推出第 12 种香料",
+      "source": "SocialBeta·IP联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29248",
+      "title": "伊利味可滋拿下年终「大苹果」",
+      "source": "SocialBeta·联名产品",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202612/2269976.shtml",
+      "title": "《影之刃零》联名手柄进军日本！限量200台",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29223",
+      "title": "cococean 把天线宝宝的吸管杯做出来了！",
+      "source": "SocialBeta·联名产品",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29233",
+      "title": "乐高再现梵高「盛开的杏花」",
+      "source": "SocialBeta·IP联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2266613.shtml",
+      "title": "滴滴联动《影之刃零》！车上还有XR眼镜玩",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29222",
+      "title": "Miu Miu 携手 Wrangler 改造古着牛仔裤",
+      "source": "SocialBeta",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29226",
+      "title": "ektos × SOAR「跑」进三十年前的上海",
+      "source": "SocialBeta",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29186",
+      "title": "Nike 携手《铁拳》致敬经典格斗角色",
+      "source": "SocialBeta·游戏IP",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2266101.shtml",
+      "title": "中国纯电超跑！比亚迪联动《极限竞速：地平线6》",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2265526.shtml",
+      "title": "《街霸6》蒂法联动新片官宣！明年1月上线",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29193",
+      "title": "The North Face 携手 SKIMS 把迷彩穿进雪季",
+      "source": "SocialBeta",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2263774.shtml",
+      "title": "沙丘联动即将登陆超级地球？HD2新版本都更了什么？",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "库内已有活动，原文有改稿 / 更正 / 撤回等变化，待复核：重新核实合作真实性或撤回状态"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2261499.shtml",
+      "title": "《守望先锋》官宣联动《猪猪侠》！童年回忆GG爆",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2261010.shtml",
+      "title": "《原神》联动小米！全新定制版产品将至",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方集合），待核：共同企划或商品依据"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2258792.shtml",
+      "title": "《真女神转生》联动《鬼武者：剑之道》！有全新剧情",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2256400.shtml",
+      "title": "《无期迷途》官宣联动《三体》 可以玩老太太叶文洁！",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4893/ip/16.html",
+      "title": "沪上阿姨×初音未来联动官宣！",
+      "source": "新创华授权·初音未来·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2255344.shtml",
+      "title": "必胜客联动国产二游大作《鸣潮》！限量周边活动公布",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4928/ip/18.html",
+      "title": "“不知什么鸟-奥特曼Vol.2”正式上新！",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "库内已有活动，原文有改稿 / 更正 / 撤回等变化，待复核：重新核实合作真实性或撤回状态"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29097",
+      "title": "雷蛇 × Pokémon 重启像素冒险",
+      "source": "SocialBeta·游戏IP",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4926/ip/18.html",
+      "title": "奥特曼×奇妙积木 | 奥特曼口袋派对第3弹惊喜上线！",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "库内已有活动，原文有改稿 / 更正 / 撤回等变化，待复核：重新核实合作真实性或撤回状态"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4891/ip/16.html",
+      "title": "piapro characters × 卡游-NEKO系列上新",
+      "source": "新创华授权·初音未来·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方集合），待核：共同企划或商品依据"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4922/ip/18.html",
+      "title": "奥特曼×光之守护 | 赛文加洁面泡上线",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4921/ip/18.html",
+      "title": "奥特曼×光之守护 | 比格蒙洗手慕斯上线",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2247416.shtml",
+      "title": "B站百大老戴晒《影之刃零》联名巨制：颜值超拉风！",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2246613.shtml",
+      "title": "超11万人联名要求黄仁勋回归！科技大佬全来站台了",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "库内已有活动，原文有改稿 / 更正 / 撤回等变化，待复核：重新核实合作真实性或撤回状态"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4920/ip/18.html",
+      "title": "奥特曼×光之守护 | 风马倍润身体乳上线",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4919/ip/18.html",
+      "title": "奥特曼×光之守护 | 欧布舒敏沐浴瓶上线",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://shouyou.gamersky.com/news/202611/2246083.shtml",
+      "title": "《韵律源点》联动《明日方舟》 9首乐曲、全新剧情",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4918/ip/18.html",
+      "title": "奥特曼×光之守护 | 迪迦舒润洗发露上线",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2242143.shtml",
+      "title": "《影之刃零》x泡泡玛特联名产品发售！高度还原游戏",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2238670.shtml",
+      "title": "最低仅30块！《影之刃零》新联名做工精美 很好看",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4868/ip/16.html",
+      "title": "未来有你2026|演唱会主题交通虚拟卡面&痛车已上线！",
+      "source": "新创华授权·初音未来·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "库内已有活动，原文有改稿 / 更正 / 撤回等变化，待复核：重新核实合作真实性或撤回状态"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4812/ip/12.html",
+      "title": "柯南 × TOPTOY 魔术主题盲盒登场！",
+      "source": "新创华授权·名侦探柯南·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28852",
+      "title": "汉堡王 ×《明日方舟：终末地》「堡已就位」",
+      "source": "SocialBeta·游戏IP",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方集合），待核：共同企划或商品依据"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2235990.shtml",
+      "title": "华硕x《鬼武者》联名显卡！蓝金涂装超吸睛 买卡送码",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://shouyou.gamersky.com/news/202610/2235480.shtml",
+      "title": "异环×炫迈联名活动10月30日开启！异能爆棚，根本停不下来！",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28783",
+      "title": "《无畏契约》喊你「瓦」完去吃海底捞",
+      "source": "SocialBeta·游戏IP",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "同网址已在库（主链接或关联链接），版本、目标与证据未变化"
+    },
+    {
+      "url": "https://shouyou.gamersky.com/news/202610/2232201.shtml",
+      "title": "《鹅鸭杀》携手趣多多，逗趣“开溜”联名礼盒10月22日全平台开售",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "匹配待核：无准入记录或独立核验依据，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28771",
+      "title": "巴黎世家和《无畏契约》一起开了家网吧？",
+      "source": "SocialBeta·游戏IP",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "同网址已在库（主链接或关联链接），版本、目标与证据未变化"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2227592.shtml",
+      "title": "送游戏码!蓝宝石推出RX9070XT《不朽遗志》联名款",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "同网址已在库（主链接或关联链接），版本、目标与证据未变化"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4787/ip/18.html",
+      "title": "光耀首发，英雄登场！奥特曼× Haivivi 跃然联名系列来袭",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202610/2222609.shtml",
+      "title": "跨界新惊喜！麦当劳×G-DRAGON联名10月8日来袭",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4783/ip/18.html",
+      "title": "是谁带来光之守护✨奥特曼光之守护修护油霜上线",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://shouyou.gamersky.com/news/202609/2220551.shtml",
+      "title": "三国杀一将成名×猪猪侠联动上线！",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": null,
+      "autoVerdict": "匹配已有",
+      "autoWhy": "疑似与库内已有活动同场（命中：参与方子集），待核：完整参与方"
+    },
+    {
+      "url": "https://www.163.com/dy/article/LEETLOES0526D8LR.html",
+      "title": "《少女前线 2：追放》携手上海兴国宾馆 解锁游戏 × 城市人文跨界新叙事",
+      "source": "网易新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "没有具体的线下产出",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2272314.shtml",
+      "title": "梦幻联动：《堡垒之夜》联动愤怒的小鸟！闪电麦昆也来了",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://news.qq.com/rain/a/20261216A0F6OP00",
+      "title": "阴阳师全新版本「联动新篇·倚梦飞行」12月30日开启！前瞻速报已送达~",
+      "source": "腾讯新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29252",
+      "title": "Jeep ×《复联 5》一起驶向多元宇宙",
+      "source": "SocialBeta·IP联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可。而且我怎么记得线上已经有了",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：分别核实不同作品的独立合作，同一品牌与多个作品分别合作时必须逐段拆场，每场的参与方及引用不得跨段、区分核心合作主体与出镜角色、背景组织及下属产品线"
+    },
+    {
+      "url": "https://www.163.com/dy/article/LE8RD51K0525801S.html",
+      "title": "今日消费资讯：王菲新专辑《是名王菲》发布、匡威 x PHANTACi 全新联名系列发布",
+      "source": "网易新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "一篇文章中有多个联名资讯，应入库但是要处理好。",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2267068.shtml",
+      "title": "一加新机联动人气国漫《一人之下》！新技术 性能超强",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://news.qq.com/rain/a/20261213A07YNY00",
+      "title": "双层鞋面！Vans x INVINCIBLE 新联名即将发售！",
+      "source": "腾讯新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29207",
+      "title": "沃尔玛变身「复联痛店」",
+      "source": "SocialBeta",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.163.com/dy/article/LDVE6GT60511B8LM.html",
+      "title": "影石官宣Insta360 X6哈利波特联名限定版全景相机，12月17日发布",
+      "source": "网易新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://news.qq.com/rain/a/20261212A09Z5Y00",
+      "title": "谁的童年DNA动了？Neo Blythe 25周年艺术特展亮相上海",
+      "source": "腾讯新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29213",
+      "title": "Timberland × FRGMT 打开街头灵感视角",
+      "source": "SocialBeta·消费场景·快闪",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2266080.shtml",
+      "title": "《生化危机9》联动《鬼泣5》！里昂穿上但丁战衣了",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：区分核心合作主体与出镜角色、背景组织及下属产品线、宣布主体及合作确认原句"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2265688.shtml",
+      "title": "《星穹铁道》联动《FF7》！蒂法太顶了",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://news.qq.com/rain/a/20261210A0DHNR00",
+      "title": "AYANEO携手B.Duck小黄鸭推联名限定款 12月12日晚发布",
+      "source": "腾讯新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29178",
+      "title": "Salomon × SOULGOODS 从北京「走」到安纳西",
+      "source": "SocialBeta",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.163.com/dy/article/LDFCV00A0511B8LM.html",
+      "title": "CHERRY XTRFY PIXIU80键盘亮相，《少女前线2：追放》莉丝贝特联名款首发",
+      "source": "网易新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://news.qq.com/rain/a/20261206A07UVB00",
+      "title": "米奇携手鲨鱼帽衫！BAPE x Disney 新联名现已发售！",
+      "source": "腾讯新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://news.qq.com/rain/a/20261205A05DNK00",
+      "title": "《逆战：未来》X《灵笼》联动特别篇12月17日正式上线！",
+      "source": "腾讯新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2260992.shtml",
+      "title": "《燕云》新剧情/玩法！联动《底特律》《天国拯救2》",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：缺号、重号、错篇或结构校验失败"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202612/2259882.shtml",
+      "title": "《异人之下》官宣联动《凡人修仙传》！还有李小龙《镖人》《白蛇：缘起》",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29151",
+      "title": "CASETiFY 携手 Harry Potter 推出全新节日联名系列",
+      "source": "SocialBeta",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "标题 · 下一获准轮次重新核读"
+    },
+    {
+      "url": "https://news.qq.com/rain/a/20261203A08LRF00",
+      "title": "经典小方块！时隔五年 G-SHOCK x CLOT 全新联名即将登场！",
+      "source": "腾讯新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.163.com/dy/article/LD33VB9I05567CI0.html",
+      "title": "一周IP联名联动合作大事件｜角研社周刊第72期",
+      "source": "网易新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "一篇文章中有多个联名资讯，应入库但是要处理好。",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4904/ip/11.html",
+      "title": "假面骑士×布鲁可 群星版S第2弹 誓约成王 火热发售中",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2256024.shtml",
+      "title": "《梦幻魔法公主》联动《天穗之咲稻姬》今日上线！96%好评养成佳作首次75折",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/16/id/1139/ip/10.html",
+      "title": "QQ音乐 × 犬夜叉限定盲盒装扮惊喜上线",
+      "source": "新创华·品牌动态·犬夜叉",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "纯图片公告，无文字正文，待核"
+    },
+    {
+      "url": "https://news.qq.com/rain/a/20261127A0BCOW00",
+      "title": "华为手机配件联名《一人之下》 24款镌刻主题上线",
+      "source": "腾讯新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/29093",
+      "title": "Sony Store × CoCo 都可 × noko noko 寻找冬日「心软的神」",
+      "source": "SocialBeta·消费场景·卡通IP",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.gamersky.com/hardware/202611/2253260.shtml",
+      "title": "迪锐克斯DXRACER 携手《潜行者2：切尔诺贝利之心》推出官方限量联名电竞椅",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4924/ip/18.html",
+      "title": "奥特曼×灵动创想 | 奥特曼英雄拼装SD",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4902/ip/11.html",
+      "title": "假面骑士×布鲁可｜传奇版 假面骑士夜骑降临！",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2248582.shtml",
+      "title": "PS5 Pro《给他爱6》联名套曝光!定制行李箱设计太帅",
+      "source": "游民星空",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "HOLD",
+      "reason": "不知道具体是出了还是没有",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2245034.shtml",
+      "title": "《影之刃零》海底捞联名详情！四人餐送1个包 黑伤得加钱买",
+      "source": "游民星空·联名",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2247573.shtml",
+      "title": "Xbox官方送《给他爱6》联名手柄！和1年XGP+COD23激活码",
+      "source": "游民星空",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2243315.shtml",
+      "title": "《给他爱6》联名周边贵出天际！一件夹克卖出2.4万元",
+      "source": "游民星空",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "只是报道，没有很多信息",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2242549.shtml",
+      "title": "《给他爱6》联名PS5手柄“一柄难求” 黑白两款超炫",
+      "source": "游民星空",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "HOLD",
+      "reason": "只是报道，没有很多信息",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2242366.shtml",
+      "title": "超帅大弯钩！耐克联名《给他爱6》新鞋造型公布",
+      "source": "游民星空",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2241821.shtml",
+      "title": "《剑星》联动《猎天使魔女》上线 多款皮肤",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "版本、日期或来源状态待核"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4917/ip/18.html",
+      "title": "Z-BOX奥特曼系列 第1弹清凉降临!",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4896/ip/11.html",
+      "title": "假面骑士× SOLO 把本命骑士戴在指尖",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：缺号、重号、错篇或结构校验失败"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28908",
+      "title": "挪瓦咖啡 × 安踏带你寻找冬日「好蓬友」",
+      "source": "SocialBeta",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2238564.shtml",
+      "title": "紧跟潮流！耐克经典鞋型联名《给他爱6》 定价865元",
+      "source": "游民星空",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4793/ip/11.html",
+      "title": "假面骑士55周年 x上海交通卡 实体卡正式上线",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28862",
+      "title": "CLOT 携手 SPOOKY 打造「百鬼夜行」潮流迷宫",
+      "source": "SocialBeta",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28851",
+      "title": "霸王茶姬 × 萌趣趣开启可可「茶工坊」",
+      "source": "SocialBeta",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4763/ip/11.html",
+      "title": "假面骑士×麦和 荣光铸时系列腕表概念展示",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4780/ip/11.html",
+      "title": "假面骑士×Artverse 经典场景系列 企划启动中",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4779/ip/11.html",
+      "title": "假面骑士×Artverse 头雕系列vol.1 上海CTE玩具展 首次展出",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4772/ip/31.html",
+      "title": "哥斯拉×怪兽学 | 《新·哥斯拉》（2016）（PVC涂装完成品）重磅上新！",
+      "source": "新创华授权·哥斯拉·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4886/ip/16.html",
+      "title": "piapro characters xクッピーラムネ 联动浴球在唐吉坷德限定发售",
+      "source": "新创华授权·初音未来·海外",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4789/ip/18.html",
+      "title": "奥特曼×Haivivi跃然| “光之召唤”AI互动对话器正式上线！",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://shouyou.gamersky.com/news/202610/2222814.shtml",
+      "title": "《乱涂!彩世界》联动广东粤剧院：共创新潮粤剧",
+      "source": "游民星空·联动",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "REJECT",
+      "reason": "属于联动但是没有具体的能买的产品",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：区分核心合作主体与出镜角色、背景组织及下属产品线"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4759/ip/11.html",
+      "title": "假面骑士 × 将者 拓香手串全新上线",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://socialbeta.com/campaign/28626",
+      "title": "Peets × HELLY HANSEN 一同向海而行",
+      "source": "SocialBeta",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "未完成正文识别，待核"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4710/ip/11.html",
+      "title": "假面骑士×灵动创想 又呆又帅的骑士小鸟，第二弹降临",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：区分证据不足与原文明示否认，核对宣布主体及确认原句、合作性质与原文依据"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4708/ip/11.html",
+      "title": "“我是世界的中心” 假面骑士×布鲁可 假面骑士甲斗王登场！",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4709/ip/11.html",
+      "title": "假面骑士×思成智玩 轨道专属玩具补充包",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：缺号、重号、错篇或结构校验失败"
+    },
+    {
+      "url": "https://www.bjnews.com.cn/detail/1797647203129823.html",
+      "title": "直播",
+      "source": "360资讯·定向扫描·联名 首发",
+      "days": [
+        "2026-12-26",
+        "2026-12-28",
+        "2026-12-27"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "标题来源未启用"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4750/ip/16.html",
+      "title": "bilibiliGoods x 初音未来「未来引力」系列，凝聚情愫成星弦",
+      "source": "新创华授权·初音未来·国内",
+      "days": [
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "读正文属于真正意义的联动。处理好重复即可",
+      "autoVerdict": "识别未完成",
+      "autoWhy": "二次解析仍待核：原句、范围或场次引用不符"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4890/ip/16.html",
+      "title": "vinlaa × 初音未来｜和Miku赴一场次元之约",
+      "source": "新创华授权·初音未来·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "全都是图文，但是我认为算是真实联名",
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4876/ip/12.html",
+      "title": "名侦探柯南 × Bellemaison",
+      "source": "新创华授权·名侦探柯南·海外",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "全都是图文，但是我认为算是真实联名",
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4908/ip/13.html",
+      "title": "bilibiliGoods × 新世纪福音战士 大大大容量炫酷反光",
+      "source": "新创华",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "全都是图文，但是我认为算是真实联名",
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://news.qq.com/rain/a/20261207A0743I00",
+      "title": "洽洽 × 如鸢「洽好团圆年」联名礼盒",
+      "source": "腾讯新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "敏感信息"
+    },
+    {
+      "url": "https://post.smzdm.com/p/am9oonek/",
+      "title": "福临门米面 × 卡皮巴拉小黄豚联名五常大米 小象超市独家发售",
+      "source": "什么值得买",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.juksy.com/article/157887",
+      "title": "PREMICO × 初音未来 随身斜背包",
+      "source": "JUKSY街星",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "但网站有认证",
+      "autoVerdict": "止于读取",
+      "autoWhy": "HTTP 403"
+    },
+    {
+      "url": "https://www.juksy.com/article/157823",
+      "title": "PREMICO × 名侦探柯南 蒔绘糖果盒",
+      "source": "JUKSY街星",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "但网站有认证",
+      "autoVerdict": "止于读取",
+      "autoWhy": "HTTP 403"
+    },
+    {
+      "url": "https://esportstw.com/2026/12/731724",
+      "title": "《荒野行動》攜手《黑色五葉草夢幻騎士團》展開首次聯動 惡魔同化載具亮相",
+      "source": "台湾电竞新闻",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "HOLD",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "读取失败"
+    },
+    {
+      "url": "https://www.juksy.com/article/158915",
+      "title": "优衣库UT集英社创业100周年系列2027年第一弹公开 2月下旬起开卖",
+      "source": "JUKSY街星",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": "但网站有认证",
+      "autoVerdict": "止于读取",
+      "autoWhy": "HTTP 403"
+    },
+    {
+      "url": "https://www.bjnews.com.cn/detail/1796022853129772.html",
+      "title": "童年伙伴遇鲜果、迎羊年--百果园×喜羊羊与灰太狼联名官宣",
+      "source": "新京报",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4909/ip/13.html",
+      "title": "bilibiliGoods × 新世纪福音战士 | 伞面暗藏纹路，雨落之时缓缓浮现",
+      "source": "新创华授权·新世纪福音战士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4910/ip/13.html",
+      "title": "bilibiliGoods × 新世纪福音战士 | EVA2.5D毛绒新品上线~",
+      "source": "新创华授权·新世纪福音战士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4906/ip/13.html",
+      "title": "小杨生煎 x 新世纪福音战士 第二波袭击！！使徒接连降临！！",
+      "source": "新创华授权·新世纪福音战士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4899/ip/11.html",
+      "title": "假面骑士×灵动创想 不知什么鸟三代骑士萌力破壳！",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "敏感信息"
+    },
+    {
+      "url": "https://www.gamersky.com/news/202611/2243604.shtml",
+      "title": "魂大人！《影之刃零》雀巢周边礼盒到咯！",
+      "source": "游民星空",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4916/ip/18.html",
+      "title": "奥特曼×KACO联名新品 | 光之守护，执笔成长",
+      "source": "新创华授权·奥特曼·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "敏感信息"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4895/ip/11.html",
+      "title": "假面骑士×POTEPOTTE 坐姿毛绒玩偶套装",
+      "source": "新创华",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4874/ip/16.html",
+      "title": "初音未来·未来有你2026 × 布鲁可积木人 奇迹版 闪耀登场",
+      "source": "新创华授权·初音未来·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4905/ip/13.html",
+      "title": "雷蛇 × 新世纪福音战士 初号机，力量解封",
+      "source": "新创华授权·新世纪福音战士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4894/ip/11.html",
+      "title": "假面骑士× 卡游 传世收藏卡-骑士集结令-虚实幻界 现已上市！",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "敏感信息"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4871/ip/16.html",
+      "title": "初音未来×奥特曼跨次元联动 | 神秘怪兽登场",
+      "source": "新创华授权·初音未来·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4831/ip/13.html",
+      "title": "EVANGELION×MOUSTACHE 超高人气联名包袋系列，3 款新品登场！",
+      "source": "新创华授权·新世纪福音战士·海外",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://diy.zol.com.cn/1266/12663439.html",
+      "title": "ROG×影之刃零联名主板开售 双11陪你踏入影境江湖",
+      "source": "中关村在线",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "敏感信息"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4826/ip/13.html",
+      "title": "小杨生煎 x 新世纪福音战士 使徒“煎”灭计划！",
+      "source": "新创华授权·新世纪福音战士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4825/ip/13.html",
+      "title": "WASA × 新世纪福音战士 联名系列新品剪影公开",
+      "source": "新创华授权·新世纪福音战士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4822/ip/13.html",
+      "title": "恩雅 × 新世纪福音战士 联名新款上市",
+      "source": "新创华授权·新世纪福音战士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4821/ip/13.html",
+      "title": "bilibiliGoods x新世纪福音战士联名推出的 Uwa系列表情包！",
+      "source": "新创华授权·新世纪福音战士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4860/ip/16.html",
+      "title": "MIKU × cubyfun口袋琴开启掌上乐章",
+      "source": "新创华授权·初音未来·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4858/ip/16.html",
+      "title": "未来有你·初音未来系列线上跑已上线",
+      "source": "新创华授权·初音未来·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4829/ip/13.html",
+      "title": "JR 东海「推し旅」 × EVANGELION 东海道新干线・关西旅行计划 联动企划正式启动！",
+      "source": "新创华授权·新世纪福音战士·海外",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4819/ip/13.html",
+      "title": "放肆耶 × 新世纪福音战士【往日流光】系列周边第二弹！即将发售",
+      "source": "新创华授权·新世纪福音战士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4818/ip/13.html",
+      "title": "bilibiligoods × 新世纪福音战士新品数据线 已开启预售！",
+      "source": "新创华授权·新世纪福音战士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "正文、标题或报道日期缺失"
+    },
+    {
+      "url": "https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/4706/ip/11.html",
+      "title": "假面骑士×布鲁可积木人・英雄令第 1 弹【创世之力】登场",
+      "source": "新创华授权·假面骑士·国内",
+      "days": [
+        "2026-12-28",
+        "2026-12-27",
+        "2026-12-26"
+      ],
+      "status": "PASS",
+      "reason": null,
+      "autoVerdict": "止于读取",
+      "autoWhy": "敏感信息"
+    }
+  ]
+}
