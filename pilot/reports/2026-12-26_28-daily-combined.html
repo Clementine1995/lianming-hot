@@ -288,6 +288,24 @@ td.items .item:first-child{margin-top:0}
 .day-seg{margin-right:2px}
 .list-table td.dt{white-space:nowrap}
 @media (max-width:560px){ .list-table .dchip{display:none} }
+
+/* ---------- 人工意见 ---------- */
+.list-table td.opc{min-width:210px}
+.op-set{display:flex; gap:4px; flex-wrap:wrap}
+.op-btn{appearance:none; border:1px solid var(--line); background:var(--paper); color:var(--dim); font:inherit; font-size:11.5px; border-radius:7px; padding:2px 8px; cursor:pointer; white-space:nowrap}
+.op-btn:hover{border-color:#b9d9cb; color:var(--brand)}
+.op-btn.on-pass{background:var(--brand); border-color:var(--brand); color:#fff}
+.op-btn.on-hold{background:#c98a3f; border-color:#c98a3f; color:#fff}
+.op-btn.on-reject{background:var(--red); border-color:var(--red); color:#fff}
+.op-note-row{display:flex; margin-top:6px}
+.op-note{flex:1 1 auto; min-width:0; width:100%; min-height:46px; max-height:160px; resize:vertical; font:inherit; font-size:12px; line-height:1.5; color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:7px; padding:4px 8px}
+.op-note:focus{outline:2px solid #b9d9cb; outline-offset:1px}
+.list-table tr.h-pass td{background:#f0f9f3}
+.list-table tr.h-hold td{background:#fdf5ea}
+.list-table tr.h-reject td{background:#fbeceb}
+.op-empty{border:1px dashed #cfdad4; border-radius:10px; background:var(--soft); padding:14px 16px; font-size:13px; color:var(--dim)}
+#sec-opinions .kpis{margin-top:0}
+@media print{ td.opc .op-set,.op-note-row{display:none} }
 </style>
 </head>
 <body>
@@ -871,7 +889,7 @@ td.items .item:first-child{margin-top:0}
   <!-- ================= 06 清单 ================= -->
   <section class="card" id="sec-list">
     <div class="sec-head"><span class="sec-num">06</span><h2>三日全部稿件清单（761 篇次 · 标题、链接与未入库原因）</h2></div>
-    <p class="lead">12-26 的 207 篇 + 12-27 的 229 篇 + 12-28 的 325 篇逐篇列出：标题、原文链接、来源、报道日期、读取状态，以及<b>最后卡在哪一步、为什么没入库</b>。按去向分组（已入库 → 审核未过 → 准入跳过 → 匹配已有 → 识别未完成 → 止于读取），组内 12-28 在前、同日按报道日期倒序。日期列前的小标签是<b>收录批次</b>（26 = 12-26 批，27 = 12-27 批，28 = 12-28 批）。</p>
+    <p class="lead">12-26 的 207 篇 + 12-27 的 229 篇 + 12-28 的 325 篇逐篇列出：标题、原文链接、来源、报道日期、读取状态，以及<b>最后卡在哪一步、为什么没入库</b>。按去向分组（已入库 → 审核未过 → 准入跳过 → 匹配已有 → 识别未完成 → 止于读取），组内 12-28 在前、同日按报道日期倒序。日期列前的小标签是<b>收录批次</b>（26 = 12-26 批，27 = 12-27 批，28 = 12-28 批）。每行末尾新增<b>「人工意见」</b>列：点「应入库 / 存疑 / 不入库」给出你的判断（同网址多天的行会一起生效），点「备注」写依据；意见自动保存在本机浏览器，汇总见 08 节，导出的 JSON 可直接并入下一批人工裁决。</p>
     <div class="list-tools" style="margin-top:14px">
       <div class="seg" id="day-seg" role="group" aria-label="按收录批次筛选">
         <button type="button" class="is-on" data-day="all" data-name="全部">全部 <b>761</b></button>
@@ -890,12 +908,18 @@ td.items .item:first-child{margin-top:0}
       </div>
       <input id="list-q" class="list-q" type="search" placeholder="搜索标题、来源、域名或原因…" aria-label="搜索清单">
       <button type="button" class="btn-ghost" id="uniq-btn" title="同一网址多天出现时只保留最后一天的一行（共 418 个网址）">仅看去重 <b>418</b></button>
+      <button type="button" class="btn-ghost" id="op-toggle" title="只显示已填写人工意见的行">已填意见 <b>0</b></button>
       <button type="button" class="btn-ghost" id="list-csv">导出 CSV</button>
+      <button type="button" class="btn-ghost" id="op-json" title="导出为下一批 checks.items 可直接并入的人工裁决格式">导出意见 JSON</button>
+      <button type="button" class="btn-ghost" id="op-import" title="换电脑 / 换浏览器时，用之前导出的 JSON 恢复意见">导入意见</button>
+      <input type="file" id="op-file" accept=".json,application/json" style="display:none">
+      <button type="button" class="btn-ghost" id="op-csv">导出意见 CSV</button>
+      <button type="button" class="btn-ghost" id="op-clear">清空意见</button>
     </div>
     <p class="list-count" id="list-count">显示 <b>761</b> / 761 篇</p>
     <div class="table-wrap list-table">
       <table>
-        <thead><tr><th class="num" style="width:42px">#</th><th>标题 / 原文链接</th><th class="src" style="width:15%">来源</th><th class="dt" style="width:128px">收录 / 报道日</th><th style="width:88px">状态</th><th style="width:25%">未入库原因 / 去向</th></tr></thead>
+        <thead><tr><th class="num" style="width:42px">#</th><th>标题 / 原文链接</th><th class="src" style="width:15%">来源</th><th class="dt" style="width:128px">收录 / 报道日</th><th style="width:88px">状态</th><th style="width:25%">未入库原因 / 去向</th><th style="width:214px">人工意见</th></tr></thead>
         <tbody id="list-body">
           <tr class="grp" data-grp="entered"><td colspan="6">已入库 · 审核 PASS · 2 篇（12-26 1 · 12-27 0 · 12-28 1）</td></tr>
           <tr class="row is-in" data-day="2026-12-28" data-cat="complete" data-cls="entered" data-keep="1" data-status="完整正文" data-why="审核 PASS（verified-offering）：已核实联名商品 / 周边 / 消费权益，双方及原句依据完整" data-s="blue erdos × 跳海在新年绒绒碰杯！ socialbeta·案例总索引 2026-12-28 socialbeta.com 审核 pass（verified-offering）：已核实联名商品 / 周边 / 消费权益，双方及原句依据完整 已入库">
@@ -7041,6 +7065,14 @@ td.items .item:first-child{margin-top:0}
     <div class="note"><b>一句话对账：</b>三天 761 篇次里，2 篇次走完全部审核并入库（12-26、12-28 各 1）；30 篇次进了审核但 HOLD / REJECT；283 篇次在准入前被跳过；174 篇次是库内已有网址或同场匹配（匹配已有）；171 篇次还没走完识别；101 篇次止于读取。12-27 的 229 篇全部落在后五类里，没有新的 PASS。</div>
   </section>
 
+  <!-- ================= 08 人工意见 ================= -->
+  <section class="card" id="sec-opinions">
+    <div class="sec-head"><span class="sec-num">08</span><h2>人工意见汇总（本页填写，尚未回灌流水线）</h2></div>
+    <p class="lead">在 06 清单逐篇点「应入库 / 存疑 / 不入库」并可写备注。意见默认只保存在当前浏览器（localStorage 键 <code>lianming.human-opinions.2026-12-26_28</code>），<b>换电脑不会跟过去</b>：请在旧电脑「导出意见 JSON」，把文件放到 <code>pilot/reports/</code> 随仓库同步（或聊天发送），到新电脑打开本报告点「导入意见」选该文件即可恢复（按网址合并，导入的结论会覆盖本机同网址的旧结论；想全量替换先点「清空意见」）。导出格式与逐项审核的人工裁决对齐（<code>url + status(PASS/HOLD/REJECT) + reason</code>，见 <code>pilot/item-review.mjs</code>），并入下一批 <code>checks.items</code> 后会覆盖自动审核结论；只写备注不选结论的条目不会被流水线采纳。</p>
+    <div class="kpis" id="op-stats" style="grid-template-columns:repeat(4,minmax(0,1fr))"></div>
+    <div id="op-list" style="margin-top:12px"></div>
+  </section>
+
   <div class="foot">
     <p><b>口径说明：</b>「收到稿件」按天统计篇次（12-26 207 + 12-27 229 + 12-28 325 = 761），同一网址多天都收进会各计一次，去重后为 418 个网址；「审核 / 准入跳过」按候选池口径，含历史待核回流，与收到稿件不是一一对应，不可直接相加对账。</p>
     <p><b>数据来源：</b><code>pilot/local/daily/2026-12-26-daily210056/</code>、<code>2026-12-27-daily210105/</code> 与 <code>2026-12-28-daily210050/</code> 下的 <code>collection-summary.md</code>、<code>collection-summary.json</code>、<code>raw.json</code>、<code>recognition.json</code>、<code>admission.json</code>、<code>review-plan.json</code>、<code>matches.json</code>、<code>change-plan.json</code>、<code>cloud-plan-check.json</code>、<code>scan.json</code>；12-26 入库回执与回读见 <code>pilot/local/workbuddy/b9/2026-12-26-daily210056/</code>，12-28 入库回执与回读见 <code>2026-12-28-daily210050/</code> 下的 <code>change-receipts.json</code>、<code>change-check.json</code>、<code>cloud-receipts.json</code>、<code>changes.json</code>。</p>
@@ -7061,7 +7093,8 @@ td.items .item:first-child{margin-top:0}
     var q = document.getElementById('list-q');
     var countEl = document.getElementById('list-count');
     var uniqBtn = document.getElementById('uniq-btn');
-    var curDay = 'all', curDayName = '全部', curCls = 'all', curClsName = '全部', uniqOn = false;
+    var curDay = 'all', curDayName = '全部', curCls = 'all', curClsName = '全部', uniqOn = false, opOn = false;
+    var opToggle = document.getElementById('op-toggle');
     function norm(s) { return String(s || '').toLowerCase().trim(); }
     function apply() {
       var kw = norm(q.value);
@@ -7071,7 +7104,8 @@ td.items .item:first-child{margin-top:0}
         var r = rows[i];
         var ok = (curDay === 'all' || r.getAttribute('data-day') === curDay)
           && (curCls === 'all' || r.getAttribute('data-cls') === curCls)
-          && (!uniqOn || r.getAttribute('data-keep') === '1');
+          && (!uniqOn || r.getAttribute('data-keep') === '1')
+          && (!opOn || hasOpinion(r));
         if (ok && parts.length) {
           var s = r.getAttribute('data-s') || '';
           for (var j = 0; j < parts.length; j++) { if (s.indexOf(parts[j]) === -1) { ok = false; break; } }
@@ -7092,9 +7126,162 @@ td.items .item:first-child{margin-top:0}
       if (curDay !== 'all') bits.push('批次 ' + curDayName);
       if (curCls !== 'all') bits.push('去向 ' + curClsName);
       if (uniqOn) bits.push('已去重');
+      if (opOn) bits.push('已填人工意见');
       if (kw) bits.push('关键词 "' + q.value.trim() + '"');
       countEl.innerHTML = '显示 <b>' + shown + '</b> / ' + rows.length + ' 篇' + (bits.length ? '（' + bits.join(' · ') + '）' : '');
     }
+    /* ---------- 人工意见（localStorage 持久化，按网址关联同批多天行） ---------- */
+    var OP_KEY = 'lianming.human-opinions.2026-12-26_28';
+    var VERDICTS = { pass: { code: 'PASS', label: '应入库' }, hold: { code: 'HOLD', label: '存疑' }, reject: { code: 'REJECT', label: '不入库' } };
+    var VERDICT_KEYS = ['pass', 'hold', 'reject'];
+    var CLS_NAME = { entered: '已入库', review: '审核未过', skip: '准入跳过', same: '匹配已有', pending: '识别未完成', readfail: '止于读取' };
+    var opinions = {};
+    try { opinions = JSON.parse(localStorage.getItem(OP_KEY) || '{}') || {}; } catch (e) { opinions = {}; }
+    var rowsByUrl = {};
+    function hasOpinion(r) { var o = opinions[r.getAttribute('data-url') || '']; return !!(o && (o.v || o.note)); }
+    function rowInfo(r) {
+      if (!r._info) {
+        var a = r.querySelector('.tt a');
+        r._info = {
+          url: a ? a.href : '', title: a ? a.innerText.trim() : '',
+          src: r.children[2] ? r.children[2].innerText.trim() : '',
+          cls: r.getAttribute('data-cls') || '', why: r.getAttribute('data-why') || ''
+        };
+      }
+      return r._info;
+    }
+    function saveOpinions() { try { localStorage.setItem(OP_KEY, JSON.stringify(opinions)); } catch (e) {} }
+    function opinionText(o) { if (!o) return ''; var bits = []; if (o.v) bits.push(VERDICTS[o.v].label); if (o.note) bits.push(o.note); return bits.join('｜'); }
+    function syncRow(r) {
+      var url = r.getAttribute('data-url'), o = opinions[url] || {};
+      r._opBtns.forEach(function (b, i) {
+        var k = VERDICT_KEYS[i];
+        b.className = 'op-btn' + (o.v === k ? ' on-' + k : '');
+      });
+      r.classList.remove('h-pass', 'h-hold', 'h-reject');
+      if (o.v) r.classList.add('h-' + o.v);
+      if (o.note && r._opInput.value !== o.note && document.activeElement !== r._opInput) r._opInput.value = o.note;
+      r._opNoteRow.style.display = (o.note || r._opOpen) ? 'flex' : 'none';
+      if (r._opInput.value) r._opAutosize();
+    }
+    function syncUrl(url) { (rowsByUrl[url] || []).forEach(syncRow); }
+    function opCount() {
+      return Object.keys(opinions).filter(function (u) { var o = opinions[u]; return o && (o.v || o.note); }).length;
+    }
+    function updateOpToggle() { opToggle.querySelector('b').textContent = opCount(); opToggle.classList.toggle('is-on', opOn); }
+    function setOp(url, patch) {
+      var o = opinions[url] || {};
+      for (var k in patch) o[k] = patch[k];
+      if (!o.v && !o.note) delete opinions[url]; else opinions[url] = o;
+      saveOpinions(); syncUrl(url); renderOpSummary(); updateOpToggle();
+      if (opOn) apply();
+    }
+    rows.forEach(function (r) {
+      var info = rowInfo(r);
+      var url = info.url;
+      r.setAttribute('data-url', url);
+      if (url) (rowsByUrl[url] = rowsByUrl[url] || []).push(r);
+      var td = document.createElement('td'); td.className = 'opc';
+      var set = document.createElement('div'); set.className = 'op-set';
+      var btns = [];
+      VERDICT_KEYS.forEach(function (k) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'op-btn';
+        b.textContent = VERDICTS[k].label;
+        b.addEventListener('click', function () {
+          var o = opinions[url] || {};
+          setOp(url, { v: o.v === k ? null : k });
+        });
+        set.appendChild(b); btns.push(b);
+      });
+      var nb = document.createElement('button'); nb.type = 'button'; nb.className = 'op-btn'; nb.textContent = '备注';
+      nb.addEventListener('click', function () { r._opOpen = !r._opOpen; syncRow(r); if (r._opOpen) r._opInput.focus(); });
+      set.appendChild(nb);
+      var noteRow = document.createElement('div'); noteRow.className = 'op-note-row';
+      var inp = document.createElement('textarea'); inp.rows = 2; inp.className = 'op-note'; inp.placeholder = '备注（自动保存）';
+      function autosize() { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 160) + 'px'; }
+      var timer = null;
+      inp.addEventListener('focus', autosize);
+      inp.addEventListener('input', function () {
+        autosize();
+        clearTimeout(timer);
+        timer = setTimeout(function () { setOp(url, { note: inp.value.trim() }); }, 300);
+      });
+      noteRow.appendChild(inp);
+      td.appendChild(set); td.appendChild(noteRow);
+      r.appendChild(td);
+      r._opBtns = btns; r._opInput = inp; r._opNoteRow = noteRow; r._opOpen = false; r._opAutosize = autosize;
+      syncRow(r);
+    });
+    grps.forEach(function (g) { var c = g.querySelector('td'); if (c) c.colSpan = 7; });
+    function repRow(url) { var list = rowsByUrl[url] || []; return list[0] || null; }
+    var opStatsEl = document.getElementById('op-stats');
+    var opListEl = document.getElementById('op-list');
+    function kpiCard(k, v, d, cls) {
+      return '<div class="kpi ' + (cls || '') + '"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="d">' + d + '</div></div>';
+    }
+    function renderOpSummary() {
+      var urls = Object.keys(opinions).filter(function (u) { var o = opinions[u]; return o && (o.v || o.note); });
+      var n = { pass: 0, hold: 0, reject: 0, noteOnly: 0, override: 0 };
+      urls.forEach(function (u) {
+        var o = opinions[u], rep = repRow(u);
+        if (o.v) n[o.v]++; else n.noteOnly++;
+        if (o.v === 'pass' && rep && rowInfo(rep).cls !== 'entered') n.override++;
+        if (o.v === 'reject' && rep && rowInfo(rep).cls === 'entered') n.override++;
+      });
+      opStatsEl.innerHTML = kpiCard('已填意见', urls.length, '个网址（同一网址多天只计一次）')
+        + kpiCard('应入库', n.pass, '存疑 ' + n.hold + ' · 不入库 ' + n.reject, 'green')
+        + kpiCard('推翻自动判定', n.override, n.override ? '应入未入 + 误入纠偏，回灌后重点复核' : '与自动审核暂无冲突', n.override ? 'amber' : '')
+        + kpiCard('仅备注无结论', n.noteOnly, '不会被流水线采纳为裁决', '');
+      if (!urls.length) {
+        opListEl.innerHTML = '<div class="op-empty">还没有填写任何人工意见。到上方 06 清单每行末尾点「应入库 / 存疑 / 不入库」，可加备注；填完点工具条上的「导出意见 JSON」。</div>';
+        return;
+      }
+      var esc = function (s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      };
+      var html = urls.map(function (u) {
+        var rep = repRow(u), info = rep ? rowInfo(rep) : { title: u, src: '', cls: '', why: '' };
+        var o = opinions[u];
+        var days = (rowsByUrl[u] || []).map(function (r) { return (r.getAttribute('data-day') || '').slice(5); })
+          .filter(function (v, i, arr) { return arr.indexOf(v) === i; }).join(' / ');
+        var vHtml = o.v
+          ? '<span class="st ' + (o.v === 'pass' ? 'ok' : o.v === 'hold' ? 'warn' : 'bad') + '">' + VERDICTS[o.v].code + ' · ' + VERDICTS[o.v].label + '</span>'
+          : '<span class="st mute">仅备注</span>';
+        return '<tr><td class="tt"><a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(info.title) + '</a>'
+          + '<span class="u">' + esc(info.src) + '</span></td>'
+          + '<td class="dt">' + esc(days) + '</td>'
+          + '<td><span class="st mute">' + esc(CLS_NAME[info.cls] || info.cls) + '</span></td>'
+          + '<td>' + vHtml + '</td>'
+          + '<td class="why">' + esc(o.note || '—') + '<span class="sub">自动：' + esc(info.why || '') + '</span></td></tr>';
+      }).join('');
+      opListEl.innerHTML = '<div class="table-wrap"><table><thead><tr><th>标题 / 来源</th><th class="dt">收录批次</th>'
+        + '<th style="width:100px">自动判定</th><th style="width:150px">人工意见</th><th style="width:32%">备注（灰字为自动原因）</th></tr></thead>'
+        + '<tbody>' + html + '</tbody></table></div>';
+    }
+    function opItems() {
+      return Object.keys(opinions).map(function (u) {
+        var o = opinions[u], rep = repRow(u);
+        var info = rep ? rowInfo(rep) : { title: u, src: '', cls: '', why: '' };
+        var days = (rowsByUrl[u] || []).map(function (r) { return r.getAttribute('data-day'); })
+          .filter(function (v, i, arr) { return arr.indexOf(v) === i; });
+        return {
+          url: u, title: info.title, source: info.src, days: days,
+          status: o.v ? VERDICTS[o.v].code : null, reason: o.note || null,
+          autoVerdict: CLS_NAME[info.cls] || info.cls, autoWhy: info.why || null
+        };
+      });
+    }
+    function download(name, text, type) {
+      var blob = new Blob([text], { type: type });
+      var url2 = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url2; a.download = name;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url2); }, 2000);
+    }
+    renderOpSummary(); updateOpToggle();
     dayBtns.forEach(function (b) {
       b.addEventListener('click', function () {
         dayBtns.forEach(function (x) { x.classList.remove('is-on'); });
@@ -7122,14 +7309,14 @@ td.items .item:first-child{margin-top:0}
     var csvBtn = document.getElementById('list-csv');
     if (csvBtn) csvBtn.addEventListener('click', function () {
       var cell = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-      var lines = [['序号', '收录批次', '去向', '标题', '链接', '来源', '报道日期', '读取状态', '未入库原因'].map(cell).join(',')];
+      var lines = [['序号', '收录批次', '去向', '标题', '链接', '来源', '报道日期', '读取状态', '未入库原因', '人工意见'].map(cell).join(',')];
       var vis = rows.filter(function (r) { return r.style.display !== 'none'; });
       vis.forEach(function (r) {
         var td = r.children;
         var a = td[1].querySelector('a');
         var clsName = td[5].querySelector('.st').innerText.trim();
         var dateTxt = td[3].innerText.replace(/^\d\d-\d\d\s*/, '').trim();
-        lines.push([td[0].innerText.trim(), r.getAttribute('data-day'), clsName, a ? a.innerText.trim() : '', a ? a.href : '', td[2].innerText.trim(), dateTxt, r.getAttribute('data-status'), r.getAttribute('data-why')].map(cell).join(','));
+        lines.push([td[0].innerText.trim(), r.getAttribute('data-day'), clsName, a ? a.innerText.trim() : '', a ? a.href : '', td[2].innerText.trim(), dateTxt, r.getAttribute('data-status'), r.getAttribute('data-why'), opinionText(opinions[r.getAttribute('data-url')])].map(cell).join(','));
       });
       var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
       var url = URL.createObjectURL(blob);
@@ -7137,6 +7324,73 @@ td.items .item:first-child{margin-top:0}
       a.href = url; a.download = '2026-12-26_28-collected-761-with-reasons.csv';
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    });
+    opToggle.addEventListener('click', function () {
+      if (!opCount() && !opOn) { alert('还没有填写任何人工意见（06 清单每行末尾的「人工意见」列）'); return; }
+      opOn = !opOn;
+      updateOpToggle(); apply();
+    });
+    document.getElementById('op-json').addEventListener('click', function () {
+      if (!opCount()) { alert('还没有填写任何人工意见'); return; }
+      var payload = {
+        kind: 'human-review',
+        report: '2026-12-26_28-daily-combined',
+        sourceBatches: ['2026-12-26-daily210056', '2026-12-27-daily210105', '2026-12-28-daily210050'],
+        exportedAt: new Date().toISOString(),
+        items: opItems()
+      };
+      download('human-review-2026-12-26_28.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+    });
+    var opFile = document.getElementById('op-file');
+    document.getElementById('op-import').addEventListener('click', function () { opFile.click(); });
+    opFile.addEventListener('change', function () {
+      var f = opFile.files[0];
+      opFile.value = '';
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var added = 0, skipped = 0;
+        try {
+          var data = JSON.parse(reader.result);
+          var items = Array.isArray(data) ? data : (data.items || []);
+          var vMap = { PASS: 'pass', HOLD: 'hold', REJECT: 'reject' };
+          items.forEach(function (it) {
+            var url = it && it.url;
+            var v = it && it.status ? vMap[String(it.status).toUpperCase()] || null : null;
+            var note = (it && it.reason) || '';
+            if (!url || (!v && !note)) { skipped++; return; }
+            var o = opinions[url] || {};
+            opinions[url] = { v: v || o.v || null, note: note || o.note || '' };
+            added++;
+          });
+        } catch (e) { alert('导入失败：不是有效的意见 JSON'); return; }
+        saveOpinions();
+        Object.keys(rowsByUrl).forEach(syncUrl);
+        renderOpSummary(); updateOpToggle();
+        if (opOn) apply();
+        alert('已导入 ' + added + ' 条意见（同网址以导入的结论为准）' + (skipped ? '，跳过无效条目 ' + skipped + ' 条' : '') + '。');
+      };
+      reader.readAsText(f, 'utf-8');
+    });
+    document.getElementById('op-csv').addEventListener('click', function () {
+      if (!opCount()) { alert('还没有填写任何人工意见'); return; }
+      var cell = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+      var lines = [['序号', '收录批次', '标题', '链接', '来源', '自动判定', '人工意见', '备注', '自动原因'].map(cell).join(',')];
+      opItems().forEach(function (it, i) {
+        lines.push([i + 1, (it.days || []).join(' / '), it.title, it.url, it.source, it.autoVerdict, it.status || '仅备注', it.reason || '', it.autoWhy || ''].map(cell).join(','));
+      });
+      download('human-review-2026-12-26_28.csv', '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+    });
+    document.getElementById('op-clear').addEventListener('click', function () {
+      if (!opCount()) return;
+      if (confirm('确定清空全部人工意见？建议先「导出意见 JSON」留档。')) {
+        var old = Object.keys(opinions);
+        opinions = {};
+        saveOpinions();
+        old.forEach(syncUrl);
+        renderOpSummary(); updateOpToggle();
+        if (opOn) { opOn = false; apply(); } else apply();
+      }
     });
     apply();
   })();
