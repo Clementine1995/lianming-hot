@@ -64,6 +64,7 @@
 
 - [ ] **P0-2.1 · SocialBeta 消费场景**　确认 `recognition.titles` 和 `recognition.bodies` 两个数组都包含 `socialbeta-scenes`。
 - [ ] **P0-2.2 · 品牌公开动态**　同上两个数组都包含 `brand-posts`。该入口每天可见上千条账号列表、本批只核读数十条原文，接通后单日调用量会上升；先用 `--max-calls` 小跑一批，核对 `recognition.json` 里已读原文的账号帖确实进入正文识别。
+- [ ] **P1-2.3 · 公开微信图文与微博主帖**　同上两个数组分别加上 `linked-weixin` 和 `linked-weibo`（派生入口，不要加进 `--sources`）。接通后核对 `recognition.json` 的 `summary.bySource` 有这两个入口、`summary.unwired` 不再列它们，并在 `titles.json` 里看原帖的 `via` 与 `alias` 是否保留。公众号图文多数只有海报图，按失败原因留在待核属正常。
 - [ ] **验证生效**　查看下一次正常日采的 `pilot/local/daily/<批次号>/recognition.json`。检查 `summary.unwired` 中有无该入口的配置缺口，再用消费场景独有且需要读正文的稿件核对标题和正文的识别或缓存命中记录。当批没有合适稿件时，标记为“配置已核对，运行待验证”。
 
 ## WorkBuddy 日采接入 DeepSeek

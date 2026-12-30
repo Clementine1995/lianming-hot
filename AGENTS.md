@@ -250,6 +250,14 @@ lianming-hot/
     - **写库前必须做语义查重，不能只靠指纹**：云库存储的 fingerprint 口径不一致（实测 id=402 的 pair **没排序**、id=381 还是 `t:` 标题 fallback、id=400 是后来回填 start_date 但指纹没重算），`uq_collabs_fingerprint` **挡不住语义重复**。判定要「精确指纹相等 **或** 归一化排序 pair 相同 + 开始日相同/发文同月」。同一事件改走 UPDATE 追加 `also_urls/also_sources`，**不要重复 INSERT、也不要顺手改 fingerprint**（改它可能撞别的行的唯一索引）。SQL 全文内嵌在 `CLOUD-TODO.md` 第 ⑥ 节。
     - **顺带修的两个共享闸（都对全部现有数据验证过）**：①`split.js` 的 `extractIp` 中文兜底加**拉丁专名优先**——中文串含描述词且后面紧跟拉丁专名时取专名（「韩国设计师品牌Woo Youngmi」→ ip `Woo Youngmi`，不是「韩国设计师品牌」）；`cleanBrand` 剥末尾括号限定语（「霸王茶姬（新加坡）」→「霸王茶姬」，地区由 region 表达）+ 归一拉丁与中文之间的排版空格（「CoCo 都可」→「CoCo都可」）。272 条现有标题只有 2 条变化、都是空格归一，**IP 名零变化**。②`detectRegion` 先抹**产地修饰语**再判市场（`ORIGIN_ADJ_RE`：「韩国设计师品牌」「全球总部旗舰店」里的地名是国籍/门店级别，不是活动市场）——与 `FAKE_COLLAB_RE` 先抹「联名信」同一手法；`OVERSEAS_RE` 补新加坡/马来西亚/泰国/越南等实测漏掉的市场。284 条现有标题只有 2 条变化且都是修正。**不加这两条，digest 会把国内联名误判成 overseas、把描述词当 IP 写进图谱。**
 
+31. **公开微信图文与微博主帖接入（2026-12-30，第二阶段第一步）**　约定 7 说「微博/公众号免费抓取全部被反爬」只对**当时的入口形态**成立：本次实测 `mp.weixin.qq.com/s/编号` 与 `weibo.com/2/detail/编号` 都能用现有 `publicHtml` 直读到服务端渲染的正文（4.5MB 的公众号页在 8MB 上限内）。新增 `pilot/platform-posts.mjs`，把报道引用的公开原帖接进现有 discover → recognition → admission：
+    - **只有派生入口，不是新信源**：`linked-weixin` / `linked-weibo` 与 `linked-publisher` 同性质——不写进 `sources.json` 的 `sources`、不传给 `--sources`、不设单独额度、不进调度层，只在执行机 `recognition.titles` 与 `recognition.bodies` 里单独放行（漏一项该入口当日已读正文不参与识别，`summary.unwired` 会报出来）。跟读发生在 `articleReader` 里 `parsed.posts` 上（`parseArticle` 各分支从正文容器锚点 + 正文文本取链接），结果进 `doc.linked` → `titles` → `recognize.originals` → `recognition.supplement` → 准入，**完全复用 `linked-publisher` 那条已有通路**：同一篇被多篇报道引用时按网址只取一次文、`registerTitle` 按 `hash([网址,标题])` 合并成一条识别请求（`summary.duplicates` 计数），但每条 `titles` 行各自保留 `via`（入口稿件）、`alias`（发现时的原链接形态）和入口归属。掉榜续读仍只覆盖普通媒体，派生原帖靠下一轮入口稿件重新带出。
+    - **形态与编号（实测，别再改回去）**：`weibo.com/账号/短码` 与 `m.weibo.cn/status|detail` 直接访问是 Sina Visitor System 访客墙（`weibo.com/账号/短码` 返 200 但是 9KB 空壳、`m.weibo.cn` 302 到 `visitor.passport.weibo.cn`）；**同一编号写进 `weibo.com/2/detail/编号` 就是服务端渲染的主帖**，短码和数字编号都收。公众号只认 `/s/编号`，`/s?__biz=…&sn=…` 长链不采信（实测拿 `sn` 拼 `/s/<sn>` 返回「参数错误」页，编号不能互推）。分享参数（`scene`/`sharer`/`srcid`/`refer_flag`/`pagetype`/`utm_*`…）整串剥掉，出现未知参数（如 `token=`）就只留原因、不发请求。
+    - **核验口径**：正文只取唯一主帖卡片内的文字——推荐区在卡片外（实测每页 20 条 `recommendItem`、另页可达 123 条），转发/嵌套卡片直接判不取，长文带「全文」截断也不取；公众号只读 `#js_content` 并先摘掉小程序卡片、二维码、往期推荐和评论容器。微博页面省略年份，**数字编号右移 22 位加固定偏移 515483462 即发布秒**（7 条真帖逐条验过，±1s），要求它还原的月日和时分都与页面显示一致才算读到，对不上按未核实；`og:url`/JSON-LD/`article:published_time` 存在时还要逐条对上。公众号的标题、账号名、发布时间各自在两处一致才算数。**别把平台名称当官宣证据**：签发一手依据要同时满足原帖自己 `claimed` 宣布 + 发布者账号与本场宣布方同名，同名判定只允许剥掉拉丁名和「官方/官方微博/咖啡/服饰」这类附加成分后**整段等值**（`霸王茶姬CHAGEE`→霸王茶姬 ✓，`CLE中国授权展`、`泡泡玛特粉丝团`、`中粮福临门米面` ✗）——宁可少签发走待核，也不给同名粉丝号放行。
+    - **已知边界（报告过，不要当 bug 反复修）**：品牌公众号图文**多数正文只有海报图**（实测三篇 SocialBeta 引用的公众号原帖全部 `#js_content` 文字为 0），按「仅有图片」留待核，补文字要靠本机识字、属另一件事；`sina.cn/news/detail/编号` 的编号其实等于微博 mid，但账号帖已经核过同一篇原帖，不再跟读一次造成重复稿件；带未知参数的原帖一律不猜，日报按原因计缺。
+
+
+
 ## 六、信源
 
 **六路信源全景**：

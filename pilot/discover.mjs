@@ -22,6 +22,7 @@ import {publicLink} from './review.mjs'
 import {byline} from './literal.mjs'
 import {noticePage,noticeValid} from './posters.mjs'
 import {readPublisher,publisherProof} from './publishers.mjs'
+import {platformIds,platformLinks,readPlatformPosts,platformProof} from './platform-posts.mjs'
 import {platformFor,accountPost} from '../src/account-platforms.js'
 import {brandProof} from './brand-proof.mjs'
 import {corroborate,proposalIssue,onHold,physical,reportSourceGrade,reportedRelease,sceneIssue,requiresBody} from './admission.mjs'
@@ -45,8 +46,8 @@ const containers={
   'diy.zol.com.cn':'#article-content, .article-content', 'news.qq.com':'.content-article'
 }
 export const articleKey=url=>allowed(url) && url.startsWith('https://nowre.com/') ? url.replace(/\/$/,'') : url
-export function linkedTitle({sourceId,url,via,title,titleOrigin,date,reason}) {
-  return {sourceId,url,via,title,titleOrigin,date,reason}
+export function linkedTitle({sourceId,url,via,title,titleOrigin,date,reason,target,alias}) {
+  return {sourceId,url,via,title,titleOrigin,date,reason,...(target?{target}:{}),...(alias?{alias}:{})}
 }
 const key=articleKey
 const badPath=/[\\\s\x00-\x1f\x7f]|%(?:2e|2f|3f|23|25|5c)|(?:^|\/)\.{1,2}(?:\/|$)/i
@@ -114,17 +115,18 @@ function parseArticle(html,item) {
     new URL(canon,item.url).href.replace(/\/$/,'')!==item.url.replace(/\/$/,''))
   if (hostname==='www.yystv.cn') {
     const doc=parseYystvArticle(html,item.url)
-    return {...doc,title:doc.title||item.title}
+    return {...doc,title:doc.title||item.title,posts:platformLinks($('.news-wrapper').length?$('.news-wrapper'):$('body'),doc.body)}
   }
   if (hostname==='prtimes.com') {
     const {title,body,date}=prtimes(html)
-    return {title,body,date}
+    return {title,body,date,posts:platformLinks($('article').length?$('article'):$('body'),body)}
   }
   const noise='script,style,noscript,iframe,nav,footer,aside,.related,.ads,.advert,.share,.recommend,.pagecss,.page_css,.info-common-source,.info-common-credits,.comment'
   if (hostname==='socialbeta.com' && $('.cont_cam').length) {
     $('.cont_cam .content').find(noise).remove()
     const doc=social($.html())
-    return {body:doc.body,title:doc.title||item.title,date:doc.date||item.date,links:doc.links.filter(safeLink)}
+    return {body:doc.body,title:doc.title||item.title,date:doc.date||item.date,links:doc.links.filter(safeLink),
+      posts:platformLinks($('.cont_cam').add($('.info_cam')),doc.body)}
   }
   const selector=item.sourceId==='qq-weekly'?'.rich_media_content':
     hostname.endsWith('.gamersky.com')?'.Mid2L_con':containers[hostname]||
@@ -149,6 +151,7 @@ function parseArticle(html,item) {
     heading.find(t=>titleDiff(t,page)!=='unrelated')||page||heading[0]||item.title
   const notice=hostname==='www.scla.com.cn' && !body && noticePage($,html,item,date)
   return {body,title,date:date||(hostname==='www.scla.com.cn'?null:item.date),links,
+    posts:platformLinks(root,body),
     ...(canonical?{canonical}:{}),...(notice?{notice}:{})}
 }
 
@@ -198,7 +201,8 @@ function gapIssue(row,detail,today,participants) {
 // mediaPriority（实物官宣优先）与 mediaTime 降序轮转。
 
 // 免费扫描与前置识别补读共用同一套单篇解析、来源和时间校验。
-export function articleReader({today,read=publicHtml,clock=Date.now,delayMs,pages,cards=new Map(),wanted=config.sources,inspectPoster}) {
+export function articleReader({today,read=publicHtml,clock=Date.now,delayMs,pages,cards=new Map(),wanted=config.sources,
+  inspectPoster,origins=new Map()}) {
   return async row=>{
     const {url,title,date,source,brand,ip_name,region,sourceId,conflict}=row
     const doc={url,title,date,source,brand,ip_name,region,sourceId,conflict,public:true}
@@ -249,6 +253,24 @@ export function articleReader({today,read=publicHtml,clock=Date.now,delayMs,page
         })
         if (!doc.linked.length) delete doc.linked
         if (!row.existing && proof && !privateText(proof.quote)) doc.publisher=proof
+      }
+      // 报道引用的公开微信图文与微博主帖独立取证：读不到、只有图片或账号核实时，
+      // 只留失败原因，主稿继续走原有路径，不把平台名称当作官宣依据。
+      const posts=platform ? platformLinks(null,doc.body) : parsed.posts??[]
+      if (posts.length) {
+        doc.linked??=[]
+        await readPlatformPosts(doc,posts,read,page=>{
+          const {url,sourceId,via,alias,target}=page
+          const note={sourceId,via,...(target?{target}:{}),...(url?{url}:{}),...(alias?{alias}:{})}
+          if (target) return doc.linked.push({...note,reason:page.reason})
+          if (!page.public||!page.title||page.title.length>300||privateText(page.title))
+            return doc.linked.push({...note,reason:page.failure||'原帖账号、编号或标题未核实'})
+          page.body=cleanBody(page.body)
+          if (!page.body||privateText(page.body))
+            return doc.linked.push({...note,reason:page.body?'原帖含敏感信息':'原帖缺完整正文'})
+          doc.linked.push(page)
+        },origins)
+        if (!doc.linked.length) delete doc.linked
       }
       doc.lead=leadPhoto(html,doc)
       const layout=photoLayout(html,doc.url)
@@ -489,7 +511,9 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
   for (const row of tasks) rotation.enqueue(row)
   if (tasks.length) checkpoint?.(rotation.state())
   const cards=Map.groupBy(titles.filter(x=>x.sourceId==='scla-news'),x=>x.image_url)
-  const readOne=articleReader({today,read,clock,delayMs,pages:keepPages?pages:null,cards,wanted,inspectPoster})
+  // 同一篇公开原帖可能被本轮多篇报道引用，取文与解析只做一次，入口归属分别留痕。
+  const origins=new Map()
+  const readOne=articleReader({today,read,clock,delayMs,pages:keepPages?pages:null,cards,wanted,inspectPoster,origins})
   const chunks=[]
   for (let offset=0;offset<selected.length;offset+=chunkSize) {
     const part=selected.slice(offset,offset+chunkSize)
@@ -544,6 +568,8 @@ function primary(doc,row,now) {
   // 自动确认只接受自采的版权代理方公告或经原文链接核实的品牌官网发布。
   if (doc.sourceId==='linked-publisher' || doc.publisher && !doc.recognition)
     return publisherProof(doc,row,now,config.publishers)
+  // 公开原帖只在发布者与本场宣布方同名时签发一手依据，否则留给其它来源继续核。
+  if (platformIds.includes(doc.sourceId)) return platformProof(doc,row,now)
   if (doc.notice) {
     if (doc.sourceId!=='scla-news' || !noticeValid(doc,row,now)) return
     const official={action:'已核官宣',name:'新创华',kind:'publisher-card',date:doc.date,

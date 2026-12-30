@@ -9,6 +9,7 @@ import {extractPeriod} from '../src/period.js'
 import {sourceOf} from './intake.mjs'
 import {assemble,articleKey,articleReader,privateText,linkedTitle} from './discover.mjs'
 import {owner} from './publishers.mjs'
+import {entryUrl,platformIds,platformOf} from './platform-posts.mjs'
 import {collaboration,inactive,participantIssue,reportSourceGrade} from './admission.mjs'
 import {callLimit,complete,loadLedger} from './ledger.mjs'
 import {day,hash,revision,shanghai,titleDiff} from './store.mjs'
@@ -21,6 +22,8 @@ const publishers={socialbeta:'SocialBeta','socialbeta-scenes':'SocialBeta',gamer
   scla:'新创华','scla-news':'新创华',nowre:'NOWRE'}
 function adapted(row) {
   if (row.sourceId==='linked-publisher') return !!sourceOf(row.via) && !!owner(row.url,catalog.publishers)
+  // 微信图文与微博主帖按网址判定入口，报道原页只作发现线索，不改变主稿的来源等级。
+  if (platformIds.includes(row.sourceId)) return !!platformOf(row.url) && entryUrl(row.via)
   const s=sources.get(row.sourceId),publisher=sourceOf(row.url)
   if (platformFor(s)) return platformFor(s).isPost(row.url) &&
     s.accounts.some(a=>a.id===row.accountId && a.name===row.source)
@@ -172,7 +175,7 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
   if (mode==='mock') model={key:()=>'mock',persist:()=>{},...model}
   const index=indexRequests(ledger)
   const docs=new Map(raw.items.map(d=>[articleKey(d.url),d]))
-  const getArticle=articleReader({today,read,clock,delayMs})
+  const getArticle=articleReader({today,read,clock,delayMs,origins:new Map()})
   const originals=new Map((raw.issues??[]).map(d=>[articleKey(d.url),d]))
   const rows=[...titles]
   function linked(doc,extra=false) {
