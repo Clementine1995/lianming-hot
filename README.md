@@ -58,6 +58,13 @@
 | 预览还是旧版或提示端口 8323 被占用 | 停止之前的预览服务，重新运行 `npm run preview:release` 并刷新页面。 |
 | WorkBuddy 读不到本地路径 | 在 WorkBuddy 中打开同一项目目录，再发送本次指令。不要把项目根目录当作待发布文件夹。 |
 
+## WorkBuddy 执行机配置清单
+
+在 **WorkBuddy 定时任务实际使用的项目目录** 中核对 `pilot/local/deepseek.json`。Git 忽略此文件，拉取代码不会更新它。只补缺少的入口，保留已有信源、预算和其他设置，不要用[配置示例](pilot/DAILY.md)覆盖整份文件。
+
+- [ ] **P0-2.1 · SocialBeta 消费场景**　确认 `recognition.titles` 和 `recognition.bodies` 两个数组都包含 `socialbeta-scenes`。
+- [ ] **验证生效**　查看下一次正常日采的 `pilot/local/daily/<批次号>/recognition.json`。检查 `summary.unwired` 中有无该入口的配置缺口，再用消费场景独有且需要读正文的稿件核对标题和正文的识别或缓存命中记录。当批没有合适稿件时，标记为“配置已核对，运行待验证”。
+
 ## WorkBuddy 日采接入 DeepSeek
 
 > B9 使用 [一次性接入手册](pilot/B9-WORKBUDDY.md) 和 [新版日采正文](pilot/WORKBUDDY-B9-DAILY.txt)。以下为旧版对照，禁止用它替换 B9 任务。

@@ -2,6 +2,8 @@
 
 这是给在这个项目里工作的 AI（包括每日定时采集的 Agent、以及后续接手维护的会话）看的手册。动手前先读这份文件，再读对应代码。
 
+**WorkBuddy 日采交接**　新增信源需要调整执行机私有配置时，更新 [执行机配置清单](README.md#workbuddy-执行机配置清单)。换机或上线日采前，按清单核对实际运行目录中的配置，单独报告代码同步和配置生效情况。
+
 **Guide 2.0 入口更新**　用户首页、发现、最新、日历和详情由 `guide/index.html`、`guide/app.js`、`guide/feed.js` 和 `guide/style.css` 实现。先核对 `src/serve.js` 的开发入口与 `src/release.js` 的 `live` 映射。仓库根 `index.html` 和 `assets/app.js` 仅用于本机旧管理页。正式包只生成 `live/`，首页和 `/guide/` 共用 `static/`，不再发布 `/legacy/`。下文涉及五视图的说明均为旧版。日常发版遵循 README 的一键打包流程。
 
 ## 一、这个项目是什么
