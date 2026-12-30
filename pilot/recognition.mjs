@@ -11,7 +11,7 @@ import {assemble,articleKey,articleReader,privateText,linkedTitle} from './disco
 import {owner} from './publishers.mjs'
 import {collaboration,inactive,participantIssue,reportSourceGrade} from './admission.mjs'
 import {callLimit,complete,loadLedger} from './ledger.mjs'
-import {day,hash,revision,shanghai} from './store.mjs'
+import {day,hash,revision,shanghai,titleDiff} from './store.mjs'
 import {ageDays,orderCandidates,priorityOf} from './scheduling.mjs'
 import {bindResult,bodyInput,legacyRecognitionKey,makeRequest,protocol,recognitionKey} from './recognition-protocol.mjs'
 
@@ -54,7 +54,9 @@ function bodyIssue(d,row,today,now) {
   if (privateText(body) || privateText(d.title)) return '敏感信息'
   if (!(Date.parse(d.checkedAt)<=now) || shanghai(d.checkedAt)!==today) return '未在当天核读'
   const post=platformFor(sources.get(row.sourceId))
-  if (row.conflict || row.dateConflict || (post?d.accountId!==row.accountId || d.mediaDigest!==row.mediaDigest:d.title!==row.title) ||
+  // 列表短标题、站点后缀与详情页写法不同不是换稿。真正判错页的是没有任何内容重叠，或日期与来源状态对不上。
+  if (row.conflict || row.dateConflict || (post?d.accountId!==row.accountId || d.mediaDigest!==row.mediaDigest:
+    titleDiff(row.title,d.title)==='unrelated') ||
       !day(d.date) || d.date>today || d.dateConflict || row.date && d.date!==row.date ||
       d.conflict || d.withdrawn || d.omit) return '版本、日期或来源状态待核'
 }
@@ -478,6 +480,8 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
       const issue=!d?'本轮限读':bodyIssue(d,{...item,title},today,clock())
       if (d) {
         item.version=revision(d)
+        // 记录列表标题与详情页标题的差异类别，供日报和后续复核区分正常表达差异与真正冲突。
+        item.titleDrift=titleDiff(title,d.title)
         item.origin={sourceId:d.sourceId,source:d.source,accountId:d.accountId,accountName:d.accountName,
           role:item.role,cert:d.cert,mediaDigest:d.mediaDigest,identity:d.identity,via:d.via,titleOrigin:item.titleOrigin,redacted:d.redacted,
           kind:d.notice?'image-only':'article'}

@@ -14,10 +14,10 @@ import {publicHtml,publicImage} from '../src/imgcheck.js'
 import {candidates as galleryCandidates} from '../src/gallery.js'
 import {article as social} from './social.mjs'
 import {article as prtimes} from './prtimes.mjs'
-import {allowed,sourceOf,sensitive} from './intake.mjs'
+import {allowed,sourceOf,sensitive,sameArticlePage} from './intake.mjs'
 import {cleanBody} from '../src/article-text.js'
 import {marketOf,markets} from './market.mjs'
-import {day,hash,index,revision,shanghai} from './store.mjs'
+import {day,hash,index,revision,shanghai,titleDiff} from './store.mjs'
 import {publicLink} from './review.mjs'
 import {byline} from './literal.mjs'
 import {noticePage,noticeValid} from './posters.mjs'
@@ -58,6 +58,8 @@ const sourceDate=s=>{
   const m=s?.match(/(\d{4})[-年/.](\d{1,2})[-月/.](\d{1,2})(?!\d)/)
   return m && m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0')
 }
+// 栏目头、板块入口和站点名都不是文章标题。整段等值匹配，避免误伤含这些字的真标题。
+const navLabel=/^(?:直播|热点|热文|最新|热议|推荐|热门|专题|专栏|频道|更多|首页|正文|全文|视频|图片|图集|评论|讨论|相关(?:文章|推荐|阅读)|下载|关注|来源|作者|责编|校对|记者|编辑|广告|分享|导读|下一篇|上一篇|原标题|转载)$/
 
 // 只取紧贴官宣导语的首图。其他位置的照片、页面分享图和轮播均须另审。
 export function leadPhoto(html,doc,quote) {
@@ -105,9 +107,11 @@ export function articleBody(html,item) {
 function parseArticle(html,item) {
   const {hostname}=new URL(item.url)
   const $=load(html)
-  const refs=[$('link[rel=canonical]').attr('href'),$('meta[property="og:url"]').attr('content')]
-  if (refs.some(canon=>canon && (!URL.canParse(canon,item.url) ||
-      new URL(canon,item.url).href.replace(/\/$/,'')!==item.url.replace(/\/$/,'')))) throw Error('主链接不符')
+  const refs=[$('link[rel=canonical]').attr('href'),$('meta[property="og:url"]').attr('content')].filter(Boolean)
+  if (refs.some(canon=>!sameArticlePage(canon,item.url))) throw Error('主链接不符')
+  // 移动页与桌面页互为镜像时保留规范网址，原始网址仍是主链接，两者都可追溯。
+  const canonical=refs.find(canon=>URL.canParse(canon,item.url) &&
+    new URL(canon,item.url).href.replace(/\/$/,'')!==item.url.replace(/\/$/,''))
   if (hostname==='www.yystv.cn') {
     const doc=parseYystvArticle(html,item.url)
     return {...doc,title:doc.title||item.title}
@@ -135,11 +139,17 @@ function parseArticle(html,item) {
     hostname.endsWith('.gamersky.com')?'.Mid2L_tit .detail':hostname==='nowre.com'?'#main-left .item-time':null
   const date=sourceDate($('meta[property="article:published_time"]').attr('content')) ||
     (published && sourceDate($(published).first().text())) || sourceDate(root.find('time[datetime]').first().attr('datetime'))
+  // 页面里除文章标题外还有栏目头（直播、热点、推荐）和站点名。按与页面标题是否对得上挑选，
+  // 而不是取选择器命中的第一条；对不上的候选一律不作文章标题。
+  const page=($('meta[property="og:title"]').attr('content')?.trim()||$('title').text().trim())
+    .replace(/\s+/g,' ').trim()
+  const heading=(item.sourceId==='qq-weekly'?[]:$('.Mid2L_tit h1, #main-left h1, article h1, .post_title, .article-title, h1')
+    .toArray().map(el=>$(el).text().replace(/\s+/g,' ').trim())).filter(t=>t && !navLabel.test(t))
   const title=item.sourceId==='qq-weekly'?item.title:
-    $('.Mid2L_tit h1, #main-left h1, article h1, .post_title, .article-title').first().text().trim() ||
-    $('meta[property="og:title"]').attr('content')?.trim() || item.title
+    heading.find(t=>titleDiff(t,page)!=='unrelated')||page||heading[0]||item.title
   const notice=hostname==='www.scla.com.cn' && !body && noticePage($,html,item,date)
-  return {body,title,date:date||(hostname==='www.scla.com.cn'?null:item.date),links,...(notice?{notice}:{})}
+  return {body,title,date:date||(hostname==='www.scla.com.cn'?null:item.date),links,
+    ...(canonical?{canonical}:{}),...(notice?{notice}:{})}
 }
 
 function usable(row,source,today,active=false) {
@@ -351,7 +361,7 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
       if (prior) {
         stat.duplicate++
         if (prior.accountId!==row.accountId || prior.mediaDigest!==row.mediaDigest ||
-            day(prior.date) && day(row.date) && prior.date!==row.date || prior.title!==row.title ||
+            day(prior.date) && day(row.date) && prior.date!==row.date || titleDiff(prior.title,row.title)==='unrelated' ||
             prior.brand && row.brand && prior.brand!==row.brand || prior.ip_name && row.ip_name && prior.ip_name!==row.ip_name)
           prior.conflict=true
         continue
@@ -489,8 +499,9 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
         gaps.read++
         if (!doc.unavailable) gaps.complete++
         // 掉榜主稿只有本日重新读取后才能送识别。按已适配的原站授权，不用数据库中的标题或正文。
+        // 存量主稿的列表短标题与详情页标题常只是写法不同，同网址同日即可继续，措辞完全不同才算换稿。
         if (row.sourceId==='gap' && !doc.unavailable && !known.get(key(row.url))?.image_url &&
-            doc.title===row.title && doc.date===row.date && !titles.some(t=>t.url===row.url)) {
+            titleDiff(row.title,doc.title)!=='unrelated' && doc.date===row.date && !titles.some(t=>t.url===row.url)) {
           const sourceId=({'SocialBeta':'socialbeta-index','游民星空':'gamersky'})[sourceOf(row.url)]
           if (sourceId && wanted.some(s=>s.id===sourceId)) {
             doc.sourceId=sourceId

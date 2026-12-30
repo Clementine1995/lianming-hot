@@ -12,7 +12,7 @@ import { deriveVerification, judgeSameField } from './evidence.mjs'
 import { collectIncoming, planActivities } from './match-activity.mjs'
 import { freezeChangePlan, assertFrozenChangePlan } from './activity-plan.mjs'
 import { marketOf } from './market.mjs'
-import { shanghai } from './store.mjs'
+import { shanghai, titleDiff } from './store.mjs'
 
 export function qualify(pool,before,now,decisions) {
   const admission=planAdmissions(before,pool,now)
@@ -29,7 +29,8 @@ export function qualify(pool,before,now,decisions) {
     if (t.stage==='gap') {
       const row=prior.get(t.id)
       const doc=documents.get(row?.url)??pool.items.find(same)
-      if (!t.blocked && doc?.title && !doc.unavailable && row?.title!==doc.title)
+      // 主表短标题与详情页写法不同不算换稿，只有内容完全不重叠才待核。
+      if (!t.blocked && doc?.title && !doc.unavailable && titleDiff(row?.title,doc.title)==='unrelated')
         t.blocked='与主表标题不符，待核是否同篇'
       const detail=before.details.find(x=>x.collab_id===t.id)
       if (detail && !detail.import_batch) t.blocked='人工维护，保留原值'

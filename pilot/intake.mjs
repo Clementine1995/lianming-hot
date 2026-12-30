@@ -36,6 +36,17 @@ export function sourceOf(url) {
 }
 export const allowed=url=>!!sourceOf(url)
 const canonical=url=>allowed(url) && url.startsWith('https://nowre.com/') && !url.endsWith('/')?url+'/':url
+// 网易同一篇稿件在移动站和桌面站各有一个地址，周刊采集只能读 m.163.com，页面规范链接却指向 www.163.com。
+// 只合并这一组已核过的镜像，并要求文章编号逐字相同；其他跨域或换编号仍算错页。
+const neteaseId=u=>u.protocol==='https:'&&['m.163.com','www.163.com'].includes(u.hostname)?
+  /^\/dy\/article\/([A-Z0-9]{12,24})\.html$/.exec(u.pathname)?.[1]:undefined
+export function sameArticlePage(ref,url) {
+  if (!URL.canParse(ref,url)) return false
+  const a=new URL(ref,url)
+  if (a.href.replace(/\/$/,'')===url.replace(/\/$/,'')) return true
+  const id=neteaseId(a)
+  return id!==undefined && id===neteaseId(new URL(url))
+}
 const text=s=>typeof s==='string' && s.trim() && s.isWellFormed() && !s.includes('\0')
 // 标题、原稿和攻略共用。个人字段按标签及取值识别，避免误拦门店地址、微信小程序等公开渠道。
 export const sensitive=new RegExp([

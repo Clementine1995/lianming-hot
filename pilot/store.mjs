@@ -45,6 +45,37 @@ export function urlKey(url,documentOnly=false) {
 }
 
 const norm = s => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+// 列表卡片、详情页与站点后缀常是同一篇稿件的不同写法。这里只回答「是不是同一篇」，不做相似度评分。
+// 全半角与中英标点、空白换行、书名号等装饰符号不参与比较；联名连接符 ×、x、X 归成一个记号。
+const titleKey = s => {
+  const spaced = String(s ?? '').normalize('NFKC')
+    .replace(/[×✕✖⨯]|\s+[xX]\s+/g,'×').toLowerCase().replace(/[^\p{L}\p{N}×]/gu,'')
+  // 中文之间贴着写的 X 也是连接符（「致态固态硬盘X吹雪联名版」）。
+  return spaced.replace(/(?<=\p{Script=Han})x(?=\p{Script=Han})/gu,'×')
+}
+// 中文没有词界，按相邻两字取内容词；西文与数字整段取。只用重叠与否判定，不计算比例。
+const titleWords = s => {
+  const out = new Set()
+  for (const [run] of titleKey(s).matchAll(/[\p{Script=Han}]+|[a-z][a-z0-9.]*|\d[\d.]+/gu)) {
+    if (/[^\p{Script=Han}]/u.test(run[0])) out.add(run)
+    else for (let i = 0; i + 1 < run.length; i++) out.add(run.slice(i, i + 2))
+  }
+  return out
+}
+// 只表示合作或发布动作的词不足以证明是同一篇稿件。
+const genericWord = /^(?:联名|聯名|联动|聯動|官宣|官方|新品|推出|发售|开售|开卖|上线|上市|活动|系列|图赏|预告|详情|来了|最新|正式|宣布|合作|限定|周边|合集|笔记|分享)$/
+// same=归一后相同；variant=一方整段被另一方包含（列表截断、栏目前缀或站点名称后缀）；
+// rewritten=措辞不同但有共同内容词；unrelated=没有任何内容重叠，按疑似错页或换稿处理。
+export function titleDiff(a, b) {
+  const x = titleKey(a ?? ''), y = titleKey(b ?? '')
+  if (!x || !y) return 'unrelated'
+  if (x === y) return 'same'
+  const [short, long] = x.length < y.length ? [x, y] : [y, x]
+  // 列表卡片常在两端截断，详情标题也可能带栏目前缀或站点后缀。整段被另一方包含才算可解释差异。
+  if (short.length >= 4 && (long.startsWith(short) || long.endsWith(short))) return 'variant'
+  const other = titleWords(b)
+  return [...titleWords(a)].some(w => w.length >= 2 && other.has(w) && !genericWord.test(w)) ? 'rewritten' : 'unrelated'
+}
 function pairs(names) {
   const keys = new Set()
   for (const [i,a] of names.entries()) for (const b of names.slice(i+1)) {
