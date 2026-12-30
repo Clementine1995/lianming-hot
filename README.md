@@ -63,6 +63,7 @@
 在 **WorkBuddy 定时任务实际使用的项目目录** 中核对 `pilot/local/deepseek.json`。Git 忽略此文件，拉取代码不会更新它。只补缺少的入口，保留已有信源、预算和其他设置，不要用[配置示例](pilot/DAILY.md)覆盖整份文件。
 
 - [ ] **P0-2.1 · SocialBeta 消费场景**　确认 `recognition.titles` 和 `recognition.bodies` 两个数组都包含 `socialbeta-scenes`。
+- [ ] **P0-2.2 · 品牌公开动态**　同上两个数组都包含 `brand-posts`。该入口每天可见上千条账号列表、本批只核读数十条原文，接通后单日调用量会上升；先用 `--max-calls` 小跑一批，核对 `recognition.json` 里已读原文的账号帖确实进入正文识别。
 - [ ] **验证生效**　查看下一次正常日采的 `pilot/local/daily/<批次号>/recognition.json`。检查 `summary.unwired` 中有无该入口的配置缺口，再用消费场景独有且需要读正文的稿件核对标题和正文的识别或缓存命中记录。当批没有合适稿件时，标记为“配置已核对，运行待验证”。
 
 ## WorkBuddy 日采接入 DeepSeek

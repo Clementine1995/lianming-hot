@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import {registerHooks} from 'node:module'
 import assert from 'node:assert/strict'
 import {isDeepStrictEqual} from 'node:util'
-import {batches,reader,result,runFile,save,read,sha,article,root,dependencyMatches} from './files.mjs'
+import {batches,reader,result,runFile,save,read,sha,article,root,dependencyMatches,widenRecognition} from './files.mjs'
 import path from 'node:path'
 // Replace only external article/ledger I/O and add the request-proof check at the recognition boundary.
 registerHooks({resolve(spec,ctx,next){
@@ -23,6 +23,15 @@ const {io}=await import('./offline-io.mjs')
 const mode=process.argv[2]??'baseline'
 assert(['baseline','repeat','remove'].includes(mode))
 const get=reader(),initial=get('input/initial.json'),config=get('input/config.json')
+// 冻结的执行机配置没有列入的入口，改造后的对照运行要能对已收稿的正文补做识别。
+// 只允许 --candidate 使用；封存基线仍按当时的配置复现，否则两次结果不可比。
+const at=process.argv.indexOf('--recognize'),widen=at<0?[]:String(process.argv[at+1]??'').split(',')
+assert(!widen.length||process.argv[at+1]&&widen.every(Boolean),'--recognize 需要逗号分隔的入口编号')
+assert(!widen.length||process.argv.includes('--candidate'),'补做识别只用于 --candidate 对照运行')
+const material=Object.fromEntries(widen.map(sourceId=>[sourceId,{
+  listed:batches.reduce((n,b)=>n+get('input/'+b+'/titles.json').filter(t=>t.sourceId===sourceId).length,0),
+  withBody:batches.reduce((n,b)=>n+get('input/'+b+'/raw.json').items.filter(d=>d.sourceId===sourceId&&d.body&&!d.unavailable).length,0)}]))
+const {config:runConfig,override:recognitionOverride}=widenRecognition(config,widen,material)
 checkCollection(initial)
 const manifest=read(result('baseline-manifest'))
 const changes=[]
@@ -43,7 +52,7 @@ const deny=kind=>async url=>{
 }
 let data
 function initState(){
-  data={'deepseek.json':config,'ledger.json':get('input/initial-ledger.json'),'excerpts.json':get('input/excerpts.json'),
+  data={'deepseek.json':runConfig,'ledger.json':get('input/initial-ledger.json'),'excerpts.json':get('input/excerpts.json'),
     'recognition-pending-managed-active.json':get('input/initial-waiting.json')}
 }
 try{
@@ -89,7 +98,7 @@ try{
     Object.assign(io,{batch,titleInputs,cutoff,supplements:new Map(source('supplement').map(d=>[articleKey(d.url),d])),
       settlements:source('settlements'),ids:new WeakMap(),idByKey:new Map(),gaps:[],opened:new Set(),verified:new Set()})
     for(const [id,row] of Object.entries(data['ledger.json']))for(const d of row.recognition?.documents??[])io.idByKey.set(d.key,id)
-    const budgetBefore=totals(data['ledger.json'],now,config).daily
+    const budgetBefore=totals(data['ledger.json'],now,runConfig).daily
     const prefix='daily/'+batch+'/'
     const output=k=>data[prefix+k+'.json']
     const perms={baseInsert:true,baseUpdate:true,relations:true,products:false,extensions:false,a6:false}
@@ -115,7 +124,7 @@ try{
     }
     const {after,plan,writes,check}=await cycle(before,false)
     const recognition=output('recognition')
-    const round={batch,cutoff,budgetBefore,budgetAfter:totals(data['ledger.json'],now,config).daily,
+    const round={batch,cutoff,budgetBefore,budgetAfter:totals(data['ledger.json'],now,runConfig).daily,
       beforeCounts:before.counts,afterCounts:after.counts,beforeDigest:hash(tableData(before)),afterDigest:hash(tableData(after)),
       opened:[...io.opened],verified:[...io.verified],gaps:io.gaps,listed:titles.length,
       recognition:{versions:recognition.versions,summary:recognition.summary,items:recognition.items,excluded:recognition.excluded,waiting:recognition.waiting},
@@ -129,7 +138,10 @@ try{
     console.log(batch,mode,round.opened.length,'条当批结算回放',io.gaps.length,'项材料缺口',round.review.summary,writes)
   }
   const final=await collectionSnapshot(db,Date.parse(rounds.at(-1).cutoff))
-  const output={mode,revision:manifest.revision,...(process.argv.includes('--candidate')?{baseRevision:manifest.revision,changedFiles:changes}:{}),config,seed:initial.counts,seedVerified:true,removed:[...new Set(removed)],rounds,final:tableData(final)}
+  const output={mode,revision:manifest.revision,
+    ...(process.argv.includes('--candidate')?{baseRevision:manifest.revision,changedFiles:changes}:{}),
+    ...(recognitionOverride?{recognitionOverride}:{}),
+    config,seed:initial.counts,seedVerified:true,removed:[...new Set(removed)],rounds,final:tableData(final)}
   const name=mode==='baseline'?'baseline-results':'test-'+mode
   const digest=save(runFile(name),output,true)
   save(runFile(name+'-seal'),{sha256:digest},true)

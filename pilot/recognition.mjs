@@ -334,7 +334,8 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
         const resume=/当日剩余/.test(stopped)?'下个上海自然日有额度后重新核读':
           /未结算/.test(stopped)?'先核对未结算请求':'下一获准轮次重新核读'
         Object.assign(target,{status:'deferred',reason:stopped,resume})
-        remaining.push(todo(part.item,phase,resume))
+        // 只有列表标题的账号帖不留待办：账号页次日仍会列出，采集轮转负责把它读进来。
+        if (!(phase==='title' && listOnly(part.item))) remaining.push(todo(part.item,phase,resume))
         continue
       }
       const receipt=ledger[requestId]
@@ -430,11 +431,16 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
 
   let searched=false
   const retries=[]
-  const rankOf=i=>Math.max(0,priorityOf(i,today).rank-Math.max(0,ageDays(i.since,today)??0))
+  // 账号页每天可见上千行列表，本批真正核读到原文的只是轮转选中的少数。列表行没有当日正文，
+  // 先让已取得原文的稿件付费，账号帖按下一档排队；次日列表仍在，采集轮转会继续负责未读到的。
+  const listOnly=i=>!!platformFor(sources.get(i.sourceId)) && !docs.has(articleKey(i.url)) && !originals.has(articleKey(i.url))
+  const rankOf=i=>Math.max(0,priorityOf(i,today).rank-Math.max(0,ageDays(i.since,today)??0)+(listOnly(i)?1:0))
   // 同档先识别标题，再核读本档正文。低优先级标题不能挤占高优先级正文。
   while (pending.length) {
-    const ordered=orderCandidates(pending,today).sort((a,b)=>rankOf(a)-rankOf(b) || a.since.localeCompare(b.since))
-    const group=ordered.filter(i=>rankOf(i)===rankOf(ordered[0]) && i.since===ordered[0].since)
+    const ordered=orderCandidates(pending,today).sort((a,b)=>rankOf(a)-rankOf(b) || a.since.localeCompare(b.since) ||
+      Number(listOnly(a))-Number(listOnly(b)))
+    const group=ordered.filter(i=>rankOf(i)===rankOf(ordered[0]) && i.since===ordered[0].since &&
+      listOnly(i)===listOnly(ordered[0]))
     for (const item of group) item.priority=priorityOf(item,today)
     await stageRun('title',group)
     const bodies=[]

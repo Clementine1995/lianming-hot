@@ -37,3 +37,5 @@ node --test --test-isolation=none pilot/baseline/tools.test.mjs pilot/baseline/b
 已有清单时第一条命令只核验冻结材料。每条命令成功后再进入下一步。三种回放依次验证连续三天、当日重复运行、移除首日收稿已关联活动后的恢复能力。移除实验只覆盖已核实的 33 场中的 27 场。评分在自动结果封存后单独执行。
 
 对比修改后的生产代码时，给三条回放和一条评分命令各追加同一个新参数，如 `--candidate trial-01`。结果另存于 `candidates/trial-01/`。逐项对照查看 `baseline-comparison.json`，逐场查看 `baseline-events.json`，各阶段损失查看 `baseline-funnel.json`。缺可验证的历史响应时，必须单列材料缺口。旧版断言只用于核对原始基线。
+
+冻结配置当时没有列入识别范围的入口，可在对照运行里补做识别：追加 `--recognize brand-posts`（逗号分隔多个入口 ID）。它只把该入口加进本次回放的 `recognition.titles` 与 `recognition.bodies`，不改写冻结原件，也不能用于封存基线本身；结果里的 `recognitionOverride` 记录加宽的入口和该入口在冻结收稿中的列表行数、已有正文篇数。该入口没有可用正文时命令直接失败。历史响应缺失仍按材料缺口单列，不算识别成功。

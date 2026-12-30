@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {dependencyMatches, sha} from './files.mjs'
+import {dependencyMatches, sha, widenRecognition} from './files.mjs'
 import {confirmedSources, matchesRole, traces} from './trace.mjs'
 
 test('代码依赖允许 Git 换行转换，内容变化仍然失败', () => {
@@ -49,4 +49,21 @@ test('缺少同组结算缓存时，每篇原文都能追到本批材料缺口',
     assert.deepEqual(trace.gaps.map(g => g.docId), [docId])
   }
   assert.deepEqual(result.get(items[2].url).gaps, [])
+})
+
+test('补做识别只加宽冻结配置的识别范围，缺正文材料时拒绝', () => {
+  const frozen = {collect: true, dailyCapMicros: 1000000, recognition: {titles: ['socialbeta-index'], bodies: ['socialbeta-index']}}
+  const material = {posts: {listed: 210, withBody: 68}, ghost: {listed: 4, withBody: 0}}
+  const same = widenRecognition(frozen, [], material)
+  assert.equal(same.config, frozen)
+  assert.equal(same.override, null)
+  const {config, override} = widenRecognition(frozen, ['posts', 'posts'], material)
+  assert.deepEqual(config.recognition, {titles: ['socialbeta-index', 'posts'], bodies: ['socialbeta-index', 'posts']})
+  assert.deepEqual({collect: frozen.collect, dailyCapMicros: frozen.dailyCapMicros},
+    {collect: config.collect, dailyCapMicros: config.dailyCapMicros}, '预算与采集开关不得被改动')
+  assert.deepEqual(override, {sources: ['posts', 'posts'], material: [{sourceId: 'posts', listed: 210, withBody: 68},
+    {sourceId: 'posts', listed: 210, withBody: 68}]})
+  assert.deepEqual(frozen.recognition.titles, ['socialbeta-index'], '冻结配置必须原样保留')
+  assert.throws(() => widenRecognition(frozen, ['ghost'], material), /可用正文/)
+  assert.throws(() => widenRecognition(frozen, ['missing'], material), /可用正文/)
 })
