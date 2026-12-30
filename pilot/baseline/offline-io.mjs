@@ -21,22 +21,32 @@ export function bindResult(receipt,part){
   const keyInputs=io.titleInputs
   const parts=documents.map(d=>({...d,input:d.key===part.key?part.input:keyInputs[d.key],recheck:part.recheck}))
   const id=io.ids.get(receipt)??io.idByKey.get(part.key)
-  if(!receipt.usage || !receipt.settledAt || Date.parse(receipt.settledAt)>Date.parse(io.cutoff) ||
-    parts.some(p=>!p.input) || makeRequest(batch,stage,parts).id!==id ||
-    receipt.responseHash && hash(receipt.object??null)!==receipt.responseHash){
-    io.gaps.push({stage:'request-proof',url:part.item.url,key:part.key,id})
+  const reason=!receipt.usage||!receipt.settledAt?'未结算':
+    Date.parse(receipt.settledAt)>Date.parse(io.cutoff)?'超出本日截止时刻':
+    parts.some(p=>!p.input)?'缺同组输入':
+    makeRequest(batch,stage,parts).id!==id?'完整请求摘要不符':
+    receipt.responseHash && hash(receipt.object??null)!==receipt.responseHash?'响应摘要不符':null
+  if(reason){
+    io.gaps.push({stage:'request-proof',url:part.item.url,key:part.key,id,
+      ...(process.argv.includes('--candidate')?{reason,phase:stage}:{})})
     return {reason:'离线缺可验证的完整原请求'}
   }
   io.verified.add(id)
   return bind(receipt,part)
 }
 export async function complete(jobs,live,ledger,options){
+  complete.missing=new Set()
   const due=jobs.filter(j=>!ledger[j.id]),proof=new Map()
   for(const job of due){
     const row=io.settlements[job.id]
     if(row?.usage && row.settledAt<=io.cutoff && hash(row.recognition)===hash(job.recognition)){
       proof.set(job.payload,row)
-    }else io.gaps.push({stage:'new-request',id:job.id,documents:job.recognition.documents})
+    }else {
+      for(const doc of job.recognition.documents)complete.missing.add(doc.key)
+      io.gaps.push({stage:'new-request',id:job.id,documents:job.recognition.documents,
+        ...(process.argv.includes('--candidate')?{phase:job.recognition.stage,
+          reason:!row?'当日无相同请求':!row.usage?'无结算用量':row.settledAt>io.cutoff?'超出本日截止时刻':'识别请求元数据不符'}:{})})
+    }
   }
   // Original reserve, cost, cap, pending and call-limit checks, in memory only.
   const available=totals(ledger,options.clock(),options.config).daily.remaining

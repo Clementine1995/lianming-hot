@@ -15,7 +15,7 @@ export function projectOperation(plan,op,id,created_at) {
   for (const [i,p] of after.participants.entries()) {
     relations.entities.push(p.entity)
     relations.entity_aliases.push(p.alias)
-    relations.collab_participants.push({collab_id:id,entity_id:p.entity.entity_id,role:p.role,original_name:p.name,position:i+1})
+    relations.collab_participants.push({collab_id:id,entity_id:p.entity.entity_id,role:p.role,original_name:p.name,position:p.position??i+1})
   }
   for (const s of after.sources) {
     const {source_id,normalized_url,version,...link}=s

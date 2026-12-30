@@ -72,6 +72,16 @@ export function legacyRecognitionKey(mode,url,stage,inputHash,versions,source) {
   return hash([mode,url,stage,inputHash,versions.model,versions.schema,versions[stage],
     source.sourceId,source.accountId,source.mediaDigest,source.identity?.author,source.via])
 }
+// 普通媒体栏目切换时，历史旧键可能由同发行主体的另一栏目写过。账号帖、微博/微信原帖
+// 及带 via/媒体摘要/身份作者的入口有独立身份约束，只允许当前栏目旧键，不跨栏目复用。
+export function legacyRecognitionKeys(mode,url,stage,inputHash,versions,source,peers=[]) {
+  const first=legacyRecognitionKey(mode,url,stage,inputHash,versions,source)
+  if (source.accountId||source.mediaDigest||source.identity?.author||source.via) return [first]
+  const keys=[first]
+  for (const id of peers??[]) if (id && id!==source.sourceId)
+    keys.push(legacyRecognitionKey(mode,url,stage,inputHash,versions,{...source,sourceId:id}))
+  return [...new Set(keys)]
+}
 
 export function makeRequest(batch,stage,parts,settings) {
   const {model,schema}=protocol(settings)

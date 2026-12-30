@@ -276,7 +276,7 @@ test('已公布的联动、体验、授权和预告均可仅凭一篇原文建�
     ['三全发布与喜羊羊与灰太狼的联名预告，将推出联名汤圆，尚未定档。', ['三全', '喜羊羊与灰太狼']],
     ['灯塔茶社官方确认与雨城联名，具体内容及开售时间尚未公布。', ['灯塔茶社', '雨城']],
     ['灯塔茶社发布与雨城的联名预告，日期未官宣。', ['灯塔茶社', '雨城']],
-    ['灯塔茶社正式官宣与雨城联名合作，价格及日期暂未公布。', ['灯塔茶社', '雨城'], { official: true }],
+    ['灯塔茶社正式官宣与雨城联名合作，价格及日期暂未公布。', ['灯塔茶社', '雨城'], { official: true, phase: 'upcoming' }],
     ['星岛官宣正版授权周边，发售日期待定。', ['星岛'], { ...license, official: true }],
     ['星岛正版授权周边正式发布。', ['星岛'], license],
     ['柯南正版授权周边上新。', ['柯南'], { ...license, roles: ['character'] }],
@@ -298,7 +298,7 @@ test('已公布的联动、体验、授权和预告均可仅凭一篇原文建�
     if (options?.official) assert.equal(pool.proposed[0].official.name, '新创华')
     if (options?.type === 'licensing') assert.deepEqual([main.collab_type, main.brand, main.ip_name], ['licensing', null, names[0]])
     assert.deepEqual([main.region, main.start_date, main.end_date, main.phase, main.date_source, main.product, main.image_url],
-      ['unknown', null, null, null, null, null, null])
+      ['unknown', null, null, options?.phase ?? null, null, null, null])
     assert.deepEqual(products, [])
     assert.deepEqual(evidence.verification[0].scenes[0].events, [])
     assert.deepEqual(statusFor({ ...main, date: main.pub_date }, main.pub_date).events, [])

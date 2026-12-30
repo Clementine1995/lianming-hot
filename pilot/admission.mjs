@@ -444,6 +444,19 @@ export function reportedRelease(r,docs,now) {
 
 export const requiresBody=snapshot=>snapshot.local!==true || snapshot.access==='management'
 
+// 只在原文明确写出「尚未定档 / 日期待定」时，才把无日期的正式官宣标成待定预告。
+// 缺日期不等于未定档：可能只是原文没写、或活动已经上线（例如实际 28 日上线但报道未写日期）。
+const PENDING_DATE=/(?:尚未|暂未|仍未|还未)定档|(?:日期|时间|档期|上线时间|开售时间|发售时间)(?:尚|暂|仍|还)?未(?:定|确定|公布|公开)|(?:日期|时间|档期)(?:待定|未定)|定档待定/
+const ALREADY_LIVE=/返图|开箱|测评|实测|上手|已发售|已开售|已上线|已经上线|现已|热卖|返场|补货|售罄|回顾|收官|闭幕|落幕/
+export function upcomingPreview({brand,ip_name,title,body,scene,pub_date},now=Date.now()) {
+  if (!brand || !ip_name || !scene || scene.type!=='collab' || scene.announcement!=='claimed') return false
+  if (!scene.issuer || !scene.participants.some(p=>sameName(p.name,scene.issuer.name))) return false
+  const text=[title,body].filter(Boolean).join('\n')
+  if (!text || ALREADY_LIVE.test(text) || !PENDING_DATE.test(text)) return false
+  const days=(Date.parse(shanghai(now))-Date.parse(pub_date))/86400000
+  return Number.isFinite(days) && days>=0 && days<=30
+}
+
 export function evaluate(r,docs,now,requireBody=false) {
   if (requireBody && !docs.length) return '未完成正文识别，待核'
   for (const doc of docs) {
@@ -478,7 +491,10 @@ export function evaluate(r,docs,now,requireBody=false) {
   const base={title:r.title,brand:r.brand||null,ip_name:r.ip_name||licensedParty(scene)?.name||null,url:r.url,source:r.source,pub_date:r.pub_date,
     region:r.region,category:r.category,brand_track:r.brand_track||null,collab_type:licensing?'licensing':'collab',
     start_date,end_date,date_source:start_date||end_date?'一手公告明确日期':null,
-    phase:start_date>today?'upcoming':null,image_url,tier,product:null,also_urls:null,also_sources:null,
+    phase:start_date&&start_date>today?'upcoming':
+      upcomingPreview({brand:r.brand||null,ip_name:r.ip_name||licensedParty(scene)?.name||null,title:r.title,
+        body:docs[0]?.body,scene,pub_date:r.pub_date},now)?'upcoming':null,
+    image_url,tier,product:null,also_urls:null,also_sources:null,
     completeness:(licensing?3:5)+(start_date?2:0)+(end_date?1:0)}
   if (r.also_urls || r.also_sources) {
     const a=r.also_urls,b=r.also_sources

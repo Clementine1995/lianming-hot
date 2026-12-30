@@ -34,6 +34,13 @@ function dictionary(names,aliases) {
 const dictionaries={brand:dictionary(BRAND_NAMES,BRAND_ALIASES),ip:dictionary(IP_NAMES,IP_ALIASES)}
 const types=name=>Object.keys(dictionaries).filter(k=>dictionaries[k].has(entityKey(name)))
 export const canonicalEntityName = (role,name) => dictionaries[role]?.get(entityKey(name)) ?? name
+
+// 仅用于匹配时识别同一主体的常见写法差异（词典规范名），不写入别名表。
+export function canonicalNameAny(name) {
+  if (typeof name !== 'string' || !name.trim()) return null
+  const key = entityKey(name)
+  return dictionaries.brand.get(key) ?? dictionaries.ip.get(key) ?? null
+}
 export const participantKey = parties => [...new Set(parties.map(p=>p.entity_id))].sort().join('|')
 
 // 只召回精确集合，不把候选认作同场。保留同一个集合下的所有旧 ID。

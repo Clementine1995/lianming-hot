@@ -111,6 +111,14 @@ test('补开两个入口用各自当日材料统计，重复运行不翻倍，�
     assert.equal(JSON.parse(memory.get(runFile('test-repeat-seal'))).sha256, sha(bytes))
     const {rounds, recognitionOverride} = JSON.parse(bytes)
     assert.deepEqual(rounds.map(r => r.batch), batches)
+    // The last brand post has no verified account in this fixture. Only
+    // the first two SocialBeta rows actually require title requests.
+    for (const round of rounds.slice(0,2)) {
+      assert.equal(round.recognition.summary.calls, 0)
+      assert.equal(round.recognition.summary.stopped, '')
+      assert(round.gaps.some(g=>g.stage==='new-request'))
+      assert(round.recognition.items.some(i=>i.title.reason==='离线缺匹配的历史识别响应'))
+    }
     assert.deepEqual(recognitionOverride.material, [
       {sourceId: 'socialbeta-scenes', listed: 2, withBody: 2},
       {sourceId: 'brand-posts', listed: 1, withBody: 1}

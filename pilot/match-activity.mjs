@@ -14,23 +14,82 @@
 //   distinct      有明确证据证明独立活动、独立波次或不同企划
 //   ambiguous     可能相同但证据不足，保留待比候选，不自动合并或新增
 //   new           合作/参与方/市场已核实，无匹配，建立新活动计划
-import { normalizeName, entityKey, mentionsName, canonicalEntityName, resolveEntity, legacyParties } from './entities.mjs'
+import { normalizeName, entityKey, mentionsName, canonicalEntityName, canonicalNameAny, resolveEntity, legacyParties } from './entities.mjs'
 import { associatedUrls, urlKey, hash } from './store.mjs'
 import { denied, denialOfCancellation, localCancellation, withdrawsCollaboration, verifiedBody, sceneText, sentences } from './recognition-protocol.mjs'
 import { reviewKey, reviewSources } from './item-review.mjs'
 
 const norm = s => normalizeName(s ?? '')
 
-export const DECISIONS = ['unchanged', 'recheck', 'review_change', 'same', 'distinct', 'ambiguous', 'new']
-// change.kind 为主标签（按目标活动汇总），change.actions 为具体增量动作。
-export const CHANGE_KINDS = ['create', 'append', 'split', 'review_change', 'hold', 'unchanged']
-export const CHANGE_ACTIONS = ['create', 'append_source', 'fill_field', 'append_product', 'split',
-  'review_change', 'hold']
-
 // ──────────────────────────────────────────────────────────────────────
-// 参与方集合（稳定实体 ID 优先，缺失时回退规范化名称）
+// 0. 主体写法族与场次证据（仅用于比较，不建立或改写永久别名）
 // ──────────────────────────────────────────────────────────────────────
 
+// 常见写法差异：词典规范名、大小写/标点、海外品牌中文前缀/英文词、
+// 作品副标题（冒号/括号后）及续作数字后缀。只识别同一主体的候选，是否同场仍由场次判定。
+export function partyAffinity(name) {
+  if (typeof name !== 'string' || !name.trim()) return []
+  const raw = name.normalize('NFKC').toLowerCase().trim()
+  const out = new Set()
+  const add = s => {
+    if (typeof s !== 'string') return
+    const key = entityKey(s)
+    if (key.length >= 2) out.add(key)
+  }
+  const addCanon = s => {
+    add(s)
+    const canonical = canonicalNameAny(s)
+    if (canonical) add(canonical)
+  }
+  const variants = new Set([raw])
+  for (const part of raw.split(/[：:—–\-（(【\[]|(?:\s+)|(?<=[\u3400-\u9fff])[|｜/]/)) {
+    const t = part.trim(); if (t) variants.add(t)
+  }
+  for (const v of [...variants]) {
+    addCanon(v)
+    const noVersion = v.replace(/\s*\d+(?:\.\d+)?\s*$/u, '').trim()
+    if (noVersion && noVersion !== v) addCanon(noVersion)
+    for (const seg of v.match(/[\u3400-\u9fff]+/g) ?? []) addCanon(seg)
+    for (const tok of v.match(/[a-z][a-z0-9]{2,}/g) ?? []) addCanon(tok)
+  }
+  return [...out]
+}
+
+export function compatibleParty(a, b) {
+  if (a?.entity_id && b?.entity_id && a.entity_id === b.entity_id) return true
+  const ak = a?.affinities ?? partyAffinity(a?.name ?? a?.original_name ?? '')
+  const bk = b?.affinities ?? partyAffinity(b?.name ?? b?.original_name ?? '')
+  if (!ak.length || !bk.length) return false
+  const set = new Set(bk)
+  return ak.some(k => set.has(k))
+}
+
+// 最大匹配，避免同一主体重复计数；顺序无关。
+function compareParties(left, right) {
+  const a = left ?? [], b = right ?? []
+  const match = new Map()
+  const augment = (i, seen) => {
+    for (let j = 0; j < b.length; j++) {
+      if (seen.has(j) || !compatibleParty(a[i], b[j])) continue
+      seen.add(j)
+      if (!match.has(j) || augment(match.get(j), seen)) { match.set(j, i); return true }
+    }
+    return false
+  }
+  let shared = 0
+  for (let i = 0; i < a.length; i++) if (augment(i, new Set())) shared++
+  return {
+    shared, leftCount: a.length, rightCount: b.length,
+    allLeft: shared === a.length && a.length > 0,
+    allRight: shared === b.length && b.length > 0,
+  }
+}
+
+export const isPartySubset = c => c.shared > 0 && c.shared === c.leftCount && c.leftCount < c.rightCount
+export const isPartySuperset = c => c.shared > 0 && c.shared === c.rightCount && c.rightCount < c.leftCount
+export const isPartyEqual = c => c.leftCount > 0 && c.leftCount === c.rightCount && c.shared === c.leftCount
+
+// 参与方集合（稳定实体 ID 优先，缺失时回退规范化名称）。
 export function partyKeys(parties) {
   const e = [...new Set((parties ?? []).map(p => p?.entity_id).filter(Boolean))].sort().join('|')
   const n = [...new Set((parties ?? []).map(p => entityKey(p?.name ?? p?.original_name ?? '')).filter(Boolean))]
@@ -38,21 +97,133 @@ export function partyKeys(parties) {
   return { e, n }
 }
 const listOf = key => key ? key.split('|') : []
-// 同一参与方：主表双方与关系行按写法归一的名称认定，名称缺失时才按稳定实体 ID 比对。
-const sameParty = (a, b) => a?.name && b?.name ? entityKey(a.name) === entityKey(b.name)
-  : !!a?.entity_id && a.entity_id === b?.entity_id
 const sameSet = (a, b) => a.e && b.e ? a.e === b.e : !!a.n && !!b.n && a.n === b.n
-// incoming 是否为 activity 的（真）子集：缺一方/多方。
-const isSubset = (a, b) => {
-  const ae = listOf(a.e), be = listOf(b.e), an = listOf(a.n), bn = listOf(b.n)
-  if (ae.length && be.length) return ae.length < be.length && ae.every(x => be.includes(x))
-  return an.length && bn.length && an.length < bn.length && an.every(x => bn.includes(x))
+
+const GENERIC_CJK = new Set([
+  '联名', '联动', '系列', '全新', '发布', '推出', '合作', '品牌', '产品', '商品', '活动', '限量', '首发',
+  '上新', '周边', '发售', '开售', '正式', '官方', '宣布', '带来', '打造', '限定', '主题', '设计', '版本',
+  '周年', '纪念', '本次', '此次', '双方', '共同', '以及', '亮相', '开启', '上线', '预售', '预告', '联名款',
+  '联名系列', '全新联名', '联名新品', '联名发布', '联名企划', '品牌方', '合作方', '消费者', '用户', '玩家',
+  '今日', '近日', '目前', '目前', '时间', '日期', '价格', '售价', '门店', '市场', '中国', '国内', '海外',
+  '全球', '上海', '北京', '城市', '经典', '潮流', '时尚', '特别', '独家', '全新', '新款', '新品', '礼盒',
+  '套餐', '优惠', '购买', '获得', '领取', '赠送', '同步', '更新', '内容', '角色', '服装', '服饰', '鞋款',
+  '设计', '灵感', '元素', '形象', '包装', '系列款', '系列产品', '人气', '热度', '消息', '报道', '粉丝',
+  '联名款', '合作款', '定制', '专属', '限量版', '纪念版', '官方微博', '视频', '图片', '网友', '评论',
+  '标题', '报道', '文章', '本文', '编辑', '来源', '制作', '消息', '内容', '相关', '更多', '全文', '转载',
+  '授权', '禁止', '允许', '欢迎', '关注', '分享', '看法', '评论', '觉得', '玩家', '目前', '已经', '可以',
+  '全新联名系列', '联名服装', '联名鞋款', '联名产品', '联名周边', '联名礼盒', '联名套餐', '联名系列发布',
+  '联名系列新品', '联名新品发布', '主题系列', '限定系列', '联名限定',
+  '这个', '这款', '这次', '这些', '一款', '一些', '不同', '同时', '此外', '另外', '其中', '以及', '通过',
+])
+for (const word of [...GENERIC_CJK]) {
+  for (let n = 2; n < word.length; n++) for (let i = 0; i + n <= word.length; i++) GENERIC_CJK.add(word.slice(i, i + n))
 }
-const overlap = (a, b) => {
-  const ae = listOf(a.e), be = listOf(b.e), an = listOf(a.n), bn = listOf(b.n)
-  return (ae.length && be.length && ae.some(x => be.includes(x))) ||
-    (an.length && bn.length && an.some(x => bn.includes(x)))
+
+// 商品品类同义归类：用于比较「服装/服饰」「鞋款/球鞋」等同一产出，不把不同品类强行合并。
+const CATEGORY_PATTERNS = [
+  [/服饰|服装|衣着|衣装|战衣|上衣|外套|风衣|大衣|卫衣|t恤|衬衫|鞋款|球鞋|运动鞋|帆布鞋|皮鞋|帽子|箱包|背包/i, '服饰鞋履'],
+  [/手柄|游戏机|主机|键盘|鼠标|耳机|显示器|显卡|主板|硬件|平板|手机|相机|鼠标垫|路由器/i, '数码硬件'],
+  [/汉堡|炸鸡|薯条|鸡翅|奶昔|可乐|饮品|饮料|奶茶|咖啡|茶饮|蛋糕|甜品|饼干|零食|食品|水饺|汤圆|火锅|披萨|冰淇淋|烘焙/i, '餐饮食品'],
+  [/手办|模型|徽章|吧唧|立牌|挂件|毛绒|玩偶|潮玩|盲盒|玩具|冰箱贴|贴纸|小卡/i, '周边潮玩'],
+  [/皮肤|外观|dlc|资料片|扩展包|限定角色|联动角色|游戏道具|道具|玩法|联动赛季|礼包/i, '游戏内容'],
+]
+
+const PARTY_SPLIT = /[：:—–\-（(【\[]/
+const stripParties = (text, names) => {
+  let s = (text ?? '').normalize('NFKC').toLowerCase()
+  const words = [...new Set(names.flatMap(n => [n, ...partyAffinity(n)]).filter(w => typeof w === 'string' && w.length >= 2))]
+    .sort((a, b) => b.length - a.length)
+  for (const w of words) {
+    const raw = w.normalize('NFKC').toLowerCase()
+    if (!raw) continue
+    s = s.split(raw).join(' ')
+    // 归一后的 affinity key 去掉标点后出现在正文中（如 生化危机9 -> 生化危机）
+    if (raw === entityKey(raw) && raw.length >= 3) s = s.split(raw).join(' ')
+  }
+  return s
 }
+
+const cjkTokens = text => {
+  const out = new Set()
+  for (const run of text.match(/[\u3400-\u9fff]+/g) ?? []) {
+    for (let n = 2; n <= 4; n++) for (let i = 0; i + n <= run.length; i++) {
+      const t = run.slice(i, i + n)
+      if (!GENERIC_CJK.has(t)) out.add(t)
+    }
+  }
+  return out
+}
+const latinTokens = text => new Set((text.match(/[a-z][a-z0-9]{2,}/g) ?? [])
+  .filter(t => t.length >= 4 && !/^(?:19|20)\d\d$/.test(t) && !GENERIC_CJK.has(t)))
+const priceTokens = text => new Set([...text.matchAll(/\d+(?:\.\d+)?\s*(?:元|日元|美元|港币|新台币)/g)].map(m => m[0].replace(/\s+/g, '')))
+const categoriesOf = text => new Set(CATEGORY_PATTERNS.filter(([re]) => re.test(text)).map(([, name]) => name))
+const SERIES_PHRASE = /(?:全新)?联名(?:系列|新品|发布|企划|款|商品)|联名系列(?:发布|上新|开售|上市)/
+
+function activityDates(activity) {
+  return [activity.pub_date, ...(activity.sourceDates ?? [])].filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d))
+}
+function dateDistance(incoming, activity) {
+  const dates = activityDates(activity)
+  if (!incoming?.date || !dates.length) return Infinity
+  const t = Date.parse(incoming.date)
+  if (!Number.isFinite(t)) return Infinity
+  return Math.min(...dates.map(d => Math.abs(Date.parse(d) - t) / 86400000))
+}
+
+// 综合原始标题、存量来源引文、商品、企划和正文的真实重叠，不再只比主表拆分字段。
+// 只用可核对的具体依据（价格、型号、角色/人物名、商品品类、结构化商品），
+// 不用任意汉字片段重叠，避免「现已上线」「公开」等常用词把不同活动并到场。
+function evidenceOverlap(incoming, activity) {
+  const scene = incoming.scene ?? {}
+  const incNames = (incoming.parties ?? []).map(p => p?.name ?? p?.original_name).filter(Boolean)
+  const actNames = (activity.participants ?? []).map(p => p?.name ?? p?.original_name).filter(Boolean)
+  const names = [...incNames, ...actNames, activity.brand, activity.ip_name].filter(Boolean)
+  const oldRaw = [activity.title, activity.prose, activity.quotes].filter(Boolean).join('\n')
+  const incRaw = [incoming.text, incoming.base?.title].filter(Boolean).join('\n')
+  const oldText = stripParties(oldRaw, names)
+  const incText = stripParties(incRaw, names)
+  const reasons = { strong: [], medium: [] }
+
+  const oldPrice = priceTokens(oldText), incPrice = priceTokens(incText)
+  for (const p of oldPrice) if (incPrice.has(p)) reasons.strong.push('价格依据一致:' + p)
+
+  const oldLatin = latinTokens(oldText), incLatin = latinTokens(incText)
+  const sharedLatin = [...oldLatin].filter(t => incLatin.has(t))
+  if (sharedLatin.length) reasons.strong.push('商品或型号一致:' + sharedLatin.slice(0, 4).join('/'))
+
+  // 正文识别出的角色/创作者等具体名称出现在存量标题或已核引文中，是可核对的同名依据。
+  const contextNames = [...(scene.contextParties ?? []), ...(scene.participants ?? [])]
+    .map(p => p?.name).filter(n => typeof n === 'string' && n.length >= 2)
+  const sharedNames = [...new Set(contextNames)].filter(n => oldRaw.includes(n) && orContains(incRaw, n))
+  // 参与方本身已在主体比对中处理，这里只记非参与方的角色/创作方名称。
+  const partyKeysSet = new Set(incNames.map(entityKey))
+  const extraNames = sharedNames.filter(n => !partyKeysSet.has(entityKey(n)))
+  if (extraNames.length) reasons.strong.push('角色或人物名称一致:' + extraNames.slice(0, 4).join('/'))
+
+  const oldCat = categoriesOf(oldText), incCat = categoriesOf(incText)
+  const sharedCat = [...oldCat].filter(c => incCat.has(c))
+  if (sharedCat.length) reasons.medium.push('商品或内容品类一致:' + sharedCat.join('/'))
+  const categoryConflict = oldCat.size > 0 && incCat.size > 0 && sharedCat.length === 0
+
+  // 结构化商品名严格包含或归一相等也是直接依据。
+  const normNames = s => norm(s).replace(/[\s\p{P}\p{S}]+/gu, '')
+  const oldProducts = (activity.products ?? []).map(normNames).filter(n => n.length >= 3)
+  for (const p of scene.products ?? []) {
+    const n = normNames(p?.name)
+    if (n.length >= 3 && oldProducts.some(o => o === n || o.includes(n) || n.includes(o))) {
+      reasons.strong.push('商品相符:' + p.name); break
+    }
+  }
+  const sparse = !activity.theme && !(activity.products?.length) && !(activity.quotes?.length)
+  // 存量极简标题（只剩主体名和「联名」）不足以单凭同组合和日期归场；标题或引文须留有可核对描述。
+  const titleText=stripParties(activity.title??'',names)
+  const rest=titleText.replace(/联名|联动|全新|发布|推出|系列|合作|官宣|新品|上新|限定|预热|预告|曝光|正式|携手|联合|共同/g,'')
+  const substantive=SERIES_PHRASE.test(titleText)||/[\u3400-\u9fff]{2,}|[a-z]{3,}/i.test(rest)
+  return { ...reasons, categoryConflict, sparse, substantive, distance: dateDistance(incoming, activity) }
+}
+const orContains = (text, name) => typeof text === 'string' && text.includes(name)
+const sameParty = (a, b) => a?.name && b?.name ? compatibleParty(a, b)
+  : !!a?.entity_id && a.entity_id === b?.entity_id
 
 // ──────────────────────────────────────────────────────────────────────
 // 1. 历史候选索引（v2 优先，v1 降级）
@@ -178,6 +349,7 @@ export function buildCandidateIndex(snapshot) {
       url: s.original_url, version: rel.sources.find(x => x.source_id === s.source_id)?.version,
       fragment_id: s.fragment_id, doc_id: s.doc_id,
     }))
+    const sourceDates = srcRows.map(s => s.published_on).filter(Boolean)
     // 存量自己的标题与已核原句，用于关系残缺时还原真实主体（不看本批稿件）。
     const prose = [item.title, item.brand, item.ip_name,
       ...srcRows.flatMap(s => (s.evidence?.quotes ?? []).map(q => q?.[1]))].filter(Boolean).join('\n')
@@ -207,6 +379,9 @@ export function buildCandidateIndex(snapshot) {
       parent_id: act?.parent_id ?? null,
       products,
       sources,
+      sourceDates,
+      quotes: srcRows.flatMap(s => Array.isArray(s.evidence?.quotes) ? s.evidence.quotes : [])
+        .map(q => Array.isArray(q) ? q[1] : null).filter(Boolean).join('\n'),
     }
     activities.set(id, activity)
 
@@ -217,15 +392,30 @@ export function buildCandidateIndex(snapshot) {
     push(byEntitySet, keys.e || keys.n, id)
     for (const p of participants) {
       if (p.entity_id) push(byEntity, p.entity_id, id)
-      if (p.name) push(byEntity, entityKey(p.name), id)
+      if (p.name) {
+        push(byEntity, entityKey(p.name), id)
+        // 同一主体的写法差异（大小写、作品副标题/续作数字、品牌中英文）只用于召回。
+        for (const key of partyAffinity(p.name)) push(byEntity, '~' + key, id)
+      }
     }
     push(byFingerprint, item.fingerprint, id)
     if (activity.theme) push(byTheme, norm(activity.theme), id)
     // 关系与主表都缺主体时，按存量自身标题分段和既有名称的提及补一条召回路径。
     if (participants.length < 2) {
       for (const k of proseNameKeys(item.title)) push(byProse, k, id)
+      for (const seg of String(item.title ?? '').split(/[\s\p{P}\p{S}]+/u)) {
+        for (const k of partyAffinity(seg)) push(byProse, k, id)
+      }
       const proseKey = entityKey(prose)
       if (proseKey.length >= 4) for (const k of knownKeys) if (proseKey.includes(k)) push(byProse, k, id)
+      for (const name of [...knownKeys, ...entities.map(e => e.canonical_name), ...(item.brand ? [item.brand] : []),
+        ...(item.ip_name ? [item.ip_name] : [])]) {
+        if (!name) continue
+        const key = entityKey(prose)
+        if (key.length >= 4 && partyAffinity(name).some(k => k.length >= 2 && key.includes(k))) {
+          for (const k of partyAffinity(name)) if (proseKey.includes(k)) push(byProse, k, id)
+        }
+      }
     }
     if (activity.wave) push(byWave, norm(activity.wave), id)
     for (const p of products) push(byProduct, norm(p), id)
@@ -243,7 +433,7 @@ export function resolveParties(scene, index) {
   return (scene?.participants ?? []).map(p => {
     const r = resolveEntity({ name: p.name, role: p.role }, ctx, { verified: true })
     return { name: p.name, role: p.role, entity_id: r.entity?.entity_id ?? null,
-      canonical_name: r.entity?.canonical_name ?? null,
+      canonical_name: r.entity?.canonical_name ?? null, affinities: partyAffinity(p.name),
       candidates: r.candidates ?? [], refs: p.refs ?? [] }
   })
 }
@@ -331,14 +521,17 @@ export function retrieveCandidates(incoming, index) {
   for (const p of parties) {
     if (p.entity_id) for (const id of index.byEntity.get(p.entity_id) ?? []) hit(id, '参与方子集')
     if (p.name) for (const id of index.byEntity.get(entityKey(p.name)) ?? []) hit(id, '参与方子集(名称)')
+    for (const key of p.affinities ?? partyAffinity(p.name)) {
+      for (const id of index.byEntity.get('~' + key) ?? []) hit(id, '参与方子集(名称)')
+    }
   }
   if (scene.theme?.text) for (const id of index.byTheme.get(norm(scene.theme.text)) ?? []) hit(id, '主题')
   if (scene.wave) for (const id of index.byWave.get(norm(scene.wave)) ?? []) hit(id, '波次')
   for (const p of scene.products ?? []) if (p.name) for (const id of index.byProduct.get(norm(p.name)) ?? []) hit(id, '商品')
   // 主体残缺的存量只靠关系索引永远召不回，这里按它自己的标题与原句补召回，判定仍走场次比对。
   for (const p of parties) {
-    const k = entityKey(p.name)
-    if (k.length >= 2) for (const id of index.byProse.get(k) ?? []) hit(id, '存量标题或原句提到参与方')
+    const keys = new Set([entityKey(p.name), ...(p.affinities ?? partyAffinity(p.name))].filter(k => k.length >= 2))
+    for (const k of keys) for (const id of index.byProse.get(k) ?? []) hit(id, '存量标题或原句提到参与方')
   }
 
   return [...ids].map(id => ({ collab_id: id, why: why.get(id) }))
@@ -409,16 +602,26 @@ export function marketAreas(scene) {
 }
 
 export function asActivity(u) {
+  const title=u.base?.title??null
   return {markets:marketAreas(u.scene),participants:u.parties,theme:u.scene.theme?.text,wave:u.scene.wave,market:u.scene.market,
-    products:(u.scene.products??[]).map(p=>p.name), offers:[{date:u.date,keys:offerKeys(u.scene)}]}
+    products:(u.scene.products??[]).map(p=>p.name), offers:[{date:u.date,keys:offerKeys(u.scene)}],
+    // 同批单元也带上原始标题与正文，使批次内归并与写入后回读的场次证据保持一致。
+    title, prose:[title,u.base?.brand,u.base?.ip_name,u.text].filter(Boolean).join('\n'),
+    pub_date:u.date??null, quotes:'', batchUnit:true}
 }
 
 // 关系表与主表都缺主体时，用存量自己的标题和已核原句还原本批参与方，再比较场次。
+function partyMentioned(text, name) {
+  if (mentionsName(text, name)) return true
+  if (typeof text !== 'string' || !text) return false
+  const compact = text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  return partyAffinity(name).some(k => k.length >= 3 && compact.includes(k))
+}
 function restoredParties(incoming, activity) {
   const base = activity.participants ?? []
   if (!activity.prose) return { parties: base, attested: 0 }
   const extra = (incoming.parties ?? []).filter(p => p?.name && !base.some(q => sameParty(p, q)) &&
-    mentionsName(activity.prose, p.name))
+    partyMentioned(activity.prose, p.name))
   return extra.length ? { parties: [...base, ...extra.map(p => ({ entity_id: p.entity_id, role: p.role, name: p.name }))],
     attested: extra.length } : { parties: base, attested: 0 }
 }
@@ -438,19 +641,25 @@ const sharedCount = (a, b) => {
  */
 export function matchActivity(incoming, activity) {
   const scene = incoming.scene
-  const incKeys = partyKeys(incoming.parties)
   const restored = restoredParties(incoming, activity)
-  const actKeys = partyKeys(restored.parties)
+  const incParties = incoming.parties ?? []
+  const actParties = restored.parties ?? []
+  const incKeys = partyKeys(incParties)
+  const actKeys = partyKeys(actParties)
+  const rawIncKeys = partyKeys(incoming.parties)
+  const rawActKeys = partyKeys(activity.participants)
+  const cmp = compareParties(incParties, actParties)
   const fieldA = sceneField(scene), fieldB = activityField(activity)
 
   const hit = [], conflicts = []
-  const setEqual = sameSet(incKeys, actKeys)
-  const shared = sharedCount(incKeys, actKeys)
-  const subset = !setEqual && (isSubset(incKeys, actKeys) || isSubset(actKeys, incKeys))
+  const setEqual = isPartyEqual(cmp)
+  const subset = isPartySubset(cmp) || isPartySuperset(cmp)
+  const oldIncomplete = isPartySuperset(cmp)
+  const shared = cmp.shared
   const attach = setEqual || subset && shared >= 2
 
   // 参与方完全不重叠 → 检索误召回，与本次活动无关。
-  if (!setEqual && !subset && !overlap(incKeys, actKeys)) {
+  if (shared === 0) {
     return { decision: 'unrelated', reason: '参与方不同且无重叠', hit, conflicts, needsReview: [], attach }
   }
 
@@ -463,44 +672,73 @@ export function matchActivity(incoming, activity) {
   if (diffMarket) return { decision: 'distinct', reason: '市场不同', hit: ['市场'], conflicts, needsReview: [], attach }
   if (diffTheme) return { decision: 'distinct', reason: '不同企划（主题不同）', hit: ['主题'], conflicts, needsReview: [], attach }
 
-  const areas=marketAreas(scene),prior=[...new Set(activity.markets??[])]
+  const areas = marketAreas(scene), prior = [...new Set(activity.markets ?? [])]
   if (areas.length && prior.length) {
-    if (!areas.some(a=>prior.includes(a))) return {decision:'distinct',reason:'海外适用地区不同',hit:['市场'],conflicts,needsReview:[],attach}
-    if (areas.length!==prior.length || !areas.every(a=>prior.includes(a)))
-      return {decision:'ambiguous',reason:'海外适用地区仅部分重叠',hit:['市场'],conflicts,needsReview:['核实地区版本'],attach}
+    if (!areas.some(a => prior.includes(a))) return { decision: 'distinct', reason: '海外适用地区不同', hit: ['市场'], conflicts, needsReview: [], attach }
+    if (areas.length !== prior.length || !areas.every(a => prior.includes(a)))
+      return { decision: 'ambiguous', reason: '海外适用地区仅部分重叠', hit: ['市场'], conflicts, needsReview: ['核实地区版本'], attach }
   }
-  if (incKeys.e && actKeys.e && incKeys.n && incKeys.n===actKeys.n && incKeys.e!==actKeys.e)
-    return {decision:'ambiguous',reason:'相同名称对应不同身份',hit:['参与方名称'],conflicts,needsReview:['核对参与方角色'],attach}
-  if (possibleShortName(incKeys,actKeys))
-    return {decision:'ambiguous',reason:'疑似简称，待核身份',hit:['参与方名称'],conflicts,needsReview:['核对简称'],attach}
+  // 名称逐字相同却指向不同实体 → 仍按身份冲突待核。
+  if (rawIncKeys.e && rawActKeys.e && rawIncKeys.n && rawIncKeys.n === rawActKeys.n && rawIncKeys.e !== rawActKeys.e)
+    return { decision: 'ambiguous', reason: '相同名称对应不同身份', hit: ['参与方名称'], conflicts, needsReview: ['核对参与方角色'], attach }
+  // 仅在主体尚未被写法族明确对应时，才把名称前缀差异当作简称待核。
+  if (possibleShortName(rawIncKeys, rawActKeys) && cmp.shared < Math.min(incParties.length, actParties.length))
+    return { decision: 'ambiguous', reason: '疑似简称，待核身份', hit: ['参与方名称'], conflicts, needsReview: ['核对简称'], attach }
 
-  // 同场依据：主题一致 / 波次一致 / 严格商品相符 / 同款优惠。
+  // 同场依据：主题一致 / 波次一致 / 严格商品相符 / 同款优惠 / 跨来源文本证据。
   const sameTheme = fieldA.theme && fieldB.theme && norm(fieldA.theme.text) === norm(fieldB.theme.text)
   const sameWave = fieldA.wave && fieldB.wave && norm(fieldA.wave) === norm(fieldB.wave)
   const pm = productMatch(scene, activity)
   const offer = sharedOffer(incoming, activity)
   // 旧记录没有结构化企划时，它自己的标题与原句出现同一企划名才算依据。
   const proseTheme = !fieldB.theme && fieldA.theme && mentionsName(activity.prose ?? '', fieldA.theme.text)
+  const ev = evidenceOverlap(incoming, activity)
+  const close = ev.distance <= 60
+  const recent = ev.distance <= 21
+  const exactEvidence = ev.strong.some(r => /^价格依据一致|^商品或型号一致|^商品相符/.test(r))
   const why = []
   if (offer) { why.push('同款价格、限制和时段一致'); hit.push('商品价格、限制和时段') }
   if (sameTheme) { why.push('主题一致'); hit.push('主题') }
   if (sameWave) { why.push('波次一致'); hit.push('波次') }
   if (pm.match) { why.push('商品相符:' + pm.names.join('/')); hit.push('商品') }
   if (proseTheme) { why.push('存量标题或原句含同一企划'); hit.push('企划出处') }
+  if (ev.strong.length) {
+    why.push(...ev.strong)
+    hit.push('标题正文或商品依据')
+  }
+  // 存量字段残缺但主体和日期高度吻合：同一组合在短期内再次报道，优先回落已有记录，
+  // 不因旧记录缺企划、商品或品牌字段而重复新建。仍有明确主题/波次/市场冲突时早已分场。
+  const sparseSame = !activity.batchUnit && ev.sparse && ev.substantive && (setEqual || oldIncomplete && shared >= 2) &&
+    close && !ev.categoryConflict
 
   // 参与方集合一致：有同场依据才 same，否则待比。
   if (setEqual) {
     if (why.length) return { decision: 'same', reason: '同场（' + why.join('、') + '）', hit, conflicts, needsReview: [], attach }
+    if (sparseSame) return { decision: 'same', reason: '同场（同组合近期同场，存量缺企划或商品字段，沿用原记录）',
+      hit: ['参与方集合', '同组合近期同场'], conflicts, needsReview: [], attach }
     return { decision: 'ambiguous', reason: '参与方相同但缺共同企划依据，待比', hit: ['参与方集合'], conflicts, needsReview: ['共同企划或商品依据'], attach }
   }
-  // 一侧主体不全：至少两方重合且有企划、商品或优惠依据才归场，仅重合一方保留待比。
+  // 一侧主体不全：至少两方重合且有企划、商品、文本或优惠依据才归场。
   if (subset) {
+    const evidenceGood = !ev.categoryConflict &&
+      ((recent && (ev.strong.length > 0 || ev.medium.length > 0)) || exactEvidence)
     if (shared >= 2 && why.length)
       return { decision: 'same', reason: '同场（重合 ' + shared + ' 方，' + why.join('、') + '，一侧主体待补全）',
         hit, conflicts, needsReview: [], attach }
-    // 只重合一方且存量自身还能对上企划，说明主体可能只是没落成关系，待核而不是新建。
+    if (sparseSame)
+      return { decision: 'same', reason: '同场（重合 ' + shared + ' 方，同组合近期同场，存量主体或关系残缺）',
+        hit: ['参与方子集', '同组合近期同场'], conflicts, needsReview: [], attach }
+    if (oldIncomplete && shared === 1 && recent && !ev.categoryConflict && ev.medium.length)
+      return { decision: 'same', reason: '同场（重合 1 方，存量主体或关系残缺，' + ev.medium.join('、') + '）',
+        hit: [...hit, '标题正文或品类依据'], conflicts, needsReview: [], attach }
+    if (oldIncomplete && shared >= 1 && why.length && (shared >= 2 || evidenceGood))
+      return { decision: 'same', reason: '同场（重合 ' + shared + ' 方，存量主体或关系残缺，' + why.join('、') + '）',
+        hit, conflicts, needsReview: [], attach }
+    if (shared >= 2)
+      return { decision: 'ambiguous', reason: '主体更完整但缺共同企划依据，待比', hit: ['参与方子集'], conflicts, needsReview: ['共同企划或商品依据'], attach }
+    // 只重合一方且存量自身还能对上企划或文本依据，说明主体可能只是没落成关系，待核而不是新建。
     if (why.length)
-      return { decision: 'ambiguous', reason: '部分参与方缺失，待比', hit: ['参与方子集'], conflicts, needsReview: ['完整参与方'], attach }
+      return { decision: 'ambiguous', reason: '部分参与方缺失，待比', hit: ['参与方子集', ...hit], conflicts, needsReview: ['完整参与方'], attach }
     return { decision: 'distinct', reason: '仅重合一方且无共同企划依据', hit: [...hit, '参与方子集'], conflicts, needsReview: [], attach: false }
   }
 
@@ -779,8 +1017,12 @@ function decide(unit, index) {
   if (sames.length === 1) {
     chosen = sames[0]
   } else if (sames.length > 1) {
-    const strong = sames.filter(s => (s.hit ?? []).includes('波次') || (s.hit ?? []).includes('商品'))
-    if (strong.length === 1) chosen = strong[0]
+    // 同 URL 命中的同场记录优先；其次才按企划、主题、波次或商品的明确依据择一。
+    const byUrl = urlTarget && sames.find(s => s.collab_id === urlTarget.collab_id)
+    const strongHits = ['波次', '商品', '主题', '企划出处', '商品价格、限制和时段']
+    const strong = sames.filter(s => (s.hit ?? []).some(h => strongHits.includes(h)))
+    if (byUrl) chosen = byUrl
+    else if (strong.length === 1) chosen = strong[0]
     else {
       base.decision = 'ambiguous'
       base.target = null

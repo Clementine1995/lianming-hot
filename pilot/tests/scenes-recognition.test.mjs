@@ -6,7 +6,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {execute} from '../daily.mjs'
 import {discover,articleKey} from '../discover.mjs'
-import {bodyInput,legacyRecognitionKey} from '../recognition-protocol.mjs'
+import {bodyInput,legacyRecognitionKey,legacyRecognitionKeys,recognitionKey,protocol} from '../recognition-protocol.mjs'
+import {columnPeers} from '../recognition.mjs'
 import {hash,shanghai} from '../store.mjs'
 
 const {sources}=JSON.parse(readFileSync(new URL('../../sources.json',import.meta.url)))
@@ -91,7 +92,7 @@ function harness({scope,entries=[byId(indexId),{...byId(scenesId),tags}]}) {
     collect:o=>discover({...o,read,delayMs:0,sources:entries})}
   const run=async (mode,...args)=>execute(['--'+mode,'--batch',batch,...args],options)
   return {disk,sent,reads,run,
-    scan:async name=>{batch=shanghai(now)+'-'+name;return run('scan','--sources',[indexId,scenesId].join(',')
+    scan:async name=>{batch=shanghai(now)+'-'+name;return run('scan','--sources',entries.map(s=>s.id).join(',')
     )},
     file:k=>disk['daily/'+batch+'/'+k+'.json'],
     batchName:()=>batch,now:()=>now,
@@ -372,4 +373,79 @@ test('首日延期、次日原文失败、第三日恢复仍能识别',async()=>
   assert.equal(i3.body.status,'recognized','第三日原文恢复后仍未识别：'+(i3.body.reason??''))
   assert.equal(i3.body.results[0].participants.length,2)
   assert.ok(!day3.summary.waitingByStage?.body,'恢复后仍留有正文待办')
+})
+
+
+// P1-1：旧缓存键只按当前入口查找时，换栏目后的同一篇文章会标题延期、正文跳过。
+// 同一规范 URL、相同输入摘要、相同协议和同一发行主体时，允许验证完整历史请求后跨栏目复用。
+test('同发行主体换栏目：旧缓存键跨栏目安全复用且不改写历史账本',async()=>{
+  const entries=[byId(indexId)]
+  const day1Scope={titles:[indexId],bodies:[indexId]}
+  const h=harness({scope:day1Scope,entries})
+  await h.scan()
+  const first=await h.run('recognize')
+  assert.ok(first.summary.calls>0)
+  const rep=h.file('recognition'),v=rep.versions,mode=rep.mode
+  const before=structuredClone(h.disk['ledger.json'])
+  const ids=Object.keys(before).filter(k=>before[k].usage)
+  assert.ok(ids.length)
+  const docs=new Map(h.file('raw').items.map(d=>[articleKey(d.url),d]))
+  // 模拟升级前账本：文档键仍带旧栏目 sourceId（总索引）。
+  for (const id of ids) {
+    const row=before[id]
+    if (row.recognition.recheck) continue
+    for (const doc of row.recognition.documents) {
+      const item=rep.items.find(i=>i.docId===doc.docId)
+      const stage=row.recognition.stage
+      const source=stage==='body'?docs.get(articleKey(item.url)):item
+      doc.key=legacyRecognitionKey(mode,articleKey(item.url),stage,item[stage].inputHash,v,source)
+    }
+  }
+  h.disk['ledger.json']=before
+  // 次日只从消费场景入口发现同一篇文章，且识别范围也只保留该入口。
+  entries.splice(0,entries.length,{...byId(scenesId),tags})
+  const day2Scope={titles:[scenesId],bodies:[scenesId]}
+  Object.assign(h.disk['deepseek.json'],{recognition:day2Scope})
+  const sentBefore=h.sent.length
+  h.tomorrow()
+  await h.scan('cross-column')
+  await h.run('recognize')
+  const row=item(h,url(shared))
+  assert.equal(row.sourceId,scenesId)
+  assert.equal(row.title.status,'cached','标题未复用跨栏目旧缓存')
+  assert.equal(row.body.status,'cached','正文未复用跨栏目旧缓存')
+  assert.ok(ids.includes(row.title.requestId)&&ids.includes(row.body.requestId),'必须保留原 requestId')
+  // 同一篇换栏目后不再发送模型请求；其他新发现稿件正常处理。
+  assert.ok(!h.sent.slice(sentBefore).flatMap(s=>s.stage==='title'?s.titles:s.titles).includes(shared.list),
+    '同一篇换栏目后重复付费')
+  // 历史账本条目只读且响应完整保留，新稿件另记新请求。
+  const after=h.disk['ledger.json']
+  for (const id of ids) assert.deepEqual(after[id],before[id],'历史账本被改写 '+id)
+})
+
+test('跨栏目旧键只限普通媒体；带账号、媒体摘要、原帖作者或 via 的入口不得跨栏目复用',()=>{
+  const versions={model:'m',schema:1,body:'b',title:'t'}
+  const base={sourceId:'socialbeta-index',title:'同一篇'}
+  const scenes={sourceId:'socialbeta-scenes',title:'同一篇'}
+  assert.equal(recognitionKey('deepseek','u','title','h',versions,base),recognitionKey('deepseek','u','title','h',versions,scenes),
+    '新键不应包含 sourceId')
+  assert.notEqual(legacyRecognitionKey('deepseek','u','title','h',versions,base),legacyRecognitionKey('deepseek','u','title','h',versions,scenes))
+  const peers=['socialbeta-index','socialbeta-crossmarketing']
+  const keys=legacyRecognitionKeys('deepseek','u','title','h',versions,scenes,peers)
+  assert.equal(keys.length,3)
+  assert.ok(keys.includes(legacyRecognitionKey('deepseek','u','title','h',versions,base)))
+  // 输入摘要或协议变化：旧键不命中。
+  assert.ok(!keys.includes(legacyRecognitionKey('deepseek','u','title','h2',versions,base)))
+  assert.ok(!legacyRecognitionKeys('deepseek','u','title','h',{...versions,model:'m2'},scenes,peers)
+    .includes(legacyRecognitionKey('deepseek','u','title','h',versions,base)))
+  // 身份约束入口禁止跨栏目候选键。
+  for (const extra of [{accountId:'acc1'},{mediaDigest:'md1'},{identity:{author:'作者'}},{via:'https://media.example/a'}]) {
+    assert.deepEqual(legacyRecognitionKeys('deepseek','u','title','h',versions,{...scenes,...extra},peers),
+      [legacyRecognitionKey('deepseek','u','title','h',versions,{...scenes,...extra})],JSON.stringify(extra))
+  }
+  // 实际栏目配置：SocialBeta 普通栏目可互为候选；品牌账号/微博/微信入口不跨栏目。
+  assert.ok(columnPeers({sourceId:'socialbeta-scenes'}).includes('socialbeta-index'))
+  assert.deepEqual(columnPeers({sourceId:'socialbeta-scenes',accountId:'1726303567'}),[])
+  assert.deepEqual(columnPeers({sourceId:'brand-posts',accountId:'1726303567'}),[])
+  assert.deepEqual(columnPeers({sourceId:'linked-weibo',via:'https://socialbeta.com/campaign/1'}),[])
 })

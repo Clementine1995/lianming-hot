@@ -42,7 +42,8 @@ export function traces(round,{titles,raw,supplement,discovery},historicalCovers=
   // against the same round, so gaps cannot disappear from per-article traces.
   const urls=new Map(round.recognition.items.map(i=>[i.docId,i.url]))
   const gaps=(round.gaps??[]).flatMap(g=>g.stage==='new-request'
-    ?g.documents.map(({docId,key})=>({stage:g.stage,id:g.id,docId,key,url:urls.get(docId)}))
+    ?g.documents.map(({docId,key})=>({stage:g.stage,id:g.id,docId,key,url:urls.get(docId),
+      ...(g.phase?{phase:g.phase,reason:g.reason}:{})}))
     :[g])
   const index={
     titles:byUrl(titles,t=>t.url),raw:byUrl(raw.items,d=>d.url),issues:byUrl(raw.issues??[],d=>d.url),supplement:byUrl(supplement,d=>d.url),

@@ -28,6 +28,14 @@ assert.ok(announcedWithoutDate(teaser,today))
 for (const extra of [{pending:true},{verify:{}},{date:'2026-10-23'},{start_date:today},{title:'疑似官宣联动'}]) {
   assert.ok(!announcedWithoutDate({...teaser,...extra},today))
 }
+// 云端新流水线：已核官宣且未定档由后端写 phase=upcoming，不再依赖旧静态数据的 verify 字段。
+const cloudTeaser={...teaser,cloudId:656,brand:'王者荣耀',ip_name:'喜羊羊与灰太狼',
+  title:'国民手游《王者荣耀》联动国民级IP！喜羊羊实机首曝',collab_type:'collab',verify:undefined}
+assert.ok(announcedWithoutDate(cloudTeaser,today))
+for (const extra of [{pending:true},{phase:null},{date:'2026-10-23'},{start_date:today},{brand:''},{ip_name:''},
+  {collab_type:'licensing'},{verify:{pass:false}},{status:{timeline:[{date:today}]}},{title:'网传联动'}]) {
+  assert.ok(!announcedWithoutDate({...cloudTeaser,...extra},today),JSON.stringify(extra))
+}
 const second = article('星星×晴天联名套餐，12月16日发售','www.gamersky.com')
 const both = events(first,second)
 assert.equal(both.length,1)

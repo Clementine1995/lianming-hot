@@ -14,7 +14,7 @@ import {collaboration,inactive,participantIssue,reportSourceGrade} from './admis
 import {callLimit,complete,loadLedger} from './ledger.mjs'
 import {day,hash,revision,shanghai,titleDiff} from './store.mjs'
 import {ageDays,orderCandidates,priorityOf} from './scheduling.mjs'
-import {bindResult,bodyInput,legacyRecognitionKey,makeRequest,protocol,recognitionKey} from './recognition-protocol.mjs'
+import {bindResult,bodyInput,legacyRecognitionKey,legacyRecognitionKeys,makeRequest,protocol,recognitionKey} from './recognition-protocol.mjs'
 
 const catalog=JSON.parse(readFileSync(new URL('../sources.json',import.meta.url)))
 const sources=new Map(catalog.sources.map(s=>[s.id,s]))
@@ -34,6 +34,28 @@ function adapted(row) {
     (publisher!=='新创华' || row.url.includes('/catid/'+(s.type==='scla-news'?'16':'18')+'/'))
 }
 const permitted=(row,ids)=>Array.isArray(ids) && ids.includes(row.sourceId) && adapted(row)
+// 媒体发行主体：同一媒体旗下不同栏目共用稿件时，历史旧键允许互相核对复用。
+// 账号帖、微博/微信原帖和带 via/账号/媒体摘要身份约束的入口不跨栏目复用。
+function publisherIdentity(source) {
+  if (!source) return null
+  if (publishers[source.type]) return 'publisher:' + publishers[source.type]
+  try { return 'host:' + new URL(source.url ?? source.urlTemplate ?? '').hostname.replace(/^www\./,'') } catch { return null }
+}
+export function columnPeers(source) {
+  const current = sources.get(source.sourceId)
+  if (!current || platformFor(current) || source.accountId || source.mediaDigest ||
+      source.identity?.author || source.via || current.accounts?.length) return []
+  const identity = publisherIdentity(current)
+  if (!identity) return []
+  const peers = []
+  for (const candidate of sources.values()) {
+    if (candidate.id === current.id || platformFor(candidate) || candidate.accounts?.length) continue
+    if (['sina-media','digest','qq-weekly','search'].includes(candidate.type)) continue
+    if (publisherIdentity(candidate) !== identity) continue
+    peers.push(candidate.id)
+  }
+  return peers
+}
 export const cacheOnlyStop='仅核对已有缓存，缺失识别留待续跑'
 const archiveReason='超过报道窗口且无有效活动或变更线索，已归档'
 // 日采的原始列表早于 discover 的时效筛选。保留清单和归档原因，避免等待提级把 P5 旧稿重新排进付费队列。
@@ -314,8 +336,18 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
   const resolveKey=(source,stage,inputHash,versions,item)=>{
     const fresh=recognitionKey(mode,articleKey(item.url),stage,inputHash,versions,source)
     if (index.has(fresh)) return fresh
-    const old=legacyRecognitionKey(mode,articleKey(item.url),stage,inputHash,versions,source)
-    return index.has(old)?old:fresh
+    const urlKey=articleKey(item.url)
+    // 先查当前栏目的旧键；未命中再看同一发行主体其他普通媒体栏目的历史旧键。
+    // 旧键仍由完整 URL、阶段、输入摘要、模型协议和身份字段共同约束，requestId 原样复用。
+    const legacyKeys=legacyRecognitionKeys(mode,urlKey,stage,inputHash,versions,source,columnPeers(source))
+    const usable=[]
+    for (const key of legacyKeys) {
+      if (!index.has(key)) continue
+      const receipt=ledger[index.get(key)]
+      if (receipt?.usage && receipt.object && receipt.recognition?.stage===stage) return key
+      usable.push(key)
+    }
+    return usable.length?usable[0]:fresh
   }
   async function stageRun(stage,group,repair=false) {
     const phase=repair?'recheck':stage

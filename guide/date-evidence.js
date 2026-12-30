@@ -324,7 +324,11 @@ export function applyDateEvidence(items,{bodies}={}) {
 // 仅展示近期有正文确证、明确官宣且仍待定档的预告。无日期的条目不占任何一天。
 export function announcedWithoutDate(x,today) {
   const age = (Date.parse(today)-Date.parse(x.date))/86400000
-  return age>=0 && age<=30 && x.phase==='upcoming' && !x.start_date && !x.end_date &&
-    !x.pending && !x.dateConflict && !x.status.timeline.length && x.verify?.pass===true &&
-    x.brand && x.ip_name && /官宣|正式宣布/.test(x.title) && !uncertain.test(x.title)
+  const base = age>=0 && age<=30 && x.phase==='upcoming' && !x.start_date && !x.end_date &&
+    !x.pending && !x.dateConflict && !x.status.timeline.length && x.brand && x.ip_name &&
+    x.collab_type!=='licensing' && !uncertain.test(x.title)
+  if (!base) return false
+  // 云端新流水线只在已核官宣、正文确证且尚未定档时写入 phase=upcoming；旧静态数据仍须正文确证与明确官宣标题。
+  if (x.cloudId != null) return x.verify?.pass !== false
+  return x.verify?.pass===true && /官宣|正式宣布/.test(x.title)
 }

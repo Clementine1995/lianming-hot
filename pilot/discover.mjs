@@ -755,9 +755,20 @@ export function assemble(raw,before,checks,now=Date.now(),{native=false,recognit
       const proposing=!old || oldMulti
       const stage=proposing?'new':'gap'
       const fragment=split?{fragmentId:scene.fragmentId}:{}
-      const brandParty=scene?.participants.find(p=>p.role==='brand')
+      let brandParty=scene?.participants.find(p=>p.role==='brand')
       const license=licensedParty(scene)
-      const ipParty=license ?? scene?.participants.find(p=>p.role==='ip')
+      const ipParties=scene?.participants.filter(p=>p.role==='ip')??[]
+      let ipParty=license ?? ipParties[0]
+      // IP×IP 联动：双方都被识别为 ip 时，主表把宣布方（或正文先出现的一方）放入 brand 位、另一侧放 ip_name，
+      // 否则站内只能退回媒体标题、搜不到另一侧，也无法作为双方联名进入「即将上新」。participants 与角色不改。
+      if (scenes && scene && scene.type==='collab' && !brandParty && !license && ipParties.length>=2) {
+        const title=String(d.title??'')
+        const at=name=>{const i=title.indexOf(name);return i<0?Infinity:i}
+        const primary=ipParties.find(p=>p.name===scene.issuer?.name) ??
+          [...ipParties].sort((a,b)=>at(a.name)-at(b.name))[0]
+        brandParty=primary
+        ipParty=ipParties.find(p=>p!==primary) ?? ipParties[1]
+      }
       const blocked=requireBody && !verifiedBody(recognizedDoc?.body)
       const issue=blocked?(recognizedDoc?.body.reason || excluded.get(id) || '未完成正文识别，待核'):
         scenes?recognizedDoc.body.issues?.[scene?.fragmentId] || sceneIssue(scene,proposing?c:old??c,shanghai(now)):

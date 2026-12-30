@@ -9,7 +9,7 @@ import { planAdmissions, licensedParty, onHold } from './admission.mjs'
 import { makeInput } from './intake.mjs'
 import { deriveVerification } from './evidence.mjs'
 import { bodyInput, bodyScenes, verifiedBody } from './recognition-protocol.mjs'
-import { collectIncoming, planActivities, offerKeys } from './match-activity.mjs'
+import { collectIncoming, planActivities, offerKeys, compatibleParty } from './match-activity.mjs'
 import { resolveEntity, normalizeName, entityKey, canonicalEntityName } from './entities.mjs'
 import { ROLES } from './collection-schema.mjs'
 import { day, hash, revision, shanghai, urlKey } from './store.mjs'
@@ -180,6 +180,35 @@ function batchEntities({changes,units,before,reviewed}) {
   return {entities:[...r.entities,...entities],entity_aliases:[...r.entity_aliases,...entity_aliases]}
 }
 
+// 存量参与方关系缺失时，按主表已有 brand/ip_name 及同场已核来源补齐关系主体；
+// 已有关系不改写，也不把旧记录之外的人物/机构扩成新的核心参与方。
+function missingRelations({main,storedRows,parties,rel}) {
+  const stored=storedRows.map(x=>({name:x.original_name,entity_id:x.entity_id,role:x.role}))
+  const covered=p=>stored.some(sp=>compatibleParty(sp,p))
+  const chosen=[],used=new Set()
+  const pick=(name,role)=>resolveEntity({name,role},rel,{verified:true})
+  const push=(name,role,incoming)=>{
+    if(chosen.some(c=>compatibleParty(c,{name}))) return
+    const fixed=pick(name,role)
+    chosen.push({...fixed,name,role})
+  }
+  for (const [field,role] of [['brand','brand'],['ip_name','ip']]) {
+    const existing=main?.[field]
+    if (typeof existing!=='string'||!existing.trim()) continue
+    if (covered({name:existing})) continue
+    const incoming=parties.find(p=>!used.has(p)&&compatibleParty(p,{name:existing}))
+    if (incoming) {
+      used.add(incoming)
+      const name=[incoming.name,existing].sort((a,b)=>normalizeName(a).length-normalizeName(b).length||a.localeCompare(b))[0]
+      push(name,incoming.role,incoming)
+    } else push(existing,role)
+  }
+  // 主表仍空的对应主体位，可由同场已核来源补入；主表已有双方时不再扩充第三方。
+  if (!main?.brand) for (const p of parties) if (!used.has(p)&&['brand','organization'].includes(p.role)&&!covered(p)) { used.add(p); push(p.name,p.role,p) }
+  if (!main?.ip_name) for (const p of parties) if (!used.has(p)&&['ip','character'].includes(p.role)&&!covered(p)) { used.add(p); push(p.name,p.role,p) }
+  return chosen
+}
+
 function operation(change,ctx) {
   const {before,units,permissions:p,batch,decisions}=ctx
   const {kind,target,basis:allBasis}=change, r=before.relations, rel=ctx.relations??r
@@ -212,11 +241,21 @@ function operation(change,ctx) {
   const isolated=dropped.map(x=>({url:x.u.url,version:x.u.version,fragmentId:x.u.fragmentId,reason:'主体与同场完整报道冲突'}))
   if (selected.some(u=>u.peer && !selected.some(v=>key(v)===key(u.peer)))) return '缺可信依据、版本或片段'
   // 只补来源时不改已有关系。存量关系残缺或本批报道少提主体仍可追加，两侧各自多出主体才算冲突。
-  const stored=!adding&&r.collab_participants.filter(x=>x.collab_id===target).map(x=>x.entity_id)
+  // 已入库的主体与本次报道写法不同但属同一主体身份族（中英文/续作数字/作品副标题）不算冲突。
+  const storedRows=!adding?r.collab_participants.filter(x=>x.collab_id===target):[]
+  const stored=storedRows.map(x=>x.entity_id)
+  // 存量参与方关系为空或不完整时，追加来源同时补入缺失主体关系；已有关系与角色不改写。
+  const maxPosition=storedRows.reduce((n,x)=>Math.max(n,Number(x.position)||0),0)
+  const missingParties=adding?[]:missingRelations({main,storedRows,parties:anchor.parties,rel})
+    .map((p,i)=>({...p,position:maxPosition+i+1}))
+  const storedNames=storedRows.map(x=>({name:x.original_name,entity_id:x.entity_id}))
+  const aliasCovered=storedRows.length>0 &&
+    storedRows.every(sp=>anchor.parties.some(p=>compatibleParty({name:sp.original_name,entity_id:sp.entity_id},p))) &&
+    anchor.parties.every(p=>storedRows.some(sp=>compatibleParty({name:sp.original_name,entity_id:sp.entity_id},p)))
+  const storedConflict=stored.length>0 && stored.some(id=>!ids.includes(id)) && ids.some(id=>!stored.includes(id)) && !aliasCovered
   if (ids.includes(undefined) || new Set(ids).size!==ids.length ||
       (primary.base.collab_type==='licensing'?!licensedParty(primary.scene):
-        parties.length<2 || anchor.u.scene.type!=='collab') ||
-      stored && stored.some(id=>!ids.includes(id)) && ids.some(id=>!stored.includes(id)))
+        parties.length<2 || anchor.u.scene.type!=='collab') || storedConflict)
     return '参与方身份或角色不符'
   const data={...change.filled}
   // 同场多张已核图优先主稿，缺主稿图且其他来源不一致时留空。
@@ -230,7 +269,17 @@ function operation(change,ctx) {
       .filter(v=>v && (!['market','region'].includes(k) || v!=='unknown'))
     const key=v=>['brand','ip_name'].includes(k)?entityKey(v):v
     const facts=new Set(values.map(key))
-    if (facts.size>1 && ['theme','wave','market'].includes(k)) return '场次身份冲突'
+    if (['theme','wave','market'].includes(k)) {
+      const current=!adding?(k==='theme'?activity.theme:k==='market'?activity.market:activity.wave):null
+      // 存量已确认的场次身份与来源冲突才阻断；存量字段为空时，多来源对可选主题的不同措辞
+      // 不阻断已确认的来源追加，只不写入该可选字段，避免整场被拒。
+      if (current && facts.size && (facts.size>1 || !facts.has(current))) return '场次身份冲突'
+      if (!adding && facts.size>1 && !current) {
+        delete data[k]
+        continue
+      }
+      if (adding && facts.size>1) return '场次身份冲突'
+    }
     if (['market','region'].includes(k) && facts.size===1) data[k]=values[0]
     else if (['brand','ip_name'].includes(k)) {
       // 写法差异已按实体身份键归一，不视为场次冲突；保留归一名。
@@ -274,7 +323,11 @@ function operation(change,ctx) {
     image_url:data.image_url??null,fingerprint:activity_key,start_date:data.start_date??null,end_date:data.end_date??null}:
     filled(MAIN_FIELDS,main,data)
   if (adding && !licensedParty(primary.scene) && !parties.some(p=>p.role==='ip')) next.ip_name=null
-  if (adding && !next.start_date && !next.end_date) { next.phase=null; next.date_source=null }
+  if (adding && !next.start_date && !next.end_date) {
+    // 已核官宣未定档的预告保留 admission 给出的 upcoming，供日历「即将上新」展示；无日期的其余状态仍清空。
+    if (next.phase!=='upcoming') next.phase=null
+    next.date_source=null
+  }
   if (adding && (next.start_date || next.end_date)) {
     if (!next.date_source) next.date_source=selected.map(u=>u.base?.date_source).find(Boolean) ?? null
     if (!next.phase && next.start_date && next.start_date > shanghai(ctx.now)) next.phase='upcoming'
@@ -285,9 +338,10 @@ function operation(change,ctx) {
   return {operation_id,batch,kind,target:adding?{activity_key}:{collab_id:target,activity_key},
     expected:{main:main??null,activity:activity??null,revision:activity?.revision??null,sourceAbsent:true},
     whitelist:['collabs','collection_activities','sources','collab_sources','collection_operations',
-      ...(adding?['entities','entity_aliases','collab_participants']:[]),...(products.length?['collab_products']:[])],
+      ...(adding||missingParties.length?['entities','entity_aliases','collab_participants']:[]),
+      ...(products.length?['collab_products']:[])],
     whitelistByTable:{main:Object.keys(next),activity:Object.keys(extra)},
-    after:{main:next,activity:extra,participants:adding?parties:[],sources,products},
+    after:{main:next,activity:extra,participants:adding?parties:missingParties,sources,products},
     ...(isolated.length?{isolated}:{}),
     source:sources[0],sources,basis,pending,conflicts:change.conflicts,paused:change.paused??null}
 }

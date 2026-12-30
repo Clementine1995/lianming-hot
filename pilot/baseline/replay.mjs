@@ -5,17 +5,35 @@ import assert from 'node:assert/strict'
 import {isDeepStrictEqual} from 'node:util'
 import {batches,reader,result,runFile,save,read,sha,article,root,dependencyMatches,widenRecognition,recognitionSummary} from './files.mjs'
 import path from 'node:path'
+const candidate=process.argv.includes('--candidate')
 // Replace only external article/ledger I/O and add the request-proof check at the recognition boundary.
 registerHooks({resolve(spec,ctx,next){
   if(ctx.parentURL?.endsWith('/pilot/recognition.mjs') && ['./discover.mjs','./ledger.mjs','./recognition-protocol.mjs'].includes(spec))
     return {url:new URL('./offline-io.mjs',import.meta.url).href,shortCircuit:true}
   return next(spec,ctx)
+},load(url,ctx,next){
+  const loaded=next(url,ctx)
+  if(!candidate||!url.endsWith('/pilot/recognition.mjs'))return loaded
+  // In production an absent receipt stops the queue. In the offline adapter a
+  // deliberately omitted job is a document-level gap, never a budget signal.
+  // Limit this change to candidate processes and fail closed on source drift.
+  const source=String(loaded.source)
+  const anchor="if (!requestId) {"
+  assert.equal(source.split(anchor).length,2,'识别缺回执分支已变，须复核回放适配器')
+  const branch=`if (!requestId && !stopped && left>0 && complete.missing.has(part.key)) {
+        modelDeferred++
+        const reason='离线缺匹配的历史识别响应'
+        Object.assign(target,{status:'deferred',reason,resume:'缺历史材料，未发出请求'})
+        if (!(phase==='title' && listOnly(part.item))) remaining.push(todo(part.item,phase,reason))
+        continue
+      }`
+  return {...loaded,source:source.replace(anchor,branch+'\n      '+anchor)}
 }})
 const {execute}=await import('../daily.mjs')
 const {database}=await import('../activity-fixture.mjs')
 const {collectionSnapshot}=await import('../collection-migration.mjs')
 const {checkCollection}=await import('../collection-snapshot.mjs')
-const {protocol,recognitionKey}=await import('../recognition-protocol.mjs')
+const {protocol,recognitionKey,legacyRecognitionKey}=await import('../recognition-protocol.mjs')
 const {hash,index}=await import('../store.mjs')
 const {articleKey}=await import('../discover.mjs')
 const {totals}=await import('../ledger.mjs')
@@ -97,6 +115,9 @@ try{
     for(const t of titles.filter(t=>t.title&&t.url)){
       const input={title:t.title,date:t.date??null}
       titleInputs[recognitionKey('deepseek',articleKey(t.url),'title',hash(input),protocol(),t)]=input
+      // A pre-upgrade grouped request uses source-specific keys for its peers.
+      // Witnesses only: the full original request ID must still match.
+      if(candidate)titleInputs[legacyRecognitionKey('deepseek',articleKey(t.url),'title',hash(input),protocol(),t)]=input
     }
     Object.assign(io,{batch,titleInputs,cutoff,supplements:new Map(source('supplement').map(d=>[articleKey(d.url),d])),
       settlements:source('settlements'),ids:new WeakMap(),idByKey:new Map(),gaps:[],opened:new Set(),verified:new Set()})

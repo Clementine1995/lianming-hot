@@ -22,7 +22,7 @@ test('C1 九类新收录场景全部通过云端复算、受信事务与独立�
     { key: '纯游戏联动无实物', title: '王者荣耀官宣与喜羊羊与灰太狼联动',
       body: '王者荣耀官宣与喜羊羊与灰太狼联动，游戏内上线限定皮肤和道具。',
       scenes: [sc({ brand: '王者荣耀', ip: '喜羊羊与灰太狼', roleBrand: 'ip', issuer: '王者荣耀', announcement: 'claimed' })],
-      expect: { brand: null, ip_name: '王者荣耀', collab_type: 'collab', parties: [['王者荣耀', 'ip'], ['喜羊羊与灰太狼', 'ip']] } },
+      expect: { brand: '王者荣耀', ip_name: '喜羊羊与灰太狼', collab_type: 'collab', parties: [['王者荣耀', 'ip'], ['喜羊羊与灰太狼', 'ip']] } },
     { key: '可参与快闪', title: 'Off-White 携手 JISOO 举办游园主题快闪',
       body: 'Off-White 携手 JISOO 举办以游园为主题的快闪店，开放预约，游客可互动打卡。',
       scenes: [sc({ brand: 'Off-White', ip: 'JISOO', issuer: 'Off-White', theme: '游园' })],
@@ -38,7 +38,7 @@ test('C1 九类新收录场景全部通过云端复算、受信事务与独立�
     { key: '两个IP合作', title: '幻境编年史与星海剧场版公布跨作品联动',
       body: '幻境编年史与星海剧场版正式公布跨作品联动，双方将共同创作特别篇章。',
       scenes: [sc({ brand: '幻境编年史', ip: '星海剧场版', roleBrand: 'ip', issuer: '幻境编年史', announcement: 'claimed' })],
-      expect: { brand: null, ip_name: '幻境编年史', collab_type: 'collab', parties: [['幻境编年史', 'ip'], ['星海剧场版', 'ip']] } },
+      expect: { brand: '幻境编年史', ip_name: '星海剧场版', collab_type: 'collab', parties: [['幻境编年史', 'ip'], ['星海剧场版', 'ip']] } },
     { key: '两个品牌合作', title: '青野咖啡与白山书店联合举办星夜主题展览',
       body: '青野咖啡与白山书店联合举办星夜主题展览，观众可购票入场体验投影互动。',
       scenes: [sc({ brand: '青野咖啡', ip: '白山书店', roleIp: 'brand', issuer: '青野咖啡', theme: '星夜' })],
@@ -52,7 +52,7 @@ test('C1 九类新收录场景全部通过云端复算、受信事务与独立�
     { key: '官宣未定档预告', title: '三全 × 喜羊羊与灰太狼 联名预告',
       body: '三全发布与喜羊羊与灰太狼的联名预告，将推出联名汤圆，尚未定档。',
       scenes: [sc({ brand: '三全', ip: '喜羊羊与灰太狼', issuer: '三全', announcement: 'claimed' })],
-      expect: { brand: '三全', ip_name: '喜羊羊与灰太狼', collab_type: 'collab', parties: [['三全', 'brand'], ['喜羊羊与灰太狼', 'ip']] } },
+      expect: { brand: '三全', ip_name: '喜羊羊与灰太狼', collab_type: 'collab', phase: 'upcoming', parties: [['三全', 'brand'], ['喜羊羊与灰太狼', 'ip']] } },
     { key: '商品图片日期全缺且市场unknown', title: '灯塔茶社 × 雨城 联名官宣',
       body: '灯塔茶社与雨城正式官宣联名合作，具体商品尚未公布。',
       scenes: [sc({ brand: '灯塔茶社', ip: '雨城', issuer: '灯塔茶社', announcement: 'claimed' })],
@@ -82,7 +82,7 @@ test('C1 九类新收录场景全部通过云端复算、受信事务与独立�
     assert.ok(row, c.key)
     assert.deepEqual([row.brand, row.ip_name, row.collab_type], [c.expect.brand, c.expect.ip_name, c.expect.collab_type], c.key)
     assert.deepEqual([row.region, row.start_date, row.end_date, row.image_url, row.product, row.phase, row.date_source],
-      ['unknown', null, null, null, null, null, null], c.key)
+      ['unknown', null, null, null, null, c.expect.phase ?? null, null], c.key)
     assert.deepEqual(done.independent.relations.collab_participants.filter(p => p.collab_id === row.id)
       .map(p => [p.original_name, p.role]).sort(), [...c.expect.parties].sort(), c.key)
     assert.equal(done.independent.relations.collab_sources.filter(s => s.collab_id === row.id).length, 1, c.key)

@@ -78,6 +78,9 @@ const SALES_REPORT = /成绩单|销量|狂卖|热销|售出|卖爆|销售额|业
 const PRICE_NUMBER = /(?:售价|定价|价格|首发价|预售价)[^。；]{0,8}?\d|\d[\d,.]*\s*(?:元|日元|美元|港币|新台币)|[¥￥$]\s*\d/
 const PROMO_ROUNDUP = /双十一|双11|双十二|618|大促|年货节|速览|好物节|活动汇总|促销活动|限时抢购|买.{0,4}抽|抽京豆/
 const UNBOXING = /开箱|测评|实测|上手|体验评测/
+// 以搞笑演示、玩梗或媒体评论为主体的稿子：顺带展示联动服装/DLC 不能替代正式发布依据。
+const GAME_COMMENTARY = /出戏|玩梗|调侃|吐槽|搞笑|笑死|整活|恶搞|离谱|演结局|神似|撞脸|像极了|玩家看着|网友调侃|视频欣赏/
+const VIDEO_DEMO = /视频欣赏|发布了一段[^。；]{0,12}视频|一段[^。；]{0,12}视频|演示视频|片段展示|造型|发型/
 
 function partyActive(name, core) {
   const raw = cleanText(name)
@@ -250,7 +253,15 @@ function analyzeScene({ ref, item, scene, admissionItem, ctx }) {
 
   if (licensed) return result('PASS', 'licensed-release', '已核实授权主体和发布内容')
   if (experience) return result('PASS', 'themed-experience', '已核实主题及可参与的现场体验')
-  if (game && published) return result('PASS', 'game-collab', '已公布游戏联动内容')
+  if (game && published) {
+    // 标题或正文以搞笑演示、玩梗、视频片段/造型展示为主，联动内容只是顺带提及或调侃素材。
+    if (GAME_COMMENTARY.test(title) || GAME_COMMENTARY.test(core) && VIDEO_DEMO.test(`${title} ${core} ${item?.body ?? ''}`))
+      return result('HOLD', 'game-commentary', '搞笑演示或媒体评论稿，联动内容仅作视频/造型展示或顺带提及，待补正式发布依据')
+    // 游戏联动须落到具体作品或角色；只有发行公司/品牌名无法核对合作作品，不能据此签发。
+    if (!parties.some(p => ['ip', 'character'].includes(p.role)))
+      return result('HOLD', 'game-subject-missing', '游戏联动缺少作品或角色主体，仅列出品方或合作品牌，待核对具体合作作品与内容')
+    return result('PASS', 'game-collab', '已公布游戏联动内容')
+  }
   if (!offering && CO_BRANDED_SPACE.test(core) && JOINT_NAME.test(core))
     return result('PASS', 'co-branded-space', '双方共同开设/呈现的线下联名空间（主题门店/概念空间）')
   if ((offering && joint) || exclusive) return result('PASS', 'verified-offering', '已核实联名商品、周边或专属权益')

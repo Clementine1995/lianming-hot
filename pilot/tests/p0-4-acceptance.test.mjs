@@ -98,19 +98,19 @@ test('P0-4.1 正例：纯游戏联动、赛季/角色/玩法/皮肤/道具/DLC�
     { key: 'game-pure', title: '王者荣耀官宣与喜羊羊与灰太狼联动',
       body: '王者荣耀官宣与喜羊羊与灰太狼联动，游戏内上线限定皮肤和道具。',
       scenes: [sc({ brand: '王者荣耀', ip: '喜羊羊与灰太狼', roleBrand: 'ip', issuer: '王者荣耀', announcement: 'claimed' })],
-      expect: { brand: null, ip_name: '王者荣耀', collab_type: 'collab', parties: [['王者荣耀', 'ip'], ['喜羊羊与灰太狼', 'ip']] } },
+      expect: { brand: '王者荣耀', ip_name: '喜羊羊与灰太狼', collab_type: 'collab', parties: [['王者荣耀', 'ip'], ['喜羊羊与灰太狼', 'ip']] } },
     { key: 'game-season', title: '火炬之光无限携手刺客信条联动赛季定档',
       body: '火炬之光：无限携手刺客信条，首个联动赛季正式定档，新增游戏内玩法。',
       scenes: [sc({ brand: '火炬之光：无限', ip: '刺客信条', roleBrand: 'ip', issuer: '火炬之光：无限', announcement: 'claimed' })],
-      expect: { brand: null, ip_name: '火炬之光：无限', collab_type: 'collab', parties: [['火炬之光：无限', 'ip'], ['刺客信条', 'ip']] } },
+      expect: { brand: '火炬之光：无限', ip_name: '刺客信条', collab_type: 'collab', parties: [['火炬之光：无限', 'ip'], ['刺客信条', 'ip']] } },
     { key: 'game-character-dlc', title: '月影官宣星屿城联动限定角色与DLC',
       body: '月影官宣与星屿城联动，推出联动限定角色与DLC内容。',
       scenes: [sc({ brand: '月影', ip: '星屿城', roleBrand: 'ip', issuer: '月影', announcement: 'claimed' })],
-      expect: { brand: null, ip_name: '月影', collab_type: 'collab', parties: [['月影', 'ip'], ['星屿城', 'ip']] } },
+      expect: { brand: '月影', ip_name: '星屿城', collab_type: 'collab', parties: [['月影', 'ip'], ['星屿城', 'ip']] } },
     { key: 'game-add', title: '星轨计划与雾都物语合作新增联动玩法',
       body: '星轨计划与雾都物语合作，游戏内新增联动玩法与限定角色。',
       scenes: [sc({ brand: '星轨计划', ip: '雾都物语', roleBrand: 'ip', issuer: '星轨计划', announcement: 'claimed' })],
-      expect: { brand: null, ip_name: '星轨计划', collab_type: 'collab', parties: [['星轨计划', 'ip'], ['雾都物语', 'ip']] } },
+      expect: { brand: '星轨计划', ip_name: '雾都物语', collab_type: 'collab', parties: [['星轨计划', 'ip'], ['雾都物语', 'ip']] } },
     { key: 'popup', title: 'Off-White 携手 JISOO 举办游园主题快闪',
       body: 'Off-White 携手 JISOO 举办以游园为主题的快闪店，开放预约，游客可互动打卡。',
       scenes: [sc({ brand: 'Off-White', ip: 'JISOO', issuer: 'Off-White', announcement: 'reported' })],
@@ -241,7 +241,7 @@ test('P0-4.2 非必要字段单独或同时缺失：基础记录照常写入，�
     { key: 'all-missing', title: '三全 × 喜羊羊与灰太狼 联名预告',
       body: '三全发布与喜羊羊与灰太狼的联名预告，将推出联名汤圆，尚未定档。',
       scene: sc({ brand: '三全', ip: '喜羊羊与灰太狼', issuer: '三全', announcement: 'claimed' }),
-      expect: { brand: '三全', ip_name: '喜羊羊与灰太狼', region: 'unknown', start: null, end: null } },
+      expect: { brand: '三全', ip_name: '喜羊羊与灰太狼', region: 'unknown', start: null, end: null, phase: 'upcoming' } },
     { key: 'no-product', title: '灯塔茶社 × 雨城 联名官宣',
       body: '灯塔茶社与雨城正式官宣联名合作，具体商品尚未公布。',
       scene: sc({ brand: '灯塔茶社', ip: '雨城', issuer: '灯塔茶社', announcement: 'claimed' }),
@@ -295,7 +295,7 @@ test('P0-4.2 非必要字段单独或同时缺失：基础记录照常写入，�
     assert.deepEqual([row.brand, row.ip_name, row.region, row.start_date, row.end_date],
       [c.expect.brand, c.expect.ip_name, c.expect.region, c.expect.start, c.expect.end], c.key)
     assert.deepEqual([row.image_url, row.phase, row.date_source, row.product],
-      [null, null, null, null], c.key)
+      [null, c.expect.phase ?? null, null, null], c.key)
     // 未定档（含模型只给出待核日期）不进入日历，不写入人工未确认日期。
     assert.equal(statusFor({ ...row, date: row.pub_date }, DAY).events.length, 0, c.key)
     // 缺攻略信息：新记录不生成详情/攻略行。
@@ -852,13 +852,13 @@ const source = { sourceId: 'socialbeta-index', docs: specs, read, collect: opts 
   const byTail = tail => added.find(r => r.url.endsWith(tail))
   const game = byTail('/88001')
   assert.deepEqual([game.brand, game.ip_name, game.collab_type, game.region, game.start_date, game.end_date, game.image_url],
-    [null, '王者荣耀', 'collab', 'unknown', null, null, null])
+    ['王者荣耀', '喜羊羊与灰太狼', 'collab', 'unknown', null, null, null])
   assert.deepEqual(after.relations.collab_participants.filter(p => p.collab_id === game.id).map(p => [p.original_name, p.role]).sort(),
     [['喜羊羊与灰太狼', 'ip'], ['王者荣耀', 'ip']])
   assert.equal(statusFor({ ...game, date: game.pub_date }, DAY).events.length, 0)
   const undated = byTail('/88003')
   assert.deepEqual([undated.brand, undated.ip_name, undated.region, undated.product, undated.start_date, undated.end_date,
-    undated.phase, undated.date_source, undated.image_url], ['三全', '喜羊羊与灰太狼', 'unknown', null, null, null, null, null, null])
+    undated.phase, undated.date_source, undated.image_url], ['三全', '喜羊羊与灰太狼', 'unknown', null, null, null, 'upcoming', null, null])
   assert.equal(statusFor({ ...undated, date: undated.pub_date }, DAY).events.length, 0)
   assert.equal(after.details.some(d => d.collab_id === undated.id), false)
   const official = byTail('/10.html')
