@@ -195,6 +195,7 @@ export function collectionSummary(batchId, files, { mode, now = Date.now(), erro
     archived: rs?.archived, waitingByStage: rs?.waitingByStage, waitingUrls: rs?.waitingUrls, modelDeferred: rs?.modelDeferred,
     title: rs?.title ?? null, body: rs?.body ?? null, recheck: rs?.recheck ?? null, waiting: rs?.waiting ?? null,
     bySource: rs?.bySource ?? [], items: (recognition.items ?? []).length,
+    unwired: rs?.unwired ?? [],
   } : unfinished ?? { applicable: false, reason: '模型关闭，免费路径' }
   const cost = computeCost(recognition, modelOn, storage, daily, cloud, unfinished)
   const validStageResults = stage => {
@@ -289,6 +290,12 @@ export function writeCollectionSummary(storage, batch, { now = Date.now(), mode,
 }
 
 const mdCount = obj => obj && Object.keys(obj).length ? Object.entries(obj).map(([k, v]) => `${k} ${v}`).join('，') : '无'
+function unwiredNote(u) {
+  const detail=[u.listed+' 篇',u.recognizedElsewhere?`${u.recognizedElsewhere} 篇已由其他入口识别`:'',
+    u.withBody?`${u.withBody} 篇正文已在手`:'',u.bodyDisabled?`${u.bodyDisabled} 篇正文来源未授权`:'']
+    .filter(Boolean).join('，')
+  return `${u.sourceId} 缺 ${u.stages.join('/')||'无'}（${detail}）${u.config?`须在 ${u.config} 列入`:'改列正文来源'}`
+}
 export function renderSummaryMd(s) {
   const L = []
   L.push(`# 采集日报 · ${s.batch}`, '', `生成时间 ${s.generatedAt}　·　存储数字经独立复核（不直接采信 change-check）`, '')
@@ -329,6 +336,7 @@ export function renderSummaryMd(s) {
       + `\n- 正文：应识别 ${s.recognition.body?.eligible ?? '未知'}　已发 ${s.recognition.body?.sent ?? '未知'}　缓存 ${s.recognition.body?.cached ?? '未知'}　失败 ${s.recognition.body?.failed ?? '未知'}　延期 ${s.recognition.body?.deferred ?? '未知'}`
       + (s.recognition.recheck ? `\n- 二次解析（计入正文请求）：请求 ${s.recognition.recheck.calls}　通过 ${s.recognition.recheck.fresh}　缓存 ${s.recognition.recheck.cached}　失败 ${s.recognition.recheck.failed}　延期 ${s.recognition.recheck.deferred}　各阶段待续处理 ${s.recognition.waiting}` : '')
       + `\n- 按来源：${(s.recognition.bySource ?? []).map(b => `${b.sourceId} 列 ${b.listed}/标题发 ${b.title?.sent ?? 0}/正文发 ${b.body?.sent ?? 0}`).join('；') || '无'}`
+      + (s.recognition.unwired?.length ? '\n- 应启用未接通：'+s.recognition.unwired.map(unwiredNote).join('；') : '')
     : `- 不适用：${s.recognition.reason}`, '')
   if (progress.waitingByStage) L.push(
     `- ${progress.number ? '第 '+progress.number+' 轮结束时' : '识别冻结时'}，归档旧稿 ${progress.archived} 条，待续 ${progress.waiting} 项，涉及 ${progress.waitingUrls} 个网址`,

@@ -90,7 +90,7 @@ B9 正式批次必须先运行 `--recognize`。只有同版正文识别成功或
 
 **怎样确认是否经过 DeepSeek**　核对同批是否在 `--scan` 与首次 `--plan` 之间执行 `--recognize`。检查 `recognition.json` 的 `mode`、`items`、`excluded` 及两阶段状态。`mock` 表示模拟，`deepseek` 模式还要看实际发送或有效缓存。缓存命中时可以零请求。没有记录时先查入口与日志，不能算作模型判定无合作。[旧版基础新增模板](WORKBUDDY-ACTIVE.md)只有规划后的可选 `--live` 攻略步骤，未调用 `--recognize`。已保存任务需另看实际回执。
 
-**配置的含义**　真实调用前核对本次材料范围和费用授权。私有 `pilot/local/deepseek.json` 的 `collect` 为开关，`recognition.titles` 与 `recognition.bodies` 分别列出入口 ID。下例仅覆盖 SocialBeta 总索引，`bodies: []` 表示只识别标题。各来源单独列入相应阶段，账号角色和证据用途仍由本地程序核实。
+**配置的含义**　真实调用前核对本次材料范围和费用授权。私有 `pilot/local/deepseek.json` 的 `collect` 为开关，`recognition.titles` 与 `recognition.bodies` 分别列出入口 ID。两阶段按入口独立授权，`bodies: []` 表示只识别标题。**入口在 `sources.json` 里已适配、却没同时列入这两个数组，等于该入口当天已读到的正文全部不参与识别**：三日审核里 `socialbeta-scenes` 的 52 篇全部如此。识别完成后核对 `recognition.json` 的 `summary.unwired`，日报会单列「应启用未接通」的入口、涉及篇数、已有正文篇数和要改的配置键；缺项为 0 才算接通。各来源单独列入相应阶段，账号角色和证据用途仍由本地程序核实。
 
 | 识别入口 | 当日核读与证据用途 |
 |---|---|
@@ -105,7 +105,7 @@ B9 正式批次必须先运行 `--recognize`。只有同版正文识别成功或
 ```json
 {
   "collect": true,
-  "recognition": {"titles":["socialbeta-index"], "bodies":["socialbeta-index"]},
+  "recognition": {"titles":["socialbeta-index","socialbeta-scenes"], "bodies":["socialbeta-index","socialbeta-scenes"]},
   "perRunLimit": 2,
   "dailyCapMicros": 1000000
 }
@@ -114,7 +114,7 @@ B9 正式批次必须先运行 `--recognize`。只有同版正文识别成功或
 在当天原生扫描后、首次冻结前显式运行 `node pilot/daily.mjs --recognize --batch <批次号> --max-calls 2`。此命令会调用模型，2 是示例请求上限，一组标题占一次。常规标题每组最多 5 篇，长标题缩组。先按 B2 排档，再在档内识别标题、核读有合作可能的正文。先复用扫描取得的当日完整正文，漏掉的原稿用同一解析器补读。扫描时指定的 `--limit` 同时约束补读总量。默认仍按 100 篇连续扫描，不限总篇数。
 
 - 先看 `discovery.json` 各源的 `listed` 和 `titles.json`。旧 `raw` 数可能已筛选或拆成多条小节。再看 `recognition.json` 的 `summary.bySource`，其中 `restricted` 包含受限或无可用标题，`missed` 包含未接入和未配置的目标。掉榜续读和补读时发现的官网另计入本轮清单。具体去向见 `excluded`、`items` 及 `waiting`。
-- `summary.title.coverage` 按可观察的公开标题去重，以有效新结果和有效缓存为分子，未配置、未适配、失败、延期仍在分母。跨入口重复文档全批只算一次，分源数不能直接累加。`summary.incomplete=true` 表示列表有缺口，总体分母未知。分母为零时覆盖率为 null，关闭时不适用。正文单列 `summary.body`，拒发项不算成功。多场的 `fragmentId` 为 s 加首句编号，跨场引用待核。
+- `summary.title.coverage` 按可观察的公开标题去重，以有效新结果和有效缓存为分子，未配置、未适配、失败、延期仍在分母。跨入口重复文档全批只算一次，分源数不能直接累加。识别缓存键已不含入口 ID，同一篇换栏目再发现不会重复计费，因此**各入口统计会重叠**：一篇由总索引先付费、后被消费场景列出的，只记在实际发送或命中缓存的那个入口上，消费场景当天可能显示零请求却仍有覆盖。要判断某入口是否有独立贡献，须按「相同输入对比有无该入口」单独评测，本阶段不做来源贡献分析。`summary.incomplete=true` 表示列表有缺口，总体分母未知。分母为零时覆盖率为 null，关闭时不适用。正文单列 `summary.body`，拒发项不算成功。多场的 `fragmentId` 为 s 加首句编号，跨场引用待核。
 - 原稿、原队列和基线不覆盖。识别后按 `recognition-queue.json` 的同批版本独立核实 `checks.json` 与封面，随后用原 `--plan`。前置识别已接管的正文在 `--live` 不会按攻略用途重发。
 - **识别后的准入**　有合规正文结果时，依据模型给出的合作状态、角色、市场及事件逐项核对。市场未知不按配送地或标题补齐。保留声明发布者、同场引文和版本，原始身份等级不变。授权识别账号或官网不会开放通用攻略付费入口。
 - 当天核实的一手官宣有相符的双方和市场时，可先建预告，商品、价格和日期留空。适配媒体的基础报道还要有合作方宣布依据和具体商品或发布节点的原句，允许跨句。核验来源、时效、查重及审批仍独立执行。旧稿只有未核节点或错场日期时待核。主表日期须与独立核实的同场节点、明确年月日和原句相符，日历仍须另审。

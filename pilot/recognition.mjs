@@ -9,11 +9,11 @@ import {extractPeriod} from '../src/period.js'
 import {sourceOf} from './intake.mjs'
 import {assemble,articleKey,articleReader,privateText,linkedTitle} from './discover.mjs'
 import {owner} from './publishers.mjs'
-import {inactive,participantIssue,reportSourceGrade} from './admission.mjs'
+import {collaboration,inactive,participantIssue,reportSourceGrade} from './admission.mjs'
 import {callLimit,complete,loadLedger} from './ledger.mjs'
 import {day,hash,revision,shanghai} from './store.mjs'
 import {ageDays,orderCandidates,priorityOf} from './scheduling.mjs'
-import {bindResult,bodyInput,makeRequest,protocol,recognitionKey} from './recognition-protocol.mjs'
+import {bindResult,bodyInput,legacyRecognitionKey,makeRequest,protocol,recognitionKey} from './recognition-protocol.mjs'
 
 const catalog=JSON.parse(readFileSync(new URL('../sources.json',import.meta.url)))
 const sources=new Map(catalog.sources.map(s=>[s.id,s]))
@@ -221,7 +221,7 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
     if (!d || d.unavailable) continue
     rows.push({url:w.url,sourceId:w.sourceId,title:d.title,date:d.date,since:w.since})
   }
-  const targets=new Set(),inventory=[]
+  const targets=new Set(),inventory=[],scanned=new Map()
   function register() {
     const start=items.length
     for (const row of rows.splice(0)) registerTitle(row)
@@ -244,10 +244,16 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
     const restricted=row.reason || row.public===false || privateText(title) || !title.trim() || title.length>300
     const identity=row.target || (!restricted && hash([articleKey(url),title]))
     if (identity) targets.add(identity)
-    const enabled=!restricted && permitted(row,scope.titles)
+    const fits=!restricted && adapted(row)
+    const enabled=fits && Array.isArray(scope.titles) && scope.titles.includes(sourceId)
     inventory.push({sourceId,identity,enabled})
+    // 已适配且当日有可用标题的入口，无论本轮是否授权，都留下应启用未启用的对账依据。
+    if (fits) {
+      if (!scanned.has(sourceId)) scanned.set(sourceId,new Set())
+      scanned.get(sourceId).add(articleKey(url))
+    }
     if (!enabled) {
-      const reason=row.reason || (restricted?'非公开、无标题、过长或敏感':!adapted(row)?'来源或单篇路径未适配':'标题来源未启用')
+      const reason=row.reason || (restricted?'非公开、无标题、过长或敏感':!fits?'来源或单篇路径未适配':'标题来源未启用')
       excluded.push({sourceId,url,reason,target:identity||undefined})
       return
     }
@@ -272,6 +278,14 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
   let pending=register()
   const used=Object.values(ledger).filter(r=>r.recognition?.batch===batch).length
   let left=Math.max(0,callLimit(config,maxCalls)-used)
+  // 新键未命中时按改造前的旧键再查一次，兼容已结算的历史账本。命中返回的是原请求记录里的键，
+  // 账本本身只读不写，requestId 与结算信息保持原样可追溯。
+  const resolveKey=(source,stage,inputHash,versions,item)=>{
+    const fresh=recognitionKey(mode,articleKey(item.url),stage,inputHash,versions,source)
+    if (index.has(fresh)) return fresh
+    const old=legacyRecognitionKey(mode,articleKey(item.url),stage,inputHash,versions,source)
+    return index.has(old)?old:fresh
+  }
   async function stageRun(stage,group,repair=false) {
     const phase=repair?'recheck':stage
     const due=[],parts=[]
@@ -283,7 +297,7 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
       const focus=repair && repairFocus(d,reason)
       const recheck=focus?reason+'。'+focus:reason
       const key=repair?hash([item.firstBody.key,versions.recheck,...(focus?[recheck]:[])]):
-        recognitionKey(mode,articleKey(item.url),stage,inputHash,versions,stage==='body'?d:item)
+        resolveKey(stage==='body'?d:item,stage,inputHash,versions,item)
       const part={key,input,recheck,docId:item.docId,item,cached:index.has(key),stage,schema:versions.schema}
       item[stage]={key,inputHash}
       parts.push(part)
@@ -427,16 +441,30 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
     for (const item of group) item.region??=item.title.results?.[0]?.market
     for (const item of orderCandidates(group,today)) {
       const result=item.title.results?.[0],title=item.listTitle
-      const existing=docs.get(articleKey(item.url))??originals.get(articleKey(item.url))
+      const id=articleKey(item.url),waiting=prior.get(id)
+      // 分得清「取得有效正文 / 读取失败 / 本轮没读」：obtain 会把失败稿也写进 docs，
+      // 所以不能只看这条在不在 docs 里。上一轮排队读正文的稿件先补读一次再判。
+      const stateOf=d=>!d?'absent':d.unavailable?'failed':'ready'
+      const current=()=>docs.get(id)??originals.get(id)
+      let existing=current(),state=stateOf(existing)
+      if (state!=='ready' && waiting?.stage==='body') state=stateOf(existing=await obtain({...item,title})??current())
       // 仅在模型排除合作或失败时找相反线索，供决定是否补读；不能用它认定或否决正文。
+      // 正文线索取 isCollab 与准入合作词表的并集：新增口径只放宽拦截，不能让原有线索变窄。
       const clue=(!result || result.type==='non_collab') && (item.existing || item.changed || existing?.brand ||
         item.image_url || existing?.notice || ['digest','qq-weekly'].includes(sources.get(item.sourceId)?.type) ||
-        /[?？]/.test(title) || isCollab(title) || inactive(title) || isCollab(existing?.body) || /官宣(?![^。！？\n]{0,32}出任(?:品牌)?代言人)|联手|携手|联合推出|主题快闪/.test(existing?.body) || inactive(existing?.body))
+        /[?？]/.test(title) || isCollab(title) || inactive(title) || isCollab(existing?.body) ||
+        collaboration.test(existing?.body??'') ||
+        /官宣(?![^。！？\n]{0,32}出任(?:品牌)?代言人)|联手|携手|联合推出|主题快闪/.test(existing?.body) || inactive(existing?.body))
       // 已付费的坏标题结果仍是失败。若有独立线索，只继续正文，不重发或补签标题。
       if (!result && !(item.title.status==='failed' && clue) ||
           result?.type==='non_collab' && !result.needsBody && !clue && !result.participants.length &&
           result.announcement!=='withdrawn') {
-        item.body={status:'skipped',reason:result?'明确无关，无相反线索':'待标题识别完成'}
+        if (state!=='ready' && waiting?.stage==='body') {
+          // 没有当日有效原文时不能结清：读取失败不是「无合作事实」，待办按原等待时间续办。
+          item.body={status:'deferred',reason:existing?.failure||'未取得当日原文，待重读',
+            resume:'下一轮重新核读原文',carried:true}
+          remaining.push(waiting)
+        } else item.body={status:'skipped',reason:result?'明确无关，无相反线索':'待标题识别完成'}
         continue
       }
       item.trigger=!result?'标题失败，保留独立线索':result.type==='non_collab'?'存在相反线索或建议核读':result.type
@@ -493,6 +521,36 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
     if (item && !remaining.some(w=>w.url===item.url)) remaining.push(todo(item,'search',search.reason))
   }
   remaining.push(...unseen.values())
+  // 逐篇的「标题来源未启用」里混着同一篇已被别的入口识别的情况。只有拿到可用正文结果才算已识别，
+  // 标题有结果、正文延期或失败的仍算缺口，否则日报会把漏说成已覆盖。
+  const bodyDone=new Map()
+  for (const registered of items.filter(i=>!i.archived)) {
+    if (!['recognized','cached'].includes(registered.body?.status)) continue
+    const id=articleKey(registered.url)
+    if (!bodyDone.has(id)) bodyDone.set(id,new Set())
+    bodyDone.get(id).add(registered.sourceId)
+  }
+  for (const row of excluded) if (row.reason==='标题来源未启用' &&
+      [...bodyDone.get(articleKey(row.url))??[]].some(s=>s!==row.sourceId)) row.alsoRecognized=true
+  const bodyGaps=new Map()
+  for (const i of items) if (i.body?.disabled) {
+    if (!bodyGaps.has(i.sourceId)) bodyGaps.set(i.sourceId,new Set())
+    bodyGaps.get(i.sourceId).add(articleKey(i.url))
+  }
+  const stageKey={titles:'recognition.titles',bodies:'recognition.bodies'}
+  const unwired=[]
+  for (const [sourceId,urls] of scanned) {
+    // stages 只报真正没列入的数组；正文实际来源没授权另计 bodyDisabled，不谎报缺失键。
+    const stages=[...(scope.titles.includes(sourceId)?[]:['titles']),
+      ...((scope.bodies??[]).includes(sourceId)?[]:['bodies'])]
+    if (stages.length || bodyGaps.has(sourceId)) {
+      const lost=[...urls].filter(u=>!bodyDone.has(u))
+      unwired.push({sourceId,stages,config:stages.map(s=>stageKey[s]).join(', '),listed:urls.size,
+        recognizedElsewhere:[...urls].filter(u=>[...bodyDone.get(u)??[]].some(s=>s!==sourceId)).length,
+        bodyDisabled:[...(bodyGaps.get(sourceId)??[])].length,
+        withBody:lost.filter(u=>docs.get(u)?.body && !docs.get(u).unavailable).length})
+    }
+  }
   const bySource=[]
   for (const sourceId of new Set([...scans.map(s=>s.id),...inventory.map(t=>t.sourceId)])) {
     const records=inventory.filter(r=>r.sourceId===sourceId),ids=new Set(records.map(r=>r.identity).filter(Boolean))
@@ -505,7 +563,7 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
     bySource.push({sourceId,listed:records.length,restricted:records.filter(r=>!r.identity).length,
       missed:ids.size-group.length,title,body:stats(group,'body'),recheck:stats(group,'recheck'),failures,error:scan?.error,incomplete})
   }
-  const summary={listed:inventory.length,bySource,searches,incomplete:bySource.some(s=>s.incomplete),
+  const summary={listed:inventory.length,bySource,searches,unwired,incomplete:bySource.some(s=>s.incomplete),
     archived:items.filter(i=>i.archived).length+excluded.filter(i=>i.reason===archiveReason).length,
     waitingByStage:Object.fromEntries(Object.entries(Object.groupBy(remaining,w=>w.stage)).map(([k,v])=>[k,v.length])),
     waitingUrls:new Set(remaining.map(w=>articleKey(w.url))).size,modelDeferred,

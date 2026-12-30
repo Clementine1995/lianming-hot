@@ -60,8 +60,15 @@ export function protocol({model='deepseek-flash',schema=SCHEMA_VERSION,title=pro
   return {model,schema,title:hash(title),body:hash(body),recheck:hash(recheckPrompt)}
 }
 
-// 账号换主体、变更原帖或原稿来源时不能套用旧响应。核读时刻与评分标签不参与缓存键。
+// 账号换主体、变更原帖或跟进来源时不能套用旧响应。核读时刻与评分标签不参与缓存键。
+// 同一篇文章换一个已适配栏目再次发现，正文与标题逐字未变时属于同一份材料，不得重复计费。
 export function recognitionKey(mode,url,stage,inputHash,versions,source) {
+  return hash([mode,url,stage,inputHash,versions.model,versions.schema,versions[stage],
+    source.accountId,source.mediaDigest,source.identity?.author,source.via])
+}
+// 只用于读取本轮改造前已结算的账本：旧键多带一个 sourceId。命中后仍按原 requestId 复用，
+// 不回填、不覆盖历史请求。材料与协议一致已由 inputHash 和 versions 逐项约束。
+export function legacyRecognitionKey(mode,url,stage,inputHash,versions,source) {
   return hash([mode,url,stage,inputHash,versions.model,versions.schema,versions[stage],
     source.sourceId,source.accountId,source.mediaDigest,source.identity?.author,source.via])
 }
