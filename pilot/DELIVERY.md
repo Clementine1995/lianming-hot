@@ -1,6 +1,6 @@
 # 同批攻略和日历交付
 
-仅供已授权的受信审核者使用。日常操作统一按 [日采手册](DAILY.md)，扩展应用仍按 [A6](../guide/RELEASE.md) 独立放行。首次生成计划可能读取公开原文并实测封面。下方命令不发起模型请求或写云库。使用项目根目录的 Node 24，Windows 可用 `& "D:\Program Files\nodejs\node.exe"` 代替下方的 `node`。
+仅供已授权的受信审核者使用。日常操作统一按 [日采手册](DAILY.md)，扩展应用仍按 [A6](../guide/RELEASE.md) 独立放行。首次生成计划可能读取公开原文并实测封面。下方命令不发起模型请求或写云库。使用 Node 24 绝对路径（由 `workbuddy-daily.cmd` 解析：首选 `D:\Program Files\nodejs\node.exe`，缺失时回退 `LM_NODE24`、`%NVM_SYMLINK%\node.exe`、`%NVM_HOME%\v24*`），Windows 可用 `& "D:\Program Files\nvm\v24.16.0\node.exe"` 代替下方的 `node`；PATH 上的 node 可能是 v22，缺 `RegExp.escape` 会直接崩。
 
 ## 1. 复读本批
 

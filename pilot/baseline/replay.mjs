@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import {registerHooks} from 'node:module'
 import assert from 'node:assert/strict'
 import {isDeepStrictEqual} from 'node:util'
-import {batches,reader,result,runFile,save,read,sha,article,root,dependencyMatches,widenRecognition} from './files.mjs'
+import {batches,reader,result,runFile,save,read,sha,article,root,dependencyMatches,widenRecognition,recognitionSummary} from './files.mjs'
 import path from 'node:path'
 // Replace only external article/ledger I/O and add the request-proof check at the recognition boundary.
 registerHooks({resolve(spec,ctx,next){
@@ -28,10 +28,8 @@ const get=reader(),initial=get('input/initial.json'),config=get('input/config.js
 const at=process.argv.indexOf('--recognize'),widen=at<0?[]:String(process.argv[at+1]??'').split(',')
 assert(!widen.length||process.argv[at+1]&&widen.every(Boolean),'--recognize 需要逗号分隔的入口编号')
 assert(!widen.length||process.argv.includes('--candidate'),'补做识别只用于 --candidate 对照运行')
-const material=Object.fromEntries(widen.map(sourceId=>[sourceId,{
-  listed:batches.reduce((n,b)=>n+get('input/'+b+'/titles.json').filter(t=>t.sourceId===sourceId).length,0),
-  withBody:batches.reduce((n,b)=>n+get('input/'+b+'/raw.json').items.filter(d=>d.sourceId===sourceId&&d.body&&!d.unavailable).length,0)}]))
-const {config:runConfig,override:recognitionOverride}=widenRecognition(config,widen,material)
+const runConfig=widenRecognition(config,widen)
+const material=Object.fromEntries(widen.map(id=>[id,{listed:0,withBody:0}]))
 checkCollection(initial)
 const manifest=read(result('baseline-manifest'))
 const changes=[]
@@ -79,6 +77,11 @@ try{
   for(const batch of batches){
     const source=k=>get('input/'+batch+'/'+k+'.json')
     const raw=source('raw'),coverage=source('discovery'),titles=source('titles')
+    // 只用本日已读原件，不能预读后续批次，也不能把 repeat 的复算计入收稿数。
+    for(const [id,counts] of Object.entries(material)){
+      counts.listed+=titles.filter(t=>t.sourceId===id).length
+      counts.withBody+=raw.items.filter(d=>d.sourceId===id&&d.body&&!d.unavailable).length
+    }
     const {cutoff}=source('time')
     const now=Date.parse(cutoff),before=await collectionSnapshot(db,now)
     await db.exec("ALTER TABLE collabs ALTER COLUMN created_at SET DEFAULT '"+new Date(now).toISOString()+"'::timestamptz")
@@ -137,6 +140,7 @@ try{
     }
     console.log(batch,mode,round.opened.length,'条当批结算回放',io.gaps.length,'项材料缺口',round.review.summary,writes)
   }
+  const recognitionOverride=recognitionSummary(widen,material)
   const final=await collectionSnapshot(db,Date.parse(rounds.at(-1).cutoff))
   const output={mode,revision:manifest.revision,
     ...(process.argv.includes('--candidate')?{baseRevision:manifest.revision,changedFiles:changes}:{}),

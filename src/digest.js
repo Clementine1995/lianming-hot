@@ -27,7 +27,8 @@ import { load } from 'cheerio'
 const BODY_SEL = ['.article-body', '.post_body', '.post_text', '.post_content', '#content']
 
 // 条目形态：`1. xxx` / `1、xxx` / `1）xxx`
-const ITEM_RE = /^(\d{1,2})\s*[.、．)）]\s*(.+)$/
+// 12.28、12.28起之类的独立日期行仍属上一条。
+const ITEM_RE = /^(\d{1,2})\s*(?:[.．](?!\d)|[、)）])\s*(.+)$/
 const BAR_RE = /[｜|]/
 // 联名连接符（与 collect.js 的 isCollab / split.js 的分隔符同口径）：
 // 乘号匹配排除 BOX/EXQUISITE 里的 X；& / ＆ 也是常见连接符（"哥斯拉&海雅玩具"）
@@ -115,7 +116,7 @@ function paragraphs(html) {
   let body = null
   for (const sel of BODY_SEL) {
     const el = $(sel).first()
-    if (el.length && el.text().trim().length > 200) {
+    if (el.length) {
       body = el
       break
     }
@@ -142,78 +143,191 @@ function paragraphs(html) {
  *      且序号是**跨小节全局连续**的（联名小节是 8、9，不是 1、2）；
  *   C. 11-23 期：行业分析体，`6. 趋势标题：正文`，小节里混着趋势/自有新品，
  *      只有个别是真联名 —— 靠「pair 必须含联名连接符」+ 下游实体质量闸筛掉。
+ *   D. 新版混合刊：条目竖线前只有品牌，合作对象、动作和商品分布在竖线后或后续段落；
+ *      同一小节里混排联名、普通新品、营销和促销。必须先按编号还原完整条目，再用全文判断合作。
  *
  * 边界靠**序号连续性**（首个号码为起点，之后必须逐一递增），遇到非条目段落即停。
  * @param {string} html
  * @param {{sectionRe?: RegExp, maxItems?: number}} [opts]
- * @returns {Array<{n: number, pair: string, desc: string, raw: string}>}
+ * @returns {Array<{n: number, pair: string, brand: string, partner: string, desc: string, raw: string, quote: string}>}
  */
-export function parseDigestSection(html, opts = {}) {
-  const sectionRe = opts.sectionRe || /联名/
-  const maxItems = opts.maxItems || 80
-  const ps = paragraphs(html)
-  // 定位小节标题：短段落 + 含「联名」+ 不含分隔竖线 + 本身不是编号条目
-  let head = -1
-  for (let i = 0; i < ps.length; i++) {
-    const t = ps[i]
-    if (t.length <= 16 && !BAR_RE.test(t) && !ITEM_RE.test(t) && sectionRe.test(t)) {
-      head = i
-      break
-    }
-  }
-  if (head < 0) return []
-  const out = []
-  let expect = null // 首个条目号码为起点（序号可能跨小节全局连续）
-  let seen = 0
-  for (let i = head + 1; i < ps.length && seen < maxItems; i++) {
-    const t = ps[i]
-    const m = t.match(ITEM_RE)
-    if (!m) {
-      // 小节结束的信号是**栏目序号标记**（独立成段的 "3"/"5"）或**下一个小节标题**（短段落），
-      // 不是「任意非条目段落」——分析体（形态 C）的条目正文就是后续长段落，
-      // 用「非条目即结束」会在第一条就断掉（实测漏掉 11-23 期的肯悦×听潮阁）。
-      if (seen && (/^\d{1,2}$/.test(t) || t.length <= 16)) break
-      continue
-    }
-    const num = +m[1]
-    if (expect === null) expect = num
-    else if (num !== expect) break // 序号不连续 = 越界到别的小节
-    expect++
-    seen++
-    const raw = m[2].trim()
-    let pair = raw
-    let desc = ''
-    const bar = raw.search(BAR_RE)
-    if (bar >= 0) {
-      pair = raw.slice(0, bar)
-      desc = raw.slice(bar + 1)
-    } else {
-      const colon = raw.search(/[：:]/)
-      if (colon >= 0) {
-        pair = raw.slice(0, colon)
-        desc = raw.slice(colon + 1)
-      } else {
-        // 形态 B：描述独立成段（「事件：…」）。下一段不是编号条目就取它当描述。
-        const nx = ps[i + 1] || ''
-        if (nx && !ITEM_RE.test(nx)) {
-          desc = nx.replace(/^(事件|关注点|背景|详情|点评)[：:]\s*/, '')
-          i++
+const GENERIC_SIDE = /^(?:品牌|IP|角色|形象|周边|限定|限定款|新品|新品系列|联名|联动|合作|联名款|联名系列|联名活动|联名新品|联名产品|联名营销|活动|系列|产品|商品|套餐|门店|市场|平台|消费者|用户|多个品牌|各大品牌|某品牌|合作伙伴|旗下品牌)$/i
+const GENERIC_PARTNER = /^(?:品牌|IP|角色|形象|周边|限定|新品|系列|产品|商品|套餐|活动|联名|联动|合作|消费者|用户|市场|门店|平台|会员|会员中心|积分|系统|小程序|多个品牌|各大品牌|某品牌|合作伙伴|旗下品牌|其他品牌|官方|公司|团队)$/i
+const NOISE_PARTNER = /会员中心|积分|优惠券|折扣|促销|满减|补贴|抽奖|赠品|补货|发放|领取|大促|双十一|双11|双十二|618|年货节/
+const CONNECTOR_ANY = /×|(?<![A-Za-z])[xX](?![A-Za-z])|[&＆]|携手|联手|联合|联动|联名|合作/
+
+function partnerEnd(text) {
+  const quoted = /^(?:《[^》]+》|“[^”]+”|「[^」]+」)/.exec(text)
+  return quoted ? quoted[0].length : text.search(/推出|发布|正式|官宣|宣布|联名|联动|合作|共同|打造|定制|开启|上线|上市|发售|开售|带来|呈现|展开|携手|联手|联合(?:开发|推出|设计)|发放|领取|享受|参与|提供|支持|成为|围绕|将于|\d{1,2}月\d{1,2}日|[，,；;：:、｜|。！？]/)
+}
+
+function validSides(text) {
+  const m = CONNECTOR_ANY.exec(text)
+  if (!m) return null
+  const left = text.slice(0, m.index).trim().replace(/^《|》$/g, '')
+  const rest = text.slice(m.index + m[0].length).trim()
+  const end = partnerEnd(rest)
+  const right = cleanPartner(end < 0 ? rest : rest.slice(0, end))
+  if (left.length < 2 || right.length < 2) return null
+  if (GENERIC_SIDE.test(left) || GENERIC_SIDE.test(right)) return null
+  if (NOISE_PARTNER.test(left) || !validPartner(right, left)) return null
+  const tail = end < 0 ? '' : rest.slice(end)
+  return { brand: left, partner: right, pair: text.slice(0, text.length - tail.length).trim(), tail }
+}
+
+// 「事件：」「关注点：」等是条目内部提示，不是下一个小节标题。
+const SUBHEAD_RE = /^(?:事件|关注点|背景|详情|点评|亮点|说明|备注|延伸阅读|相关阅读)[：:]/
+function isHeadingParagraph(t) {
+  if (!t || t.length > 18) return false
+  if (SUBHEAD_RE.test(t) || /^(?:与|和|跟|携手|联手|联合|[×xX&＆])$/.test(t)) return false
+  if (/^\d/.test(t)) return false
+  if (/\d{1,2}\s*[月日年]/.test(t)) return false
+  if (/[，。；;,！？!?]/.test(t)) return false
+  if (/(?:上线|发售|开售|推出|官宣|联名|联动|合作|上市|发布|开启|举行|举办|上新)/.test(t)) return false
+  return true
+}
+
+function cleanPartner(raw) {
+  let p = String(raw || '').trim()
+  // 只去掉明确的语篇前缀，不拆可能属于品牌/合作方名称本身的字（如「联合利华」「和府捞面」）。
+  p = p.replace(/^(?:近日|今日|正式|官宣|宣布|据悉|消息称|另有)[，,\s]*/u, '').trim()
+  // 「TOP TOY旗下潮玩IP堆堆」这类修饰语只保留具体合作对象。
+  const owned = /^.*?旗下(?:的)?(?:潮玩|动漫|影视|游戏|时尚)?(?:IP|角色|品牌|形象|作品)?[：:]?\s*(.+)$/i.exec(p)
+  if (owned && owned[1].trim().length >= 2) p = owned[1].trim()
+  // 「意大利Gelato大师Vetulio Bondi」这类身份前缀若后面仍有完整名称，取具体名称。
+  const titled = /^(?:著名|知名|人气|原创|独立|意大利|法国|日本|韩国|美国|英国|[^，。；]{0,8})?(?:潮玩|动画|游戏|时尚|虚拟)?(?:IP|品牌|设计师品牌|设计师|艺术家|大师|歌手|组合|演员|角色)[：:]?\s*(.+)$/i.exec(p)
+  if (titled && titled[1].trim().length >= 2) p = titled[1].trim()
+  p = p.replace(/的$/, '').replace(/^[「『“"《【（(](.+)[」』”"》】）)]$/, '$1').trim()
+  return p
+}
+
+function validPartner(p, brand) {
+  if (!p || p.length < 2 || p.length > 30) return false
+  if (GENERIC_PARTNER.test(p) || NOISE_PARTNER.test(p)) return false
+  if (/^(?:本次|此次|全新|首个|常规|新品|限定|研发|合作方|对象|推出|发布|开售|上线|款|杯套|周边|套餐|产品|商品)|(?:首款|新品|上新|上架)$|未公布|未官宣|尚未|并未/.test(p)) return false
+  const a = brand.replace(/\s/g, '').toLowerCase(), b = p.replace(/\s/g, '').toLowerCase()
+  return !!(a && b && a !== b)
+}
+
+/**
+ * 从还原后的整条文本里识别「品牌—合作方」关系。只接受原文明确写出的
+ * ×/x/&、携手/联手/联合/与/和/联名合作等关系，不从普通新品、促销或补货描述推断。
+ */
+function extractCollab(text, brandHint) {
+  const hint = String(brandHint || '').trim().replace(/^[｜|：:，,、\s]+|[｜|：:，,、\s]+$/g, '')
+  if (!hint || hint.length > 30 || GENERIC_PARTNER.test(hint)) return null
+  const brandVariants = [...new Set([hint, hint.replace(/[（(][^）)]*[）)]\s*$/g, '').trim(), hint.replace(/\s+/g, '')])]
+    .filter(b => b.length >= 2)
+  const joint = /联名|联动|合作|携手|联手|联合|共同(?:设计|打造|推出|开发)/
+  // 省略品牌时仅从本条描述或句首找关系词。空格和专名中的“的”都不是名称边界。
+  const sentences = text.replace(/(携手|联手|联合|联动|联名|与|和|跟|[×xX&＆]|旗下|IP)\n/g, '$1 ')
+    .split(/[。；！？\n]/).map(s => s.trim()).filter(Boolean)
+  for (const brand of brandVariants) {
+    for (const sentence of sentences) {
+      const at = sentence.indexOf(brand)
+      if (at > 0) {
+        const rev = /(?:^|[，,：:])\s*([^，,：:]{2,30}?)\s*(携手|联手|联合|与|和|跟)\s*$/.exec(sentence.slice(0, at))
+        if (rev && joint.test(sentence)) {
+          const partner = cleanPartner(rev[1])
+          if (validPartner(partner, brand)) return { brand, partner }
         }
       }
+      const right = (at < 0 ? sentence : sentence.slice(at + brand.length))
+        .replace(/^[，,：:\s]*(?:(?:官宣|宣布|正式|今日|近日|昨日|日前|双方|将|已|确认|再度|首度|首次|共同|\d{1,2}\s*月\s*\d{1,2}\s*日)[，,\s]*)*/, '')
+        .replace(/^(?:推出|发布|上线|发售)\s*(?=与|和|跟)/, '')
+      const marker = /^(?:[×&＆]|[xX](?![A-Za-z])|携手|联手|联合|联动|联名|合作|与|和|跟)/.exec(right)?.[0]
+      if (/^(与|和|跟)$/.test(marker) && !joint.test(right)) continue
+      const rest = right.slice(marker?.length ?? 0).trim()
+      const end = partnerEnd(rest)
+      // 没有前置连接词时，只接受“合作方名 + 联名/联动/合作”。
+      if (!marker && (end < 0 || !/^\s*的?(联名|联动|合作)/.test(rest.slice(end)))) continue
+      const partner = cleanPartner(end < 0 ? rest : rest.slice(0, end))
+      if (validPartner(partner, brand)) return { brand, partner }
     }
-    // 形态 C：条目正文还在后续段落里，并入描述（活动期常写在那儿）。
-    // 遇到下一个编号条目 / 栏目序号 / 短标题就停，最多并 3 段。
-    for (let k = i + 1, added = 0; k < ps.length && added < 3; k++) {
-      const nx = ps[k]
-      if (ITEM_RE.test(nx) || /^\d{1,2}$/.test(nx) || nx.length <= 16) break
-      desc += (desc ? ' ' : '') + nx
-      i = k
-      added++
-    }
-    pair = pair.trim()
-    // 只要真联名：pair 里必须有连接符。分析体小节里的趋势标题/自有新品没有，直接跳过。
-    if (!pair || !CONNECTOR_RE.test(pair)) continue
-    out.push({ n: num, pair, desc: desc.trim(), raw })
   }
-  return out
+  return null
+}
+
+function entryBoundary(t) {
+  if (!t) return true
+  if (ITEM_RE.test(t) || /^\d{1,2}$/.test(t)) return true
+  if (/^【[^】]*】/.test(t)) return true
+  return isHeadingParagraph(t)
+}
+
+export function parseDigestSection(html, opts = {}) {
+  return parseDigestParagraphs(paragraphs(html), opts)
+}
+
+export function parseDigestParagraphs(ps, opts = {}) {
+  const sectionRe = opts.sectionRe || /联名/
+  const maxItems = opts.maxItems || 80
+  const isHead = (t, i) => t.length <= 16 && !BAR_RE.test(t) && !ITEM_RE.test(t) && sectionRe.test(t) &&
+    !(i > 0 && /^\d/.test(t))
+  const out = []
+  let h = 0
+  while (h < ps.length && out.length < maxItems) {
+    const t = ps[h]
+    if (!isHead(t, h)) { h++; continue }
+    let expect = null, seen = 0
+    let i = h + 1
+    for (; i < ps.length && seen < maxItems; i++) {
+      const line = ps[i]
+      const m = line.match(ITEM_RE)
+      if (!m) {
+        // 小节结束：栏目序号标记（独立成段的 "3"/"5"）或下一个小节标题（短段落）。
+        if (seen && entryBoundary(line)) break
+        continue
+      }
+      const num = +m[1]
+      if (expect === null) expect = num
+      else if (num !== expect) break
+      expect++
+      seen++
+      const rawLine = m[2].trim()
+      const extras = []
+      let j = i + 1
+      for (; j < ps.length; j++) {
+        const nx = ps[j]
+        if (ITEM_RE.test(nx) || /^\d{1,2}$/.test(nx) || /^【|^一周(?:典型|大事件)/.test(nx)) break
+        if (isHeadingParagraph(nx)) {
+          // 段落内的短提示（如「新品预告」）后面仍在描述本条目时继续合并；
+          // 只有后面紧跟条目/栏目序号/下一个标题或结束时，才算进入下一节。
+          const after = ps[j + 1]
+          if (!after || ITEM_RE.test(after) || /^\d{1,2}$/.test(after) || /^【/.test(after) || isHeadingParagraph(after)) break
+        }
+        extras.push(nx)
+      }
+      i = j - 1
+      const cleanExtras = extras.map((x, idx) => idx === 0 ? x.replace(/^(事件|关注点|背景|详情|点评)[：:]\s*/, '') : x)
+      const quote = [rawLine, ...extras].filter(Boolean).join(' ')
+      const bar = rawLine.search(BAR_RE)
+      const split = bar >= 0 ? bar : rawLine.search(/[：:](?![^《》]*》)/)
+      const legacyPair = (split < 0 ? rawLine : rawLine.slice(0, split)).trim()
+      const lines = [split < 0 ? '' : rawLine.slice(split + 1).trim(), ...cleanExtras].filter(Boolean)
+      // 普通营销/促销表述不能因为出现「携手」就当成联名；须有明确的合作内容。
+      const marketing=/(?:会员日|会员活动|优惠|折扣|促销|满减|红包|补贴|抽奖|买一送一|第二杯|发放|积分翻倍|限时促销|恢复供应|补货|营销活动)/
+      const collabContent=/(?:联名|联动|跨界|限定联名|合作[，,]?(?:推出|款|系列|产品|活动|企划)|共同(?:推出|打造|设计|开发|创作))/
+      let pair = '', brand = '', partner = ''
+      const binary = validSides(legacyPair)
+      if (binary) {
+        pair = binary.pair
+        if (binary.tail) lines.unshift(binary.tail)
+        brand = binary.brand
+        partner = binary.partner
+      } else {
+        const found = extractCollab(lines.join('\n'), legacyPair)
+        if (!found) continue
+        pair = `${found.brand} × ${found.partner}`
+        brand = found.brand
+        partner = found.partner
+      }
+      if (!pair || !brand || !partner || brand === partner) continue
+      if (marketing.test(quote) && !collabContent.test(quote)) continue
+      out.push({ n: num, pair, brand, partner, desc: lines.join(' '), raw: rawLine, quote })
+    }
+    // 下一个小节标题（如果本身也含联名关键词）要在下一轮继续检查，不能跳过。
+    h = Math.max(h + 1, i)
+  }
+  return out.slice(0, maxItems)
 }

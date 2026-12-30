@@ -126,8 +126,8 @@ export function makeEvidence({input,review,calendar,admission,pool},ledger,now) 
 
 // B6 · 匹配与变更计划：消费准入结果与历史快照，输出可审核的 matches + changes。
 // 只做匹配与差异，不执行 SQL、不写库、不付费，支持冻结后独立重算。
-export function makeMatch({ input, admission, before }, now) {
-  const incoming = collectIncoming({ input, admission })
+export function makeMatch({ input, admission, before, checks }, now) {
+  const incoming = collectIncoming({ input, admission, before, checks })
   const { matches, changes } = planActivities(incoming, before, { now, batch: input?.batch })
   return { batch: input?.batch ?? null, matches, changes }
 }

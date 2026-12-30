@@ -117,7 +117,35 @@ export function ownsParty(scene,lines) {
   return p.refs?.some(n=>explicit.test(lines[n-1]?.replace(/\s/g,'')))
 }
 
-export const denied=text=>/(?<!未|没有|并未)否认(?:与[^。！？；]{1,30}?)?(?:合作|联名|联动)|(?<!未|没有|并未|不会)(?:并未|从未|没有|取消|终止|撤回)(?:与[^。！？；]{1,30}?)?(?:达成)?(?:合作|联名|联动)(?!款|商品|产品|周边|预售|抽奖|发售|直播)|(?:联名|合作|联动)(?:消息|传闻)?(?:不属实|系谣言|已取消|已撤回)/.test(text)
+// 撤回/取消的语义边界：整场撤回、局部权益取消、取消传言、否认取消、延期和售罄互不相同。
+export const denialOfCancellation=text=>typeof text==='string'&&(
+  /(?:辟谣|澄清)[^。！？；]{0,12}(?:取消|撤回|终止|撤销|中止)/.test(text) ||
+  /(?:取消|撤回|终止|撤销|中止)[^。！？；]{0,12}?(?:的)?(?:传言|传闻|消息|说法)?[^。！？；]{0,6}?(?:不实|不属实|系谣言|为谣言|是假的)/.test(text) ||
+  /(?:传言|传闻|消息|说法)[^。！？；]{0,10}?(?:取消|撤回|终止|撤销|中止)[^。！？；]{0,8}?(?:不实|不属实|系谣言|为谣言|是假的)/.test(text) ||
+  /否认[^。！？；]{0,12}?(?:取消|撤回|终止|撤销|中止)/.test(text))
+// 局部取消只影响抽奖/赠品/预约等附属权益，不视为整场合作撤回。
+export const localCancellation=text=>typeof text==='string'&&(
+  /[^。；，,！？\n]{0,24}(?:抽奖|抽選|赠品|抽选|抽签|预约|預約|预售|預售|优惠|福利|权益|打卡|互动|直播|门票|兑换|兌換|加价购|任务|活动票|小游戏|积分)[^。；，,！？\n]{0,10}?(?:已|已经|现已|正式|被|宣布|确认)?(?:取消|终止|中止|撤回|撤销)/.test(text) ||
+  /[^。；！？\n]{0,8}(?:取消|终止|中止|撤回|撤销)[^。；，,！？\n]{0,6}(?:抽奖|抽选|抽签|赠品|预约|预售|优惠|福利|权益|打卡|互动|直播|门票|兑换|加价购|任务|活动票|小游戏|积分)/.test(text))
+// 原文明示整场合作已取消/撤回/终止。
+export const withdrawsCollaboration=text=>{
+  if(typeof text!=='string'||!text) return false
+  if(denialOfCancellation(text)||localCancellation(text)) return false
+  for(const clause of text.split(/[。！？；;，,\n]/)){
+    if(!/(?:取消|撤回|终止|撤销|中止)/.test(clause)) continue
+    if(/(?:未|不会|没有|并未|尚未|不|否认|辟谣|网传|据传|传闻|传言|疑似|或将|可能|拟|计划|预计)[^。；]{0,10}(?:取消|撤回|终止|撤销|中止)/.test(clause)) continue
+    if(/(?:取消|撤回|终止|撤销|中止)[^。；]{0,8}(?:的)?(?:传言|传闻|消息|说法)/.test(clause)) continue
+    if(/(?:联名|合作|联动|企划|活动|公告)[^。；]{0,18}(?:已|已经|现已|正式|被|宣布|确认|全面)?(?:取消|撤回|终止|撤销|中止)/.test(clause)) return true
+  }
+  return false
+}
+export const denied=text=>{
+  if(typeof text!=='string'||!text) return false
+  if(denialOfCancellation(text)||localCancellation(text)) return false
+  if(/(?<!未|没有|并未)否认(?:与[^。！？；]{1,30}?)?(?:合作|联名|联动)|(?:联名|合作|联动)[^。；！？]{0,14}?(?:的)?(?:消息|传闻|传言|说法)[^。；！？]{0,6}?(?:不属实|不实|系谣言|为谣言|是假的)|(?:联名|合作|联动)[^。；！？]{0,8}?(?:不属实|系谣言|为谣言)/.test(text)) return true
+  if(/(?<!未|没有|并未|不会)(?:并未|从未|没有|取消|终止|撤回)(?:与[^。！？；]{1,30}?)?(?:达成)?(?:合作|联名|联动)(?!款|商品|产品|周边|预售|抽奖|发售|直播)/.test(text)) return true
+  return withdrawsCollaboration(text)
+}
 
 // 只调整原句明示的附属关系。保留模型给出的原名与引用，主体不明仍走二次解析。
 function separateContext(scene,lines,isolated) {

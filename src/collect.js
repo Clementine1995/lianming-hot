@@ -552,8 +552,9 @@ export async function collectSource(source, now, stat, options={}) {
         if (!/^https:\/\/m\.163\.com\/dy\/article\/[A-Z0-9]{12,24}\.html$/.test(art.url))
           throw Error('周刊路径异常')
         const html=await page(art.url)
-        options.onIssue?.(art.url,html)
-        return parseDigestSection(html, { sectionRe })
+        // 日采返回已核实并清洗的条目。空数组也须沿用，避免错页或敏感正文再次进入发现队列。
+        const checked = options.onIssue?.(art.url,html)
+        return Array.isArray(checked) ? checked : parseDigestSection(html, { sectionRe })
       })
       for (const s of secs) {
         items.push({
@@ -566,6 +567,11 @@ export async function collectSource(source, now, stat, options={}) {
           source: `${source.name}·${art.date || art.docid}`,
           // desc 当成 snippet：短文本、无侧栏噪声，活动期直接走既有 snippet 补抽路径
           snippet: s.desc,
+          // 保留条目编号、原句和拆分出的合作双方，供后续独立原文查找和逐条溯源。
+          itemNo: s.n,
+          quote: s.quote,
+          digestBrand: s.brand,
+          digestPartner: s.partner,
           category: categorize(source.name, s.pair),
           // 地区要看描述（「霸王茶姬（新加坡）」「在韩国、新加坡…市场上线」），只看标题会漏
           region: detectRegion(`${s.pair} ${s.desc}`),

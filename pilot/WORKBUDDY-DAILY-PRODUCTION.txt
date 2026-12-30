@@ -3,7 +3,7 @@
 一、运行条件与任务身份
 
 1. 只在 D:\Documents\WorkBuddy\2026-12-01-19-39-16\lianming-hot 工作。核对 git 分支和 HEAD，不覆盖未提交、未跟踪、忽略文件、.env、.workbuddy、pilot/local、data 或账本。不修改任务自身、定时规则、数据库结构或权限。
-2. 使用 D:\Program Files\nodejs\node.exe，主版本必须为 24；npm 使用同目录 npm.cmd。不要安装依赖。
+2. Node 使用主版本 24 的绝对路径，不用 PATH 上的 node（可能是 v22，缺 RegExp.escape 会崩）：首选 D:\Program Files\nodejs\node.exe，不存在时按 workbuddy-daily.cmd 的回退顺序取 LM_NODE24、%NVM_SYMLINK%\node.exe、%NVM_HOME%\v24*（本机实测为 D:\Program Files\nvm\v24.16.0\node.exe）；npm 使用同目录 npm.cmd。不要安装依赖。
 3. 先运行 `.\workbuddy-daily.cmd --check`，记录退出码、项目目录、账本状态和当日北京时间日期。不输出密钥、分享码、账本明细、原始正文或模型响应。
 4. 回读确认自动化任务仍为 5095a1e4-e5e8-44d7-a440-0f991cb59eb4、ACTIVE、Asia/Shanghai 每天 21:00、项目目录不变。不符即停止并报告，不新建任务。
 

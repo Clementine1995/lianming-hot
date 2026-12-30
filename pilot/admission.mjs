@@ -12,14 +12,22 @@ import { publicLink } from './review.mjs'
 import { noticeValid } from './posters.mjs'
 import { day, shanghai, read, hash, save, locked } from './store.mjs'
 import { planInserts, identity, insert } from './insert.mjs'
-import { bodyInput, bodyScenes, citedLines, dateSupported, ownsParty, sentences, singleScene, verifiedBody } from './recognition-protocol.mjs'
+import { bodyInput, bodyScenes, citedLines, dateSupported, denied, ownsParty, sceneText, sentences, singleScene, verifiedBody } from './recognition-protocol.mjs'
+import { entityKey, mentionsName } from './entities.mjs'
 
 const text=s=>typeof s==='string' && !!s.trim() && s.isWellFormed() && !s.includes('\0')
 const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+const sameName=(a,b)=>!!entityKey(a)&&entityKey(a)===entityKey(b)
 const age=(date,today)=>(Date.parse(today)-Date.parse(date))/86400000
 const stopped=/终止|終止|中止|撤销|撤銷|撤回|取消|延期|已结束|已結束|已下架|已过期|已過期|開催終了|販売終了/
 export const inactive=s=>stopped.test(s)
 const unconfirmed=/未官宣|未确认|未確認|未公布|暂未|不实|尚在洽谈|待定|猜测|未定档|暂停|售罄|请愿|联名信|未確定|傳聞|未發表/
+// 只在判断合作是否成立时略过缺失的细节，保留原引文和日期核验规则。
+const withoutPendingDetails=s=>s.replace(/(?:尚|暂|仍)?未定档|(?:时间|日期|价格|售价|市场|地区|商品明细)(?:尚|暂|仍)?(?:待定|未(?:公布|官宣|确认|公开|定))|(?:尚|暂|仍)?未(?:公布|公开|明确|确定)(?:价格|售价|时间|日期|市场|地区|渠道|商品明细|具体时间|具体日期)/g,'')
+const uncertainRelease=s=>{
+  const claim=withoutPendingDetails(s)
+  return isRumor(claim) || unconfirmed.test(claim)
+}
 export const collaboration=/合作|联名|聯名|联动|聯動|授权|授權|携手|攜手|联手|聯手|跨界|联合|聯合|コラボ|タイアップ|共同企画|×/
 const release=/官宣|官方|首发|首發|宣布|正式|推出|开售|開售|发售|發售|上市|上架|上新|上线|上線|开卖|開賣|开启|開啟|登场|登場|限定|発売|販売|開催|公開|発表|予約/
 const approximate=/推断|推定|模糊|在售措辞|发文日/
@@ -103,23 +111,31 @@ export function tierFor({pub_date,image_url},proof,today) {
   return {tier:reason.length?'archive':'featured',reason}
 }
 
-// 只有活动级缺口才暂停整场。多场、多方的完整结果仍保留在识别文件中。
+// 只有明确识别为授权的作品或角色可以单独建档，不把缺一方的普通联名改成授权。
+export function licensedParty(scene) {
+  if (scene?.type==='licensing' && scene.participants.length===1 &&
+      ['ip','character'].includes(scene.participants[0].role)) return scene.participants[0]
+}
+
 export function participantIssue(scene) {
-  // 召回优先：接受品牌×品牌、IP×IP、多方与任意角色，只要 ≥2 个可区分参与方。
-  const names=scene.participants.map(p=>norm(p.name)).filter(n=>n.length>=2)
-  if (names.length<2 || new Set(names).size<2) return '参与方不足或无法区分'
+  const names=scene.participants.map(p=>entityKey(p.name)).filter(n=>n.length>=2)
+  if (scene.type==='licensing') {
+    if (!licensedParty(scene) || !names.length || generic.test(names[0])) return '授权作品或角色待核'
+  } else if (new Set(names).size<2) return '参与方不足或无法区分'
   if (scene.participants.some(p=>/^(?:数十|多|众多|多个|[一二三四五六七八九十百千0-9]+)(?:余|多|家|个)?大?品牌$/.test(p.name.trim()))) return '笼统品牌数量不是合作方'
   if (scene.participants.some(p=>p.role==='unknown')) return '参与方角色待核'
 }
 
 export function sceneIssue(scene,row,today) {
   if (!scene) return '多场须分开核实'
-  if (scene.type!=='collab' || !['claimed','reported'].includes(scene.announcement))
-    return '合作未确认、已撤回或非普通联名'
+  if (!['collab','licensing'].includes(scene.type) || !['claimed','reported'].includes(scene.announcement))
+    return '合作或授权未确认、已撤回或非联名'
+  if ((scene.type==='licensing' && row?.brand) || (row?.collab_type && row.collab_type!==scene.type))
+    return '主记录与合作或授权主体不符'
   const issue=participantIssue(scene)
   if (issue) return issue
-  // 主表身份须能在参与方里对上（canonical 归一，角色不限），不强制 brand/ip 各一。
-  const matchName=(a,b)=>norm(a)===norm(b)||canonicalBrand(a)===canonicalBrand(b)||canonicalIp(a)===canonicalIp(b)
+  // 主表身份须能在参与方里对上（实体身份键与词典别名归一，角色不限），不强制 brand/ip 各一。
+  const matchName=(a,b)=>entityKey(a)===entityKey(b)||canonicalBrand(a)===canonicalBrand(b)||canonicalIp(a)===canonicalIp(b)
   if (row?.brand && !scene.participants.some(p=>matchName(p.name,row.brand))) return '参与方或角色待核'
   if (row?.ip_name && !scene.participants.some(p=>matchName(p.name,row.ip_name))) return '参与方或角色待核'
   if (!MARKETS.includes(scene.market) || (scene.market!=='unknown' && row?.region && row.region!==scene.market)) return '活动市场冲突'
@@ -146,12 +162,26 @@ function period(o,doc) {
   const scene=singleScene(doc?.recognition)
   if (!scene) return {start:dateEvidence(o?.start,'start'),end:dateEvidence(o?.end,'final'),startScope:null,endScope:null}
   const lines=sentences(doc.body)
+  const normLine=s=>s.normalize('NFKC').replace(/\s+/g,'')
   function confirmed(d,kind,action) {
     if (!d || d.kind!==kind || d.url!==o.url || !day(d.date) || !text(d.quote) || onHold(d)) return null
-    const matches=scene.events?.filter(e=>e.kind===action && e.date===d.date && dateSupported(e,true) &&
-      e.scope && (d.quote.includes(e.scope) || o.quote.includes(e.scope)) &&
-      d.quote.includes(e.raw) && e.refs.some(n=>lines[n-1]===d.quote.trim()))
-    return matches?.length===1?{date:d.date,scope:matches[0].scope}:null
+    const quote=d.quote.trim()
+    // 独立核实的引文同样须明确、无预估或撤回措辞；不能仅凭模型抽取日期写入主表。
+    if (approximate.test(quote) || /推断|推定|预计|左右|暂定|发货|中旬|上旬|下旬|月底|抽奖|预告片|预约|預約|予約|预售|預售|赠品|兌換|兑换|發貨/.test(quote) ||
+        stopped.test(quote) || unconfirmed.test(quote) || isRumor(quote)) return null
+    const quoteN=normLine(quote)
+    const sources=lines.filter(line=>normLine(line).includes(quoteN))
+    // 引文必须回到正文对应原句核实时间、动作、适用对象和确定性，不能只验证截取的日期子串。
+    if (!sources.length || !sources.some(line=>dateEvidence({...d,quote:line},kind))) return null
+    const matches=scene.events?.filter(e=>{
+      const rawN=normLine(e.raw??'')
+      return e.kind===action && e.date===d.date &&
+        (dateSupported(e,true) || dateSupported({raw:quote,date:d.date},true)) &&
+        (!e.scope || quote.includes(e.scope) || o.quote.includes(e.scope) || sources.some(line=>line.includes(e.scope))) &&
+        (e.scope || (scene.products?.length??0)<=1) &&
+        rawN && quoteN.includes(rawN) && e.refs.some(n=>lines[n-1]?.includes(quote))
+    })
+    return matches?.length===1?{date:d.date,scope:matches[0].scope??null}:null
   }
   const start=confirmed(o?.start,'start','sale'),end=confirmed(o?.end,'final','end')
   if (start && end && start.date>end.date) return {start:null,end:null,startScope:null,endScope:null}
@@ -159,7 +189,7 @@ function period(o,doc) {
 }
 
 function boundQuote(doc,o) {
-  if (doc.body?.includes(o.quote)) return true
+  if (doc.body && sceneText(doc.body,doc.recognition).includes(o.quote)) return true
   if (o.url!==doc.url || !Array.isArray(o.refs) || !doc.body) return false
   const scene=singleScene(doc.recognition)
   if (!scene) return false
@@ -177,7 +207,7 @@ export function officialIssue(r,now,doc) {
   if (o?.action!=='已核官宣' || !text(o.name) || !publicLink(o.url) || isMedia(new URL(o.url).hostname) ||
       !recent(o.checkedAt,now) || !day(o.date) || o.date>today || o.region!==r.region ||
       !text(o.quote) || o.quote.length>200 || !(scene && boundQuote(doc,o)) && !parties(o.quote,r) || onHold(o) ||
-      !(scene && boundQuote(doc,o)) && (isRumor(o.quote) || unconfirmed.test(o.quote) || stopped.test(o.quote) ||
+      !(scene && boundQuote(doc,o)) && (uncertainRelease(o.quote) || stopped.test(o.quote) ||
         !(collaboration.test(o.quote) || release.test(o.quote))))
     return '缺本日核实的一手依据、双方或活动市场'
   const {start,end}=period(o,doc)
@@ -203,8 +233,8 @@ export function proposalIssue(r,docs,now) {
 
 function articleIssue(r,docs,now) {
   const recognized=bodyScenes(docs[0]?.recognition)
-  if (!text(r.title) || !recognized && (isRumor(r.title) || /[吗呢][?？]$/.test(r.title) ||
-      isNoise(r.title.replace(/[?？]$/,'')) || isNewsStory(r.title) || unconfirmed.test(r.title)))
+  if (!text(r.title) || !recognized && (uncertainRelease(r.title) || /[吗呢][?？]$/.test(r.title) ||
+      isNoise(r.title.replace(/[?？]$/,'')) || isNewsStory(r.title)))
     return '标题传闻、噪声或待核'
   if (!docs.length) return '本轮未读主文'
   const licensing=r.collab_type==='licensing' && !r.brand
@@ -222,19 +252,25 @@ function articleIssue(r,docs,now) {
       continue
     }
     if (!text(x.body) || x.body.length>BODY_LIMIT) return '同批主文缺失、不完整、改文或日期冲突'
+    const scene=singleScene(x.recognition)
     if (recognized) {
-      const scene=singleScene(x.recognition)
       if (docs.length!==1 || x.url!==r.url || x.recognition.inputHash!==hash(bodyInput(x)) ||
           scene?.docId!==x.recognition.docId) return '本篇识别与原文不符'
       // 角色客串可以由正文确认，不能用角色名补上另一作品的身份。
       if (scene?.participants.some(p=>p.role==='ip') && scene.participants.some(p=>p.role==='character') &&
-          /多款游戏|[两三四]款游戏|多项联动/.test(x.body)) return '多作品客串，待核角色的来源作品'
+          /多款游戏|[两三四]款游戏|多项联动/.test(sceneText(x.body,x.recognition))) return '多作品客串，待核角色的来源作品'
       const reason=sceneIssue(scene,r,shanghai(now))
       if (reason) return reason
-    } else if (isRumor(x.body) || stopped.test(x.body) || /联名信|聯名信|请愿|未官宣|未确认|未確認|未確定|傳聞/.test(x.body) ||
-        !parties(x.body,r) || !release.test(x.body) || !licensing && !collaboration.test(x.body))
-      return '同篇正文缺合作方、发布依据或出现终止及传闻'
-    if (!recognized && /[?？]$/.test(r.title) && !physical.test(x.body)) return '问句缺实物或线下活动证据'
+    } else {
+      const claim=withoutPendingDetails(x.body)
+      if (isRumor(claim) || stopped.test(claim) || /联名信|聯名信|请愿|未官宣|未确认|未確認|未確定|傳聞/.test(claim) ||
+          !parties(x.body,r) || !release.test(claim) || !licensing && !collaboration.test(claim))
+        return '同篇正文缺合作方、发布依据或出现终止及传闻'
+    }
+    const {issue,game,experience}=releaseContent(scene,scene?citedLines(scene,x.body).lines.join(''):x.body)
+    if (issue) return issue
+    if (!recognized && /[?？]$/.test(r.title) && !physical.test(x.body) && !game && !experience)
+      return '问句缺明确合作内容'
     if (r.url===o?.url && !boundQuote(x,o) ||
         o?.product!=null && (!text(o.product) || norm(o.product).length<2 || !norm(o.quote).includes(norm(o.product)) ||
           !norm(x.body).includes(norm(o.product)))) return '同篇正文与一手公告不一致'
@@ -258,27 +294,93 @@ function reportPart(row,doc,now) {
       !reportSourceGrade(doc.url) || row.official || row.url!==doc.url || onHold(row) ||
       !day(doc.date) || doc.date>shanghai(now) || age(doc.date,shanghai(now))>reportWindow ||
       articleIssue(row,[doc],now) || scene.conflicts?.length ||
-      scene.issuer && !scene.participants.some(p=>p.name===scene.issuer.name) && !ownsParty(scene,sentences(doc.body)) ||
-      /盘点|汇总|合集|周报|转载|转自|投稿|来源[：:]|据.{1,18}报道/.test(doc.title+doc.body)) return
+      scene.issuer && !scene.participants.some(p=>sameName(p.name,scene.issuer.name)) && !ownsParty(scene,sentences(doc.body)) ||
+      /盘点|汇总|合集|周报|转载|转自|投稿|来源[：:]|据.{1,18}报道/.test(doc.title+sceneText(doc.body,doc.recognition))) return
   const {refs,lines}=citedLines({participants:scene.participants,issuer:scene.issuer},doc.body)
   const core=lines.join('')
-  if (!scene.participants.every(p=>core.includes(p.name)) ||
+  if (!scene.participants.every(p=>mentionsName(core,p.name)) ||
       /代言|大使|好友|挚友|短片|视频|应援|赛事合作|赞助|直播|预告|传闻|网传|疑似|猜测|有望|或将|尚未|未证实|请愿|粉丝自制/.test(core) ||
       unconfirmed.test(core) || stopped.test(core) || doubt.test(core)) return
   return {scene,core,refs,joint:/联名|联动|共同设计|联合推出|×/.test(core),released:released.test(core)}
 }
 
-const released=/(?:共创|公布|公开|发布|推出|上线|上市|开启|揭晓|举办|开幕|开售|登场|官宣|宣布|发售|开卖|首发|亮相|开业|落地|上架|开展|已启动|开催|開催|発売)/
+const released=/(?:共创|公布|公开|发布|推出|上线|上市|开启|揭晓|举办|开幕|开售|登场|官宣|宣布|发售|开卖|首发|亮相|开业|落地|上架|开展|已启动|开催|開催|発売|新增|加入)/
+// “日期尚未公布”既不否认合作，也不能单独充当发布动作。
+const hasRelease=s=>released.test(s.replace(/(?:未|没有|尚待|计划|即将|将要?)\s*(?:公布|公开|发布|官宣|宣布)|(?:上线|开售|发布|发售)(?:时间|日期)/g,'')) ||
+  /(?:官方|正式|已经|已)确认|实机首曝|(?<!未)定档|上新|开设|释出|出了联名.+售价|将在\d{4}年.+展开联动|进行联名[^。]{0,80}包装.{0,20}换成/.test(s)
+
+// 子句内命中且前缀没有否定时才视为正面内容；局部否定不误伤其他已确认内容。
+const clauseBefore=(text,index)=>{
+  const start=Math.max(...['\n','。','！','？','；',';','，',','].map(ch=>text.lastIndexOf(ch,index-1)))
+  return text.slice(start+1,index)
+}
+const negatedPrefix=/(?:不涉及|不包含|不含|不包括|不提供|不设|不开放|不对外|不对|不能|不可|无法|没有|未推出|未包含|未开放|并未|无|并非|不是|非|禁止|暂停|停止|取消|拒绝)[^，,。；;！？\n]{0,20}$/
+function positiveMatch(text,re) {
+  const flags=re.flags.includes('g')?re.flags:re.flags+'g'
+  for(const m of new RegExp(re.source,flags)[Symbol.matchAll](text)){
+    const prefix=clauseBefore(text,m.index)
+    if(negatedPrefix.test(prefix)||/(?:不|未|无|非|没)$/.test(prefix)) continue
+    return true
+  }
+  return false
+}
+const rumorDenied=/(?:联名|合作|联动|企划|活动)[^。；！？]{0,16}?(?:的)?(?:传言|传闻|消息|说法)[^。；！？]{0,6}?(?:不实|不属实|系谣言|为谣言|是假的)|(?:联名|合作|联动)[^。；！？]{0,10}?(?:不属实|系谣言|为谣言)|(?:辟谣|澄清)[^。；！？]{0,12}(?:联名|合作|联动)/
+const unconfirmedCollab=/(?:双方|品牌|官方|版权方|合作方|主办方)[^。；！？]{0,8}(?:尚|暂|仍|还)?未(?:经)?(?:正式)?(?:确认|宣布|公布|官宣|证实)|(?:尚|暂|仍|还)?未(?:经)?(?:正式)?(?:确认|宣布|公布|官宣|证实)(?:此次|本次|该|这次)?(?:合作|联名|联动|企划|活动)|(?:合作|联名|联动)(?:关系)?(?:尚|暂|仍|还)?未(?:经)?(?:正式)?(?:确认|宣布|公布|官宣)/
+const privateVenue=/(?:仅供?内部|仅限内部|内部(?:展示|活动|开放|专用)|不对外开放|不对(?:公众|外)开放?|非公开|不能入场|不可入场|无法入场|禁止入场)/
+
+// 准入和逐项审核只看本场引文。载体可以是游戏内容、主题体验或权益，不要求实物。
+export function releaseContent(scene,text) {
+  const quote=withoutPendingDetails(text)
+  const joint=collaboration.test(quote) || /(?:与|和)[^。；]{1,48}(?:推出|举办|开设)|共同设计|共同创作/.test(quote)
+  const update=positiveMatch(quote,/(?:联动(?:服务|功能)|(?:功能|账号|数据|平台|系统)互通|版本更新|更新版本|常规更新|版本维护|维护公告|维护通知|停机维护|例行维护|服务器维护|停服维护)/)
+  const game=joint && (!update || positiveMatch(quote,/联名|联动(?!服务|功能)|跨界/)) &&
+    positiveMatch(quote,/联动赛季|玩法|皮肤|限定角色|联动角色|道具|载具|联动\s*BOSS|联动外观|DLC/i)
+  const experience=positiveMatch(quote,/快闪|展览|主题展|艺术展|典藏展|主题空间|主题店/) &&
+    (scene?.theme?.text || /主题|联名|联动|×|「.+」|“.+”/.test(quote)) &&
+    positiveMatch(quote,/打卡|互动|体验|参观|入场|观展|预约|参与|参加|集章|试玩|工作坊|购票/)
+  const endorsement=/代言|大使|灵感好友|品牌好友|品牌挚友|赞助|冠名/.test(quote)
+  const exclusive=quote.split(/[，,。；;！？\n]/).some(part=>!/(?:没有|不含|不包含|不涉及|不提供|不设|未推出|未包含|无|并非|不是|并无)(?:任何)?(?:专属|联名|联动)/.test(part) &&
+    (positiveMatch(part,/(?:专属|联名|联动)(?:限定)?(?:周边|权益|福利|礼盒|赠品|款|套装)|打造.{1,30}概念网吧/) ||
+     positiveMatch(part,/共同设计|参与设计|合作推出|联名推出/) && scene?.products?.some(p=>part.includes(p.name))))
+  const licensed=!!licensedParty(scene) && /授权|授權|官方周边|正版周边/.test(quote) &&
+    !/招商|征集授权|寻求授权|授权意向/.test(quote)
+  // “宣布达成意向”只公布了意向。后续分句须明确指回本场，并且发布的是合作本身。
+  const clauses=quote.split(/[，,。；;！？\n]/)
+  const intent=clauses.findLastIndex(s=>/洽谈|意向/.test(s))
+  const published=intent<0 ? hasRelease(text) : clauses.slice(intent+1).some(s=>
+    collaboration.test(s) && hasRelease(s) && !/计划|拟于|拟将|打算|希望|预计|尚未|未正式|有意/.test(s) &&
+    (/双方|(?:本次|此次|这次|该)(?:合作|联名|联动)/.test(s) || scene?.participants.every(p=>mentionsName(s,p.name))))
+  const output=game || experience || exclusive
+  let issue
+  if (denied(quote) || rumorDenied.test(quote) || unconfirmedCollab.test(quote) ||
+      /传闻(?!已澄清)|网传|疑似|有望|或将|未官宣|未证实|粉丝自制|玩家自制|网友自制|同人自制|请愿|猜测|愿望|将官宣|将宣布|未获授权|未经授权/.test(quote) ||
+      intent>=0 && !published ||
+      /(?:联名|合作|联动)(?:关系)?(?:尚|暂|仍)?未(?:确认|宣布|公布)/.test(quote) ||
+      !published && /未公布|未公开|未确认|未宣布/.test(quote))
+    issue='传闻、意向或撤回不能证明合作发布'
+  else if (update && !output) issue='普通更新或功能互通'
+  else if (scene?.type==='licensing' && (!licensed || !published)) issue='缺少授权上新依据'
+  else if (endorsement && !output &&
+      !scene?.contextParties?.some(p=>p.role==='spokesperson' && scene.participants.every(t=>mentionsName(quote.split('代言人')[0],t.name)) && /推出.+×/.test(quote)))
+    issue='仅代言或赞助，未见合作专属内容'
+  else if (!output && /广告片|宣传(?:片|海报|视频)|广告大片|短片|短视频|公益宣传|仅贴标/.test(quote))
+    issue='仅宣传，未见合作产出'
+  else if (!output && privateVenue.test(quote) && /快闪|展览|主题展|主题空间|主题店|体验/.test(quote) &&
+      !/联名(?:礼盒|周边|系列|商品|产品|套餐|款)|(?:推出|发布)(?:联名)?(?:礼盒|周边|系列|商品|套餐)/.test(quote))
+    issue='非公开或不可参与的体验，未见公开合作产出'
+  return {issue,game,experience,exclusive,licensed,published,joint:joint || licensed || endorsement && (exclusive || experience)}
+}
+
 export function corroborate(a,b,now) {
   if (!a || !b || !a.publisher || !b.publisher || a.publisher===b.publisher || a.doc.url===b.doc.url ||
       Math.abs(age(a.doc.date,b.doc.date))>14) return
-  const names=doc=>singleScene(doc.recognition)?.participants.map(p=>norm(p.name)).sort()
+  const names=doc=>singleScene(doc.recognition)?.participants.map(p=>entityKey(p.name)).sort()
   if (hash(names(a.doc))!==hash(names(b.doc))) return
   const x=reportPart(a.row,a.doc,now),y=reportPart(b.row,b.doc,now)
   if (!x || !y || !(x.joint && y.released || y.joint && x.released) ||
       norm(x.core)===norm(y.core) || norm(a.doc.body).includes(norm(b.doc.body)) ||
       norm(b.doc.body).includes(norm(a.doc.body))) return
-  const identity=s=>hash([s.participants.map(p=>[norm(p.name),p.role]).sort(),s.market,s.wave??null,s.theme?.text??null])
+  const identity=s=>hash([s.participants.map(p=>[entityKey(p.name),p.role]).sort(),s.market,s.wave??null,s.theme?.text??null])
   if (identity(x.scene)!==identity(y.scene) || ['overseas','mixed'].includes(x.scene.market) &&
       hash((x.scene.marketEvidence??[]).map(m=>m.scope).sort())!==hash((y.scene.marketEvidence??[]).map(m=>m.scope).sort())) return
   const anchors=[x.scene.theme?.text,...(x.scene.products??[]).map(p=>p.name)]
@@ -296,34 +398,28 @@ export function reportedRelease(r,docs,now) {
       norm(r.brand)===norm(r.ip_name)) || !text(r.title) || !scene && !parties(r.title,r) ||
       !day(r.pub_date) || r.pub_date>today || onHold(r) ||
       age(r.pub_date,today)>reportWindow ||
-      r.collab_type==='licensing' || !text(x.body) || x.body.length>BODY_LIMIT ||
+      !scene && r.collab_type==='licensing' || !text(x.body) || x.body.length>BODY_LIMIT ||
       articleIssue(r,docs,now)) return
   if (scene) {
     // 正文已确认的活动可以只建基础记录。商品、时间、宣布主体缺失不妨碍回查合作原句。
-    if (scene.issuer && !scene.participants.some(p=>p.name===scene.issuer.name) && !ownsParty(scene,sentences(x.body))) return
+    if (scene.issuer && !scene.participants.some(p=>sameName(p.name,scene.issuer.name)) && !ownsParty(scene,sentences(x.body))) return
     const {refs,lines}=citedLines(scene,x.body)
     const quote=lines.join('')
     const core=citedLines({participants:scene.participants,issuer:scene.issuer},x.body).lines.join('')
     const peer=x.peer && corroborate({row:r,doc:x,publisher:x.publisherName},x.peer,now)
-    const action=/出了联名.+售价|将在\d{4}年.+展开联动/.test(core) || /进行联名[^。]{0,80}包装.{0,20}换成/.test(core) || released.test(core) || lines.some(line=>released.test(line) &&
+    const content=releaseContent(scene,core)
+    const action=content.published || lines.some(line=>hasRelease(line) &&
       !/另(?:一|外)|同期|此前|与其他|其他品牌|无关/.test(line) &&
       (/^(?:该|本|此次|这款|产品|本次)(?:联名|系列|合作|产品|活动|款|商品|套装|已)/.test(line) ||
-       scene.participants.some(p=>line.includes(p.name)) && /联名|联动|周年|联合/.test(line)))
-    const joint=scene.participants.every(p=>core.includes(p.name)) && /(?:共创.+周边|联名|联动|聯名|聯動|跨界|联合推出|共同设计|×|コラボ)/.test(core)
-    if (/更新.{0,24}(?:加入|新增).{0,18}联动(?:服务|功能).{0,32}支持/.test(x.body) && !/联名|跨界|共同推出/.test(core)) return
+       scene.participants.some(p=>mentionsName(line,p.name)) && /联名|联动|周年|联合/.test(line)))
+    const joint=scene.participants.every(p=>mentionsName(core,p.name)) && /(?:共创.+周边|联名|联动|聯名|聯動|跨界|联合推出|共同设计|×|コラボ)/.test(core)
     if (/合作短视频/.test(core) && /评论区抽奖/.test(quote) && !/开售|发售|上市/.test(quote)) return
-    if (/联合.{0,30}推出.{0,20}主题内容/.test(core) && /短片|公益宣传/.test(x.body) && !joint) return
-    if (scene.conflicts?.length || /尚未公布具体联动内容/.test(core) || /联名预告|联动预告/.test(core) && !/开售|上线|发售|上市|开启预约/.test(core) &&
-        !(scene.issuer && /官方.{0,20}发布/.test(core) && /宣告.{0,40}联名限定/.test(core) && scene.products?.length) ||
-        !scene.participants.every(p=>quote.includes(p.name)) ||
-        !joint && /(?:代言人|大使|灵感好友|品牌好友|品牌挚友|短片|视频|应援|赛事合作|赞助|直播)/.test(core) ||
-        /(?:代言人|品牌大使|灵感好友|品牌好友|品牌挚友)/.test(core) && !/(?:共同设计|参与设计|合作推出|联名推出)/.test(core) &&
-        !lines.some(line=>scene.participants.every(p=>line.includes(p.name)) && /推出专属联名/.test(line)) &&
-        !/打造.{1,30}概念网吧/.test(core) &&
-        !(joint && scene.contextParties?.some(p=>p.role==='spokesperson' && core.includes('代言人'+p.name)) &&
-          scene.participants.every(p=>core.split('代言人')[0].includes(p.name)) && /推出.+×/.test(core)) ||
-        !peer && (!(collaboration.test(core) || /(?:与|和).{1,48}推出/.test(core)) || !action) ||
-        /(?:传闻|网传|疑似|有望|尚未官宣|粉丝自制|请愿|猜测|未证实|愿望)/.test(quote)) return
+    if (/联合.{0,30}推出.{0,20}主题内容/.test(core) && /短片|公益宣传/.test(sceneText(x.body,x.recognition)) && !joint) return
+    // 日期延期或更正冲突只暂停该场日期；取消、否认和整场结束才拦截本场。
+    const cancels = (scene.conflicts ?? []).some(c => /取消|终止|中止|撤回|撤销|否认|不实|辟谣|已结束|已落幕/.test(c?.text ?? ''))
+    if (cancels || !scene.participants.every(p=>mentionsName(quote,p.name)) ||
+        !joint && !content.exclusive && !content.experience && /短片|视频|应援|赛事合作|直播/.test(core) ||
+        !peer && (!content.joint || !action)) return
     return {kind:'reported-release',url:x.url,checkedAt:x.checkedAt,date:x.date,region:r.region,
       ...(peer?{peer}:{}),quote:lines.join(''),refs,docId:scene.docId,fragmentId:scene.fragmentId,version:x.recognition.version}
   }
@@ -356,15 +452,13 @@ export function evaluate(r,docs,now,requireBody=false) {
   }
   const today=shanghai(now)
   const {official:o,cover}=r
-  const licensing=r.collab_type==='licensing' && !r.brand
   const scene=singleScene(docs[0]?.recognition)
+  const licensing=scene?scene.type==='licensing':r.collab_type==='licensing' && !r.brand
   const required=scene?[r.title,r.source]:[r.title,r.source,r.ip_name,...(licensing?[]:[r.brand])]
   if (required.some(x=>!text(x)) || !publicLink(r.url) || !day(r.pub_date) || r.pub_date>today ||
       !MARKETS.includes(r.region) || !CATEGORY_ORDER.includes(r.category) ||
       r.brand_track && !Object.hasOwn(TRACK_LABEL,r.brand_track) ||
       (!scene && !licensing && norm(r.brand)===norm(r.ip_name))) return '主记录身份、地区、日期或分类不明'
-  // 纯游戏内内容不进入联名主表。带有实体商品、周边、门店或线下活动的联动仍可保留。
-  if (virtualOnly(r.title, docs[0]?.body ?? '')) return '仅 DLC、游戏内皮肤或游戏道具，未见实体商品或线下活动'
   const report=reportedRelease(r,docs,now)
   if (!report) {
     const missing=proposalIssue(r,docs,now)
@@ -381,7 +475,7 @@ export function evaluate(r,docs,now,requireBody=false) {
   const {tier,reason}=tierFor({...r,image_url},{date:(o||report).date,events:[start_date,end_date],
     virtualOnly:!bodyScenes(docs[0].recognition) && virtualOnly(r.title,docs[0].body),
     unconfirmedPhysical:o?.kind==='publisher-card' && !physical.test(r.title)},today)
-  const base={title:r.title,brand:r.brand||null,ip_name:r.ip_name||null,url:r.url,source:r.source,pub_date:r.pub_date,
+  const base={title:r.title,brand:r.brand||null,ip_name:r.ip_name||licensedParty(scene)?.name||null,url:r.url,source:r.source,pub_date:r.pub_date,
     region:r.region,category:r.category,brand_track:r.brand_track||null,collab_type:licensing?'licensing':'collab',
     start_date,end_date,date_source:start_date||end_date?'一手公告明确日期':null,
     phase:start_date>today?'upcoming':null,image_url,tier,product:null,also_urls:null,also_sources:null,
@@ -416,21 +510,22 @@ export function planAdmissions(snapshot,pool,now=Date.now()) {
     const result=evaluate(r,docs,now,requiresBody(snapshot))
     if (typeof result==='string') {skipped.push({...ref,reason:result});continue}
     const {base}=result
+    const version=docs[0]?.recognition?.version
+    const proof=version?{version,firstParty:r.official?.url===r.url}:{}
     const hits=collisions(base,rows)
     // 召回优先：仅主链接/关联链接/指纹/同题等精确重复阻断；同双方不同期或波次放行，不再待比卡死。
-    const unresolved=hits.filter(h=>h.why.some(w=>!w.startsWith('同双方') && !(w==='同题' && r.fragmentId && h.url.startsWith(r.url.split('#')[0]+'#pair-'))))
+    const baseUrl=String(r.url).split('#')[0]
+    const sameArticle=h=>h.url===baseUrl||String(h.url).split('#')[0]===baseUrl
+    const unresolved=hits.filter(h=>h.why.some(w=>!w.startsWith('同双方') &&
+      !(w==='同题' && r.fragmentId && (h.url.startsWith(baseUrl+'#pair-') || sameArticle(h)))))
     if (unresolved.length) {
-      // 旧表指纹不区分市场。新活动计划可独立判断已验过的不同片段和市场。
-      const otherSection=r.fragmentId && unresolved.every(h=>!h.id && h.url!==base.url &&
-        h.url.startsWith(r.url.split('#')[0]+'#pair-') && h.why.every(w=>['存量或重算指纹','同题'].includes(w)))
-      const separate=['cn','overseas'].includes(base.region) && unresolved.every(h=>!h.id &&
-        h.why.every(w=>w==='存量或重算指纹' || w.startsWith('同双方')) &&
-        rows.some(x=>x.url===h.url && (x.region===(base.region==='cn'?'overseas':'cn') ||
-          base.region==='overseas' && x.region==='unknown' && singleScene(docs[0]?.recognition)?.events?.some(e=>e.kind==='presale' && e.scope))))
-      skipped.push({...ref,reason:'重复或同组合待比',hits,...(separate || otherSection?{activityBase:base}:{})})
+      // 仅撞本批的同题或指纹，交给逐场匹配区分市场、片段及重选主稿。存量和网址冲突不能单独建新。
+      const canCreate=unresolved.every(h=>!h.id && !h.why.includes('主链接或关联链接'))
+      skipped.push({...ref,reason:'重复或同组合待比',hits,activityBase:base,...proof,
+        canCreate,...(result.report?{report:result.report}:{})})
       continue
     }
-    items.push({...result,sql:insert(base,previous,true)})
+    items.push({...result,...proof,sql:insert(base,previous,true)})
     rows.push(base)
     previous.push(identity(base))
   }

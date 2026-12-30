@@ -183,9 +183,10 @@ export function deriveVerification(candidate, admission) {
     //   - end  命中 base.end_date   且 scope 一致 → valid
     //   - 同日不同商品、不同动作（shipment/reservation/presale）、未命中 → pending
     const events = (s.events ?? []).map(e => {
+      const scope = e.scope ?? null
       const confirmed = sceneStatus === 'valid' && !!e.date && (
-        (e.kind === 'sale' && e.date === base?.start_date && e.scope === startScope) ||
-        (e.kind === 'end' && e.date === base?.end_date && e.scope === endScope)
+        (e.kind === 'sale' && e.date === base?.start_date && scope === (startScope ?? null)) ||
+        (e.kind === 'end' && e.date === base?.end_date && scope === (endScope ?? null))
       )
       return { ...e, status: confirmed ? 'valid' : 'pending' }
     })

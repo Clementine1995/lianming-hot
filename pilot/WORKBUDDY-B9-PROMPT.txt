@@ -3,7 +3,7 @@
 一、任务身份和本地运行条件
 
 1. 只在 D:\Documents\WorkBuddy\2026-12-01-19-39-16\lianming-hot 工作。核对 git 分支和 HEAD，不能覆盖未提交、未跟踪、忽略文件、.env、.workbuddy、pilot/local、data 或账本。
-2. 用 `Get-Command node,npm,npm.cmd`、`node --version`、`npm.cmd --version` 和 `Get-Content workbuddy-daily.cmd` 回读实际路径。必须使用 D:\Program Files\nodejs\node.exe，主版本必须是 24。不要安装依赖。
+2. 用 `Get-Command node,npm,npm.cmd`、`node --version`、`npm.cmd --version` 和 `Get-Content workbuddy-daily.cmd` 回读实际路径。Node 必须是主版本 24 的绝对路径，不用 PATH 上的 node（可能是 v22，缺 RegExp.escape 会崩）。路径按 `workbuddy-daily.cmd` 的解析结果取：首选 D:\Program Files\nodejs\node.exe，不存在时依次回退 LM_NODE24、%NVM_SYMLINK%\node.exe、%NVM_HOME%\v24*；本机实测可用的是 D:\Program Files\nvm\v24.16.0\node.exe。npm 用同一 Node 目录下的 npm.cmd。不要安装依赖。
 3. 先运行 `.\workbuddy-daily.cmd --check`，记录退出码、项目目录、账本状态和当日北京时间日期。不要输出密钥、分享码、原始正文、账本明细或模型响应。
 4. 用 WorkBuddy 的自动化管理界面列出当前任务，核对任务 ID、名称、状态、时区、每天 21:00、项目目录和完整提示词。交接中的 ID 是 5095a1e4-e5e8-44d7-a440-0f991cb59eb4，本机备份显示另有 7d38cff3-a37d-4204-8696-001ef841f436 且曾配置为 09:00。若 5095 不存在但 7d38 是同一项目下唯一 ACTIVE 任务，保留并更新 7d38，记录 ID 差异，不得新建任务。若存在多个候选或项目目录不符，停止切换并报告。
 5. 把切换前的任务配置和完整提示词保存到项目外或 .workbuddy 的新私有备份目录，计算 SHA-256，确认备份文件可读。保持原任务 ID、项目目录、权限和推送设置。

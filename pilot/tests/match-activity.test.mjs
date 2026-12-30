@@ -392,16 +392,20 @@ test('B6 · makeMatch 从准入与快照生成 matches/changes（接入 pipeline
     { id: 77, url: 'https://brand.example/post/1', title: '新雨茶馆 × 《风灯邮局》冬雪系列联名', brand: '新雨茶馆', ip_name: '风灯邮局', theme: '冬雪系列' },
   ])
   const scene = { type: 'collab', fragmentId: 's1',
-    participants: [{ name: '新雨茶馆', role: 'brand' }, { name: '风灯邮局', role: 'ip' }],
-    announcement: 'claimed', theme: { text: '冬雪系列' }, wave: null, market: 'cn',
-    products: [{ name: '陶瓷杯' }], events: [], conflicts: [] }
+    participants: [{ name: '新雨茶馆', role: 'brand', refs: [1] }, { name: '风灯邮局', role: 'ip', refs: [1] }],
+    announcement: 'claimed', theme: { text: '冬雪系列', refs: [1] }, wave: null, market: 'cn',
+    products: [{ name: '陶瓷杯', refs: [1] }], events: [], conflicts: [] }
   const input = { batch: '2026-12-20-x', items: [{ url: 'https://media.example/a', date: '2026-12-20',
+    body: '新雨茶馆携手风灯邮局推出冬雪系列联名陶瓷杯。',
     recognition: { status: 'recognized', docId: 'd1', version: 'v1', results: [scene] } }] }
   const admission = { items: [{ base: { url: 'https://media.example/a', brand: '新雨茶馆', ip_name: '风灯邮局', region: 'cn' } }], skipped: [] }
   const { matches, changes } = makeMatch({ input, admission, pool: {}, before }, Date.parse('2026-12-20T12:00:00Z'))
   assert.equal(matches[0].decision, 'same')
   assert.equal(matches[0].target, 77)
   assert.ok(changes.some(c => c.target === 77 && c.actions.includes('append_source')))
+  const missing = makeMatch({ input: { ...input, items: [{ ...input.items[0], body: '' }] }, admission, before })
+  assert.equal(missing.matches[0].decision, 'hold')
+  assert.ok(!missing.changes.some(c => c.kind === 'append'))
 })
 
 // ──────────────────────────────────────────────────────────────────────

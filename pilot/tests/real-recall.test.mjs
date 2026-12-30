@@ -106,16 +106,25 @@ test('R7 同篇分场图注、直链实测、缺证和相同图片隔离',async(
 import {assemble} from '../discover.mjs'
 import {revision} from '../store.mjs'
 import {evaluate} from '../admission.mjs'
-test('R4 两篇独立同场报道合证，排除转载、错版、跨场、传闻、同站',()=>{
+import {database,rights} from '../activity-fixture.mjs'
+import {collectionSnapshot} from '../collection-migration.mjs'
+import {qualify,makeEvidence,makeMatch} from '../pipeline.mjs'
+import {buildReviewPlan} from '../item-review.mjs'
+import {buildChangePlan} from '../activity-plan.mjs'
+test('R4 两篇独立同场报道合证，排除转载、错版、跨场、传闻、同站',async t=>{
   const date='2026-12-24',checkedAt=date+'T03:00:00Z',now=Date.parse(checkedAt),batch=date+'-pair'
   const a={sourceId:'socialbeta-index',url:'https://socialbeta.com/campaign/23001',body:'星河茶铺和雨城的联名计划名为冬雪奇缘。'}
   const b={sourceId:'gamersky',url:'https://www.gamersky.com/news/202612/1234567.shtml',body:'星河茶铺、雨城今日正式开启冬雪奇缘！'}
-  function check(patch) {
-    const items=[a,{...b,...patch}].map((d,i)=>({...d,title:'报道'+i,date,checkedAt,public:true}))
+  function pair(patch,before,extra=[]) {
+    const items=[a,{...b,...patch},...extra].map((d,i)=>({title:'报道'+i,...d,date,checkedAt,public:true}))
     const recognition={batch,version:1,supplement:[],items:items.map((d,i)=>({
       url:d.url,docId:'d'+i,version:revision(d),body:{status:'cached',inputHash:hash(bodyInput(d)),
         results:[{...scene,docId:'d'+i,theme:{text:'冬雪奇缘',refs:[1]}}]}}))}
-    const {pool}=assemble({batch,items},{items:[],local:true},null,now,{native:true,recognition})
+    const raw={batch,items}
+    return {raw,recognition,...assemble(raw,before,null,now,{native:true,recognition})}
+  }
+  function check(patch) {
+    const {pool}=pair(patch,{items:[],local:true})
     return pool.proposed.map((r,i)=>evaluate(r,[pool.items[i]],now,true))
   }
   const result=check()
@@ -123,6 +132,42 @@ test('R4 两篇独立同场报道合证，排除转载、错版、跨场、传�
   for (const patch of [{body:'转载自某报，'+b.body},{body:'网传'+b.body},{body:b.body.replace('冬雪奇缘','盛夏光年')},
     {url:a.url+'1',sourceId:a.sourceId},{truncated:true},{body:a.body}])
     assert(check(patch).every(r=>typeof r==='string'))
+
+  await t.test('互证双方共同进入一份计划，一方仅为开箱稿时另一方不能独立建档',async t=>{
+    const before=await collectionSnapshot(await database(t),now)
+    function plan(patch,extra) {
+      const {raw,recognition,pool,queue}=pair(patch,before,extra)
+      const qualified=qualify(pool,before,now)
+      const {input,admission}=qualified
+      const scan={batch,native:true,local:false,source:hash({before,raw})}
+      const pin={source:hash(scan),queue:hash(queue),result:hash(recognition)}
+      const evidence=makeEvidence({...qualified,pool,review:{batch,items:[]}},{},now)
+      const args={batch,before,raw,recognition,admission,input,now,scan,pin,queue,covers:[],evidence,
+        permissions:rights,...makeMatch({input,admission,pool,before},now)}
+      const review=buildReviewPlan(args)
+      const {operations}=buildChangePlan(JSON.parse(JSON.stringify({...args,review})))
+      return {review,changes:args.changes,operations}
+    }
+    const valid=plan()
+    assert.equal(valid.changes.filter(c=>c.kind==='create').length,1)
+    assert.equal(valid.review.summary.pass,1)
+    assert.equal(valid.operations.length,1)
+    const sources=valid.operations[0].after.sources
+    assert.equal(sources.length,2)
+    for (const [doc,peer] of [[a,b],[b,a]]) {
+      const source=sources.find(s=>s.original_url===doc.url)
+      assert.deepEqual(source.evidence.quotes,[[1,doc.body]])
+      assert.equal(source.evidence.peer.url,peer.url)
+    }
+    const held=plan({title:'冬雪奇缘开箱测评'})
+    assert.ok(held.review.items.some(i=>i.sources.some(s=>s.url===b.url && s.status==='HOLD')))
+    assert.equal(held.review.summary.pass,0)
+    assert.equal(held.operations.length,0)
+    const official={sourceId:'scla',url:'https://www.scla.com.cn/Cn/Index/pageView/catid/18/id/110/ip/911.html',
+      body:'星河茶铺携手雨城正式发布冬雪奇缘联名。'}
+    const independent=plan({title:'冬雪奇缘开箱测评'},[official])
+    assert.deepEqual(independent.operations.flatMap(op=>op.sources.map(s=>s.original_url)),[official.url])
+  })
 })
 
 test('R6 海外同款分区、独立国行、同系列多篇合一，另一市场独立',()=>{

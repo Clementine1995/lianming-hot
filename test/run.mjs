@@ -146,6 +146,59 @@ const dcheck = (name, cond, detail) => { if (!cond) dbad.push({ name, detail }) 
   dcheck('形态C 正文并入描述', cReal && cReal.desc.includes('11月16日'), `desc="${cReal && cReal.desc.slice(0, 60)}"`)
   dcheck('形态C 不越界', !cs.some((s) => /库迪：总部大楼|幸运咖/.test(s.pair)), cs.map((s) => s.pair).join(' / '))
 
+  // 形态 D（12-28 代表结构）：竖线前只有品牌，合作对象与商品分布在同一段或后续段落，
+  // 同期混排普通新品、促销和常规营销。必须按编号还原整个条目后判断联名，不误收噪声。
+  const dHtml = readFileSync(new URL('./fixtures-digest-d.html', import.meta.url), 'utf8')
+  const ds = parseDigestSection(dHtml)
+  dcheck('形态D 只拆出两条真联名', ds.length === 2 && ds.every((s) => s.n === 3 || s.n === 7), ds.map((s) => `${s.n}:${s.pair}`).join(' / '))
+  dcheck('形态D 竖线前只有品牌也能拆出合作方', ds[0] && ds[0].pair === '奈雪的茶 × 堆堆' && ds[0].brand === '奈雪的茶' && ds[0].partner === '堆堆', ds[0] && ds[0].pair)
+  dcheck('形态D 合作方在后续段落', ds[1] && ds[1].pair === '柠季 × Ddung 冬己娃娃' && ds[1].brand === '柠季' && ds[1].partner === 'Ddung 冬己娃娃', ds[1] && ds[1].pair)
+  dcheck('形态D 保留原句与条目编号', ds[0]?.quote.includes('携手潮玩品牌堆堆推出联名') && ds[1]?.quote.includes('12月1日起在全国门店上线'), JSON.stringify(ds.map((s) => s.quote)))
+  dcheck('形态D 商品与时间进入描述', ds[0]?.desc.includes('主题店') && ds[0]?.desc.includes('11月28日') && ds[1]?.desc.includes('杯套') && ds[1]?.desc.includes('12月1日'), JSON.stringify(ds.map((s) => s.desc)))
+  dcheck('形态D 普通新品促销营销不误收', !ds.some((s) => /古茗|霸王茶姬|瑞幸|沪上阿姨|茶百道|书亦|某品牌/.test(s.pair)), ds.map((s) => s.pair).join(' / '))
+  // 同一段里竖线后直接给合作方，也必须识别，不依赖固定格式。
+  const inline = parseDigestSection('<div class="article-body"><p>一周典型联名</p>' +
+    '<p>3、奈雪的茶｜携手堆堆推出联名主题系列。</p>' +
+    '<p>4、某咖啡｜推出自有新品，第二杯半价。</p>' +
+    '<p>5、柠季｜与Ddung 冬己娃娃联名推出限定杯套。</p></div>')
+  dcheck('形态D 同段竖线后识别合作方', inline.length === 2 && inline[0].n === 3 && inline[0].partner === '堆堆' && inline[1].n === 5 && inline[1].partner === 'Ddung 冬己娃娃', JSON.stringify(inline))
+
+  const weekly = (...lines) => '<div class="article-body"><p>一周典型新品与联名</p><p>' + lines.join('</p><p>') + '</p></div>'
+  const mixed = parseDigestSection(weekly(
+    '1、茶社｜茶社×星岛推出联名饮品。', '12.28正式发售。',
+    '2、冰室｜新店开幕。', '与 Ddung 冬己娃娃联名推出限定杯套。',
+    '3、茶社｜冰饮回归。', '携手 TOP TOY 旗下的潮玩IP堆堆推出联名主题店。',
+    '4、冰室｜冰室 × Moon Land 联名活动开启。',
+    '5、茶社｜联动《光与夜之恋》推出限定周边。', '12月30日全国上线。',
+    '一周大事件', '6、冰室｜与星岛联名推出礼盒。'))
+  dcheck('跨段省略品牌、乘号和复合名称', mixed.map(s => s.pair).join('/') ===
+    '茶社 × 星岛/冰室 × Ddung 冬己娃娃/茶社 × 堆堆/冰室 × Moon Land/茶社 × 光与夜之恋', JSON.stringify(mixed))
+  dcheck('日期留在所属条目且不跨栏目', mixed[0]?.desc.endsWith('12.28正式发售。') &&
+    mixed[4]?.quote.endsWith('12月30日全国上线。') && !mixed[1]?.quote.includes('12.28'), JSON.stringify(mixed))
+  const fragments = parseDigestSection(weekly(
+    '1、茶社｜活动详情公布。', '与', 'Ddung 冬己娃娃推出联名杯套。',
+    '2、冰室｜携手韩国设计师品牌Woo Youngmi推出联名套餐。',
+    '3、茶社｜与《崩坏：星穹铁道》合作推出联名周边。',
+    '一周典型营销', '本周还有以下活动。', '4、冰室｜携手星岛推出限定联名饮品。'))
+  dcheck('关系词独立成段、名称带修饰或标点、下节带导语', fragments.map(s => s.partner).join('/') ===
+    'Ddung 冬己娃娃/Woo Youngmi/崩坏：星穹铁道', JSON.stringify(fragments))
+  const actions = parseDigestSection(weekly(
+    '1、茶社×星岛推出联名新品。', '2、茶社｜推出与星岛联名的杯套。',
+    '3、冰室 × 《崩坏：星穹铁道》12月28日发售联名礼盒。',
+    '4、茶社｜携手韩国设计师品牌Woo Youngmi定制联名周边。'))
+  dcheck('合作对象与发布动作分离，保留商品和日期', actions.map(s => s.partner).join('/') ===
+    '星岛/星岛/崩坏：星穹铁道/Woo Youngmi' && actions[0]?.pair === '茶社×星岛' &&
+    actions[0]?.desc.includes('联名新品') && actions[2]?.desc.includes('12月28日'), JSON.stringify(actions))
+  const ordinary = parseDigestSection(weekly(
+    '1、茶社｜联合推出新品草莓奶茶。', '2、茶社｜推出新品草莓和茶社招牌奶茶。',
+    '3、冰室｜本次联名对象尚未公布。', '4、茶社｜官宣首款联名新品上市。',
+    '5、冰室｜XL大杯新品上线。', '6、茶社｜联合研发新品，门店开售。',
+    '7、茶社｜联名杯套上新。', '8、冰室｜联名商品重新上架。'))
+  dcheck('普通新品及未指明对象的联名不生成补查词', !ordinary.length, JSON.stringify(ordinary))
+  const short = parseDigestSection(weekly('1、茶社｜与星岛联名开售。') +
+    '<aside><p>2、冰室｜携手星岛推出联名新品。</p></aside>')
+  dcheck('短周刊不取正文外的同序号推荐', short.length === 1 && short[0].brand === '茶社', JSON.stringify(short))
+
   // 地区：产地修饰语里的地名不代表活动市场（「全球总部旗舰店」「韩国设计师品牌」都在国内卖）
   const regionOf = (n) => { const s = secs[n - 1]; return detectRegion(`${s.pair} ${s.desc}`) }
   dcheck('地区·全球总部不算海外', regionOf(1) === 'cn', `蜜雪冰城×盗墓笔记 → ${regionOf(1)}`)

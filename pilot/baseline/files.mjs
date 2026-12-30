@@ -45,11 +45,14 @@ export function reader(){
 }
 export const article=url=>url?.split('#')[0]?.replace(/\/$/,'')
 // 对照运行可以为冻结收稿里已有正文、当时却没启用识别的入口补做识别。
-// 冻结配置原样保留，缺正文材料时直接报错，不能静默少跑一个入口。
-export function widenRecognition(config,ids,material){
-  if(!ids.length)return {config,override:null}
-  for(const id of ids) assert((material[id]?.withBody??0)>0,'冻结收稿里没有 '+id+' 的可用正文，先核对入口编号')
+export function widenRecognition(config,ids){
+  if(!ids.length)return config
   const stage=name=>[...new Set([...(config.recognition?.[name]??[]),...ids])]
-  return {config:{...config,recognition:{...config.recognition,titles:stage('titles'),bodies:stage('bodies')}},
-    override:{sources:ids,material:ids.map(id=>({sourceId:id,...material[id]}))}}
+  return {...config,recognition:{...config.recognition,titles:stage('titles'),bodies:stage('bodies')}}
+}
+// 补开入口可能到最后一天才有正文。逐日统计完成后、封存结果前再核对。
+export function recognitionSummary(ids,material){
+  if(!ids.length)return null
+  for(const id of ids) assert((material[id]?.withBody??0)>0,'冻结收稿里没有 '+id+' 的可用正文，先核对入口编号')
+  return {sources:ids,material:ids.map(id=>({sourceId:id,...material[id]}))}
 }

@@ -83,15 +83,19 @@ function indexRequests(ledger) {
 }
 
 // 只复核能由原文解决的问题。明确否定、撤回和缺少可选字段均不触发补解析。
-function recheckIssue(bound,item,input,repair) {
+function recheckIssue(bound,item,input,repair,only) {
   if (bound.reason && !bound.partial) return bound.reason
   const scenes=bound.results??bound.partial
   const issues=new Set()
-  for (const scene of scenes) {
+  for (const [i,scene] of scenes.entries()) {
+    if (only && scene!==only) continue
     if (scene.announcement==='withdrawn' || scene.type==='rumor') continue
+    // 检索提示词时限定本场范围；核对 refs 时仍按全篇原句号寻址。
+    const lines=scenes.length>1 ? input.sentences.slice(Number(scene.fragmentId.slice(1))-1,
+      scenes[i+1]?Number(scenes[i+1].fragmentId.slice(1))-1:undefined) : input.sentences
     if (!repair && ['non_collab','licensing'].includes(scene.type) && item.accountId &&
-        input.sentences.some(([,line])=>/正版授权|系列毛绒挂件|公仔款|联名系列/.test(line)) &&
-        !input.sentences.some(([,line])=>/本周.，?正式官宣/.test(line)))
+        lines.some(([,line])=>/正版授权|系列毛绒挂件|公仔款|联名系列/.test(line)) &&
+        !lines.some(([,line])=>/本周.，?正式官宣/.test(line)))
       issues.add('核对原帖内品牌与外部作品、授权商品或自有新品，未列合作双方不要推断')
     if (scene.type==='non_collab') continue
     if (scene.announcement==='unconfirmed') issues.add('区分证据不足与原文明示否认，核对宣布主体及确认原句')
@@ -111,7 +115,7 @@ function recheckIssue(bound,item,input,repair) {
         !games[0].refs.some(n=>games[1].refs.includes(n)) && /与此同时|此外|另一(?:款|项|场)/.test(core))
       issues.add('分别核实不同作品的独立合作，同一品牌与多个作品分别合作时必须逐段拆场，每场的参与方及引用不得跨段')
     if ((!repair || scene.participants.length>2) && games.length && scene.participants.some(p=>p.role==='character') &&
-        input.sentences.some(([,line])=>/多款游戏|[两三四]款游戏|多项联动/.test(line)))
+        lines.some(([,line])=>/多款游戏|[两三四]款游戏|多项联动/.test(line)))
       issues.add('多款作品分别联动，人物不能代替来源作品')
     if (games.length>=3 && /多项联动|多款游戏|分别是|分别与|其次是|多个游戏/.test(core) &&
         !/三方共同|三方联合|三方联动|三方合作/.test(core))
@@ -130,7 +134,7 @@ function recheckIssue(bound,item,input,repair) {
       issues.add('区分核心合作主体与出镜角色、背景组织及下属产品线')
     if (scene.announcement==='unknown' || !scene.issuer && issue || scene.issuer && !scene.publisherRelation && !scene.participants.some(p=>p.name===scene.issuer?.name)) issues.add('宣布主体及合作确认原句')
     const account=sources.get(item.sourceId)?.accounts?.find(a=>a.id===item.accountId)
-    if (!repair && account && input.sentences.some(([,line])=>line.includes(account.brand)) && !scene.publisherRelation && scene.issuer?.name!==account.brand &&
+    if (!repair && account && lines.some(([,line])=>line.includes(account.brand)) && !scene.publisherRelation && scene.issuer?.name!==account.brand &&
         !scene.participants.some(p=>p.name===account.brand))
       issues.add('核对账号主体与旗下 IP 或子品牌的明确归属原句，缺依据不得推断')
   }
@@ -191,7 +195,18 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
   const calls={title:0,body:0,recheck:0},seen=new Map()
   const prior=new Map(waiting.filter(w=>day(w.since) && Date.parse(today)-Date.parse(w.since)<=90*86400000)
     .map(w=>[articleKey(w.url),w]))
-  const remaining=[],unseen=new Map(prior)
+  const remaining=[],weekly=new Map()
+  // 条目网址带 #dN，独立于整篇的标题、正文待办。掉榜时仅恢复检索线索，不复用昨日正文签发。
+  for (const [id,w] of prior) if (w.stage==='search' && w.itemNo) {
+    prior.delete(id)
+    const url=id.split('#')[0]
+    const current=originals.get(url)
+    if (current && !current.unavailable && !current.digestLeads?.some(l=>l.url===id)) continue
+    if (sources.get(w.sourceId)?.type==='digest' && adapted({url,sourceId:w.sourceId}) &&
+        !(archiveStale && outsideWindow(w,today)) &&
+        id===url+'#d'+w.itemNo && ![w.brand,w.partner,w.pair,w.quote].some(privateText)) weekly.set(id,w)
+  }
+  const unseen=new Map(prior)
   const known=new Map(before.items.map(r=>[articleKey(r.url),r]))
   const stale=row=>{
     if (!archiveStale) return false
@@ -201,6 +216,17 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
     return outsideWindow(row,today,known.get(id),unchanged?null:prev)
   }
   let stopped='',duplicates=0,modelDeferred=0
+  // 免费拆出的条目即使没有整篇识别结果，也可按现有授权查找独立原文。
+  for (const d of raw.issues??[]) {
+    if (sources.get(d.sourceId)?.type!=='digest' || !adapted(d) || d.unavailable || d.conflict || d.withdrawn ||
+        !d.public || stale(d)) continue
+    for (const {n,url,brand,partner,pair,quote} of d.digestLeads??[]) {
+      if (url!==d.url+'#d'+n || !n || [brand,partner,pair,quote].some(privateText)) continue
+      const old=weekly.get(url)
+      if (old?.pair===pair && old.quote===quote) continue
+      weekly.set(url,{url,sourceId:d.sourceId,date:d.date,stage:'search',itemNo:n,brand,partner,pair,quote,since:today})
+    }
+  }
   // 仅普通媒体可掉榜续读。按本日详情恢复标题与日期，不能用昨日缓存冒充本日材料。
   async function obtain(row) {
     const id=articleKey(row.url)
@@ -240,7 +266,7 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
       item.title={status:'skipped',reason:archiveReason}
       item.body={status:'skipped',reason:archiveReason}
     }
-    if (!start || added.length) checkpoint?.([...unseen.values(),...items.filter(i=>!i.archived).map(i=>
+    if (!start || added.length) checkpoint?.([...weekly.values(),...unseen.values(),...items.filter(i=>!i.archived).map(i=>
       prior.get(articleKey(i.url))??todo(i,'title','中断后重新核读'))])
     return added.filter(i=>!i.archived)
   }
@@ -357,7 +383,7 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
       } else if (stage==='body') {
         const issue=recheckIssue(bound,part.item,part.input,repair)
         if (issue && bound.results?.length>1) {
-          bound.issues=Object.fromEntries(bound.results.map(s=>[s.fragmentId,recheckIssue({results:[s]},part.item,part.input,repair)]).filter(([,why])=>why))
+          bound.issues=Object.fromEntries(bound.results.map(s=>[s.fragmentId,recheckIssue(bound,part.item,part.input,repair,s)]).filter(([,why])=>why))
           if (!repair) target.needsRecheck=true
         } else if (issue) {
           if (bound.results) {
@@ -375,15 +401,32 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
 
   // 首轮和二次解析结束后只补搜一次。复用正式组装判断，单篇独立取证，搜索摘要不送模型。
   const searches=[]
+  const compact=s=>s.normalize('NFKC').toLowerCase().replace(/\s/g,'')
+  const assembledQueue=()=>assemble(raw,before,null,clock(),{native:true,
+    recognition:{batch,version:1,items,excluded,supplement}}).queue
+  // 链接只标记从哪条线索找到原文。结清须有当日重读、核验成功的同一场，不能借用另一场的主体。
+  function settleWeekly(queue) {
+    if (!weekly.size) return
+    const verified=Map.groupBy(queue.filter(q=>q.stage==='new' && !q.reason && q.docId),q=>q.url)
+    for (const w of weekly.values()) {
+      const candidates=(w.urls??[]).flatMap(url=>verified.get(url)??[])
+      if (candidates.some(q=>{
+        const results=items.find(i=>i.docId===q.docId)?.body?.results
+        const scene=results?.find(s=>!q.fragmentId || s.fragmentId===q.fragmentId)
+        return scene && [w.brand,w.partner].every(n=>scene.participants.some(p=>compact(p.name)===compact(n)))
+      })) weekly.delete(w.url)
+    }
+  }
   async function searchMissing() {
     const source=sources.get('so-news')
-    if (!source || !scope.titles.includes(source.id) || !scope.bodies?.includes(source.id) ||
-        sourceIds && !sourceIds.includes(source.id) || mode==='mock' && !read) return
-    const recognition={batch,version:1,items,excluded,supplement}
-    const {queue}=assemble(raw,before,null,clock(),{native:true,recognition})
+    const enabled=source && scope.titles.includes(source.id) && scope.bodies?.includes(source.id) &&
+      (!sourceIds || sourceIds.includes(source.id)) && (mode!=='mock' || !!read)
+    if (!enabled && !weekly.size) return
+    const queue=assembledQueue()
+    settleWeekly(queue)
     const missing=new Set(queue.filter(q=>q.stage==='new' && q.reason).map(q=>articleKey(q.url)))
     const queries=new Map()
-    for (const item of items) {
+    for (const item of enabled?items:[]) {
       const id=articleKey(item.url),d=docs.get(id)
       if (!missing.has(id) || !d || d.withdrawn || d.conflict || d.ended || d.dateConflict ||
           !['recognized','cached','failed'].includes(item.body?.status)) continue
@@ -395,19 +438,35 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
         if (!['collab','uncertain'].includes(s.type) || s.events?.some(e=>e.kind==='end' && e.date && e.date<today)) continue
         const names=[...new Set(s.participants.map(p=>p.name))].sort()
         if (names.length<2 || names.some(n=>privateText(n) || !/^[\p{L}\p{N}·&. -]{2,32}$/u.test(n))) continue
+        if (names.length===2 && d.digestLeads?.some(l=>names.includes(l.brand) && names.includes(l.partner))) continue
         const query=names.join(' ')+' 联名'
-        if (!queries.has(query)) queries.set(query,{names,docIds:[]})
+        if (!queries.has(query)) queries.set(query,{names,docIds:[],leads:[]})
         queries.get(query).docIds.push(item.docId)
       }
     }
-    for (const [query,{names,docIds}] of queries) {
-      const report={query,docIds,urls:[],failures:[]}
+    // 同一查询沿用缓存和每批上限，未排到的条目在下次优先于已经查过的条目。
+    for (const w of [...weekly.values()].sort((a,b)=>(a.lastTried??'').localeCompare(b.lastTried??''))) {
+      const names=[w.brand,w.partner].sort()
+      if (compact(names[0])===compact(names[1]) || names.some(n=>!/^[\p{L}\p{N}·&.：:’'（）() -]{2,32}$/u.test(n))) {
+        w.reason='合作方名称待核'
+        continue
+      }
+      const query=names.join(' ')+' 联名'
+      if (!queries.has(query)) queries.set(query,{names,docIds:[],leads:[]})
+      const q=queries.get(query),item=items.find(i=>i.url===w.url.split('#')[0])
+      if (item && !q.docIds.includes(item.docId)) q.docIds.push(item.docId)
+      q.leads.push({n:w.itemNo,pair:w.pair,quote:w.quote,url:w.url})
+    }
+    for (const [query,{names,docIds,leads=[]}] of queries) {
+      const report={query,docIds,urls:[],failures:[],...(leads.length?{leads}:{})}
       searches.push(report)
+      if (!enabled) {report.reason='本批未启用 so-news 补搜';continue}
       if (cacheOnly || searches.length>3 || stopped || !left || limit!=null && docs.size>=limit) {
         report.reason=stopped||(cacheOnly?cacheOnlyStop:!left?'调用次数用尽':'本轮补搜或正文限额')
         continue
       }
       let hits
+      for (const lead of leads) weekly.get(lead.url).lastTried=today
       try {
         if (searches.length>1) await sleep(delayMs??source.delayMs)
         if (!searchCache.has(query)) searchCache.set(query,Promise.resolve().then(()=>
@@ -421,7 +480,8 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
             !adapted({sourceId:source.id,url})) continue
         if (report.urls.length+report.failures.length>=2 || limit!=null && docs.size>=limit) break
         const d=await obtain({url,sourceId:source.id})
-        if (!d || d.unavailable || !d.originalMetadata || bodyIssue(d,d,today,clock()) || !names.every(n=>d.body.includes(n)) ||
+        if (!d || d.unavailable || !d.originalMetadata || bodyIssue(d,d,today,clock()) ||
+            !names.every(n=>leads.length?compact(d.body).includes(compact(n)):d.body.includes(n)) ||
             /盘点|汇总|合集|周报|转载自|个人投稿/.test(d.title)) {
           report.failures.push({url,reason:d?.failure||'原稿不完整、非单篇或未覆盖合作方'})
           continue
@@ -441,7 +501,13 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
   const listOnly=i=>!!platformFor(sources.get(i.sourceId)) && !docs.has(articleKey(i.url)) && !originals.has(articleKey(i.url))
   const rankOf=i=>Math.max(0,priorityOf(i,today).rank-Math.max(0,ageDays(i.since,today)??0)+(listOnly(i)?1:0))
   // 同档先识别标题，再核读本档正文。低优先级标题不能挤占高优先级正文。
-  while (pending.length) {
+  while (pending.length || !searched && (items.length || weekly.size)) {
+    if (!pending.length) {
+      searched=true
+      await searchMissing()
+      pending=register()
+      continue
+    }
     const ordered=orderCandidates(pending,today).sort((a,b)=>rankOf(a)-rankOf(b) || a.since.localeCompare(b.since) ||
       Number(listOnly(a))-Number(listOnly(b)))
     const group=ordered.filter(i=>rankOf(i)===rankOf(ordered[0]) && i.since===ordered[0].since &&
@@ -526,17 +592,19 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
       next.results=first.results.map((s,i)=>first.issues[s.fragmentId]?next.results[i]:s)
       next.issues=Object.fromEntries(Object.entries(next.issues??{}).filter(([id])=>first.issues[id]))
     }
-    if (!searched) {
-      searched=true
-      await searchMissing()
-      pending=register()
-    }
   }
+  for (const search of searches) for (const lead of search.leads??[]) {
+    const w=weekly.get(lead.url)
+    if (search.urls.length) w.urls=search.urls
+    w.reason=search.reason||'补搜原文尚未核实本场合作'
+  }
+  if (searches.some(s=>s.leads && s.urls.length)) settleWeekly(assembledQueue())
   for (const search of searches) if (search.reason) for (const docId of search.docIds) {
     const item=items.find(i=>i.docId===docId)
-    if (item && !remaining.some(w=>w.url===item.url)) remaining.push(todo(item,'search',search.reason))
+    if (item && !search.leads?.some(l=>l.url===item.url+'#d'+l.n) &&
+        !remaining.some(w=>w.url===item.url)) remaining.push(todo(item,'search',search.reason))
   }
-  remaining.push(...unseen.values())
+  remaining.push(...weekly.values(),...unseen.values())
   // 逐篇的「标题来源未启用」里混着同一篇已被别的入口识别的情况。只有拿到可用正文结果才算已识别，
   // 标题有结果、正文延期或失败的仍算缺口，否则日报会把漏说成已覆盖。
   const bodyDone=new Map()

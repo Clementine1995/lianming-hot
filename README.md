@@ -64,8 +64,11 @@
 
 - [ ] **P0-2.1 · SocialBeta 消费场景**　确认 `recognition.titles` 和 `recognition.bodies` 两个数组都包含 `socialbeta-scenes`。
 - [ ] **P0-2.2 · 品牌公开动态**　同上两个数组都包含 `brand-posts`。该入口每天可见上千条账号列表、本批只核读数十条原文，接通后单日调用量会上升；先用 `--max-calls` 小跑一批，核对 `recognition.json` 里已读原文的账号帖确实进入正文识别。
-- [ ] **P1-2.3 · 公开微信图文与微博主帖**　同上两个数组分别加上 `linked-weixin` 和 `linked-weibo`（派生入口，不要加进 `--sources`）。接通后核对 `recognition.json` 的 `summary.bySource` 有这两个入口、`summary.unwired` 不再列它们，并在 `titles.json` 里看原帖的 `via` 与 `alias` 是否保留。公众号图文多数只有海报图，按失败原因留在待核属正常。
-- [ ] **验证生效**　查看下一次正常日采的 `pilot/local/daily/<批次号>/recognition.json`。检查 `summary.unwired` 中有无该入口的配置缺口，再用消费场景独有且需要读正文的稿件核对标题和正文的识别或缓存命中记录。当批没有合适稿件时，标记为“配置已核对，运行待验证”。
+- [ ] **P0-1.1、P0-1.2 · 微博与微信外链跟读**　核对两个数组中的 `linked-weibo` 和 `linked-weixin`。这两个派生入口不传给 `--sources`。对照 `titles.json` 的 `via`、可选的 `alias` 和 `recognition.json` 的 `summary.bySource` 核实跟读结果。独立发现按[PRD 第十节](pilot/AUTO-INTAKE-PRD.md#十怎样接入日采并验证效果)另验。
+- [ ] **Node 24 启动路径**　`workbuddy-daily.cmd` 首选 `D:\Program Files\nodejs\node.exe`。该路径不存在时依次回退到环境变量 `LM_NODE24`、`NVM_SYMLINK` 和 `NVM_HOME` 下的 `v24*`，仍强制主版本 24。nvm 管理 Node 的机器（本机 Node 24 在 `D:\Program Files\nvm\v24.16.0`）靠回退生效；换机后跑一次 `workbuddy-daily.cmd --check`，确认输出 `calls: 0`、`cloudWrites: 0`。
+- [ ] **验证生效**　查看下一次正常日采的 `pilot/local/daily/<批次号>/recognition.json`。只对本轮计划启用的入口检查 `summary.unwired`，再用该入口独有且需要读正文的稿件核对标题和正文的识别或缓存命中记录。当批没有合适稿件时，标记为“配置已核对，运行待验证”。
+
+**P0-2.3 暂缓。** 360 资讯仅作低优先级补漏，保留 `so-news` 现有配置。普通搜索和定向补搜共用开关，不为补搜扩大识别范围。`summary.unwired` 中的暂缓项无需补开，不影响微信、微博验收。
 
 ## WorkBuddy 日采接入 DeepSeek
 

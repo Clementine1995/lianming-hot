@@ -1111,6 +1111,26 @@ test('一场有效，另一场撤回、缺证据或引用错场，不连带拦�
   }
 })
 
+test('同篇其他场的多款游戏提示不触发本场角色联动复读，保留全篇原句号',async()=>{
+  const m=simulate([doc(5,{body:'多款游戏发布了普通更新。风灯邮局正式公布与邮差兔的联动，推出限定角色。'})],input=>{
+    const reply=mockReply(input)
+    if (input.stage==='body') {
+      const {docId}=reply.results[0]
+      reply.results=[
+        {docId,fragmentId:'s1',type:'non_collab',participants:[],announcement:'unknown',market:'unknown',missing:[]},
+        {docId,fragmentId:'s2',type:'collab',announcement:'reported',market:'unknown',missing:[],
+          participants:[{name:'风灯邮局',role:'ip',refs:[2]},{name:'邮差兔',role:'character',refs:[2]}]}]
+    }
+    return reply
+  })
+  await m.scan('scene-scope')
+  const {summary}=await m.run('recognize','--max-calls','2')
+  assert.equal((await m.run('plan','--no-images')).planned,1)
+  assert.equal(summary.recheck.calls,0)
+  assert.deepEqual(m.get('admission').items[0].report.refs,[2])
+  assert.equal(m.get('changes').find(c=>c.kind==='create').sources[0].fragmentId,'s2')
+})
+
 test('错价、渠道、限制和错引日期局部隔离，已核商品和合作不受影响',async()=>{
   const m=simulate([doc(4)],input=>{
     const reply=mockReply(input)

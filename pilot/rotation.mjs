@@ -53,17 +53,22 @@ const signature=row=>hash([summary(row),row.date,row.brand,row.ip_name,row.regio
 
 // 列表版本能提前发现标题、摘要、日期或配图变化。纯正文编辑由到期复读检测。
 export function rotationQueue({prior,today,key,known,valid,sources}) {
-  const seen=new Map(),waiting=new Map()
+  const seen=new Map(),waiting=new Map(),stale=new Map()
   for (const p of prior.seen??[]) {
-    if (p && day(p.day) && p.day<=today && days(today,p.day)<=30 && valid(p.url) && !known(p.url))
+    if (p && day(p.day) && p.day<=today && days(today,p.day)<=30 && valid(p.url) && !known(p.url)) {
       seen.set(key(p.url),p)
+      // 已核读但尚未入库（HOLD/待核/未写入）的旧线索，距上次核读三日后再低频续查；
+      // 掉出列表时仍能按网址重新取证，避免待办永久丢失。已入库项由 known 过滤。
+      if (days(today,p.lastCheck??p.day)>=3 && p.sourceId) stale.set(key(p.url),p)
+    }
   }
   for (const p of prior.waiting??[]) {
     if (!p || !day(p.since) || p.since>today || !valid(p.url) || known(p.url)) continue
     const source=sources.find(s=>s.id===p.sourceId)
     if (!source || days(today,p.since)>(source.freshnessDays??90)) continue
     // 保留可信发文日仅作排序；无发文日的掉榜项由 priorityOf 单列 P_MISSING。
-    waiting.set(key(p.url),{url:p.url,since:p.since,sourceId:p.sourceId,retry:p.retry===true,date:p.date})
+    waiting.set(key(p.url),{url:p.url,since:p.since,sourceId:p.sourceId,retry:p.retry===true,date:p.date,
+      ...(p.stale?{stale:true}:{})})
   }
   const stats={carried:waiting.size,resumed:0,retried:0,changed:0,unchanged:0,rechecked:0,bodyChanged:0,
     awaitingList:0,retry:0,migrated:!!prior.migrated}
@@ -82,11 +87,17 @@ export function rotationQueue({prior,today,key,known,valid,sources}) {
     const id=key(row.url),prev=waiting.get(id)
     // 保留列表可信发文日（仅作排序）；掉榜续读项由 priorityOf 单列，不冒充近期发文。
     waiting.set(id,{url:row.url,sourceId:row.sourceId,since:prev?.since??today,retry:prev?.retry===true,
-      date:prev?.date??row.date})
+      date:prev?.date??row.date,...(prev?.stale||row.fromStale?{stale:true}:{})})
   }
   function record(row,doc,ready) {
     if (row.existing) return
     const id=key(row.url),prev=seen.get(id)
+    // 已撤回或明确不收：从轮转和等待中清理，不再占用后续额度。
+    if (doc.withdrawn || doc.omit) {
+      waiting.delete(id)
+      seen.delete(id)
+      return
+    }
     if (doc.unavailable || doc.conflict || doc.dateConflict || doc.notice?.ocr==='未识别') {
       waiting.get(id).retry=true
       stats.retry++
@@ -102,9 +113,16 @@ export function rotationQueue({prior,today,key,known,valid,sources}) {
       if (prev.revision!==fingerprint) stats.bodyChanged++
     }
     // 详情单独恢复的链接没有本日列表版本，不伪造列表摘要。
-    if (row.fromQueue) seen.delete(id)
-    else seen.set(id,{url:row.url,day:today,digest:signature(row),revision:fingerprint})
+    // 仍缺证或待核的掉榜线索保留在 seen 并记录本次核读日，三日后再次低频续查，不永久丢失；
+    // 已可继续推进的 done 项仍留在 waiting/retry，待主表回读后由 known 清理。
+    if (row.fromQueue) {
+      // 掉榜到期复查仍缺证时保留续查记录（低频，三日后再次）；普通等待项按原逻辑回到下一次列表检查。
+      if (!ready && row.fromStale)
+        seen.set(id,{url:row.url,day:prev?.day??today,lastCheck:today,digest:signature(row),
+          revision:fingerprint,sourceId:row.sourceId})
+      else seen.delete(id)
+    } else seen.set(id,{url:row.url,day:today,digest:signature(row),revision:fingerprint,sourceId:row.sourceId})
   }
   const state=()=>({waiting:[...waiting.values()],seen:[...seen.values()]})
-  return {waiting,stats,classify,enqueue,record,state}
+  return {waiting,stale,stats,classify,enqueue,record,state}
 }

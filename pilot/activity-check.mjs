@@ -30,7 +30,8 @@ export function projectOperation(plan,op,id,created_at) {
   }
   const changes={planDigest:plan.digest,before:{main:expected.main,activity:expected.activity},
     after:{main,activity,sources:after.sources,products:after.products,participants:after.participants},
-    basis:op.basis,pending:op.pending,paused:op.paused,conflicts:op.conflicts}
+    basis:op.basis,pending:op.pending,paused:op.paused,conflicts:op.conflicts,
+    ...(op.isolated?.length?{isolated:op.isolated}:{})}
   relations.collection_operations.push({operation_id,batch,collab_id:id,source_id:op.source.source_id,
     fragment_id:op.source.fragment_id,changes})
   return {main,relations}

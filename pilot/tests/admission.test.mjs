@@ -32,7 +32,7 @@ test('管理快照单独重算准入时，即使附带官宣和原文也不能�
   }
 })
 
-test('只为核实且时效有效的记录分级。缺封面不降级，纯游戏联动过滤，媒体、待核、猜测、伪日期不写入',()=>{
+test('只为核实且时效有效的记录分级。缺封面不降级，媒体、待核、猜测、伪日期不写入',()=>{
   const good=proposal(),o=good.official
   const invalid=[{pending:true},{conflict:true},{withdrawn:true},{ended:true},{title:'网传联名'},
     {official:null},{official:{...o,quote:'两家公司已合作'}},{official:{...o,url:good.url}},
@@ -113,10 +113,11 @@ test('基础新增要求同批主文、双方和商业发布证据，不能拿�
   assert.equal(draft([{...a,official:{...a.official,product:'背包'}}]).items.length,0)
 })
 
-test('问句、纯 DLC 过滤、繁中、日语与纯授权均可用公开主文和官宣核实',()=>{
+test('问句、联动皮肤、繁中、日语与纯授权均可用公开主文和官宣核实',()=>{
   for (const [brand,ip_name,title,body] of [
     ['灯塔咖啡','星屿城','灯塔咖啡的新搭档？','灯塔咖啡与星屿城正式推出联名杯和周边。'],
     ['月影','星屿城','月影 × 星屿城','月影与星屿城联动皮肤正式上线。'],
+    ['月影','星屿城','月影 × 星屿城 联动未定档','月影已官宣与星屿城联动，日期暂未公布。'],
     ['月影','星島','月影攜手星島','月影宣布與星島展開聯動。'],
     ['月影','星島','月影 × 星島','月影と星島のコラボグッズを発売。'],
     [null,'星屿城','星屿城限定礼盒','星屿城授权礼盒正式上市。']
@@ -124,10 +125,6 @@ test('问句、纯 DLC 过滤、繁中、日语与纯授权均可用公开主文
     const a=proposal()
     const r={...a,title,brand,ip_name,official:{...a.official,quote:body},collab_type:brand?'collab':'licensing'}
     const report=draft([r],[{...article(r),body}])
-    if (body.includes('皮肤')) {
-      assert.equal(report.items.length,0,JSON.stringify(report.skipped))
-      continue
-    }
     assert.equal(report.items.length,1,JSON.stringify(report.skipped))
     assert.equal(report.items[0].base.collab_type,r.collab_type)
   }
@@ -161,13 +158,14 @@ test('品牌×品牌（瑞幸×优衣库）经识别报道入库，无封面/市
   assert.equal(plan.items[0].base.image_url,null)
 })
 
-test('纯 DLC、游戏内皮肤和游戏道具过滤，实体联名仍保留',()=>{
+test('已确认的联动 DLC、游戏内皮肤和道具无需实物，实体联名仍保留',()=>{
   const base=relay('virtual','卡普空','合味道','卡普空 × 合味道 DLC 联动',
     [{name:'卡普空',role:'brand',refs:[1]},{name:'合味道',role:'brand',refs:[1]}],
     '卡普空与合味道推出联动 DLC，玩家可获得游戏内皮肤和道具。')
-  const virtual=planAdmissions({readAt,items:[prior]},{batch,proposed:[base.r],items:[base.x]},now)
-  assert.equal(virtual.items.length,0)
-  assert.match(virtual.skipped[0].reason,/仅 DLC/)
+  base.x.recognition.results[0].products=[]
+  const virtual=draftOne(base)
+  assert.equal(virtual.items.length,1,JSON.stringify(virtual.skipped))
+  assert.equal(virtual.items[0].base.product,null)
   const physical=relay('physical','卡普空','合味道','卡普空 × 合味道 联名陶瓷杯',
     [{name:'卡普空',role:'brand',refs:[1]},{name:'合味道',role:'brand',refs:[1]}],
     '卡普空与合味道推出联名陶瓷杯，并同步上线游戏内皮肤。')

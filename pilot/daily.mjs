@@ -375,7 +375,7 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
   saveReport('review',review)
   saveReport('evidence',evidence)
   // B6 · 匹配与变更计划：只生成 matches.json / changes.json，不执行 SQL、不写库。
-  const match=makeMatch({input,admission,pool,before},now)
+  const match=makeMatch({input,admission,before,checks},now)
   saveReport('matches',match.matches)
   saveReport('changes',match.changes)
   // 逐项业务审核：未冻结的候选审核清单先落盘并绑定当前材料；正式计划只接纳 PASS 项。

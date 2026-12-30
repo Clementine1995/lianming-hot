@@ -5,12 +5,13 @@ import { sceneEvidence, primaryLink } from './collection-migration.mjs'
 import { snapshotCounts } from './collection-snapshot.mjs'
 import { assemble } from './discover.mjs'
 import { publicImage } from '../src/imgcheck.js'
-import { planAdmissions, evaluate, onHold } from './admission.mjs'
+import { planAdmissions, licensedParty, onHold } from './admission.mjs'
 import { makeInput } from './intake.mjs'
 import { deriveVerification } from './evidence.mjs'
 import { bodyInput, bodyScenes, verifiedBody } from './recognition-protocol.mjs'
 import { collectIncoming, planActivities, offerKeys } from './match-activity.mjs'
-import { resolveEntity, normalizeName } from './entities.mjs'
+import { resolveEntity, normalizeName, entityKey, canonicalEntityName } from './entities.mjs'
+import { ROLES } from './collection-schema.mjs'
 import { day, hash, revision, shanghai, urlKey } from './store.mjs'
 import { REVIEW_KIND, REVIEW_STATUSES, checkReviewPlan, reviewBindings } from './item-review.mjs'
 
@@ -53,7 +54,7 @@ export function reviewedIncoming({batch,raw,evidence,approvals=[],now}) {
         !scene.issuer || !['claimed','reported'].includes(scene.announcement) || !scene.marketEvidence?.length ||
         !['cn','overseas'].includes(scene.market) || parties.some(p=>!clean(p.name) || p.role==='unknown') ||
         (license?approval.licensed!==true || scene.announcement!=='claimed' || parties.length!==1 || parties[0].role!=='ip':
-          scene.type!=='collab' || new Set(parties.map(p=>normalizeName(p.name))).size<2))
+          scene.type!=='collab' || new Set(parties.map(p=>entityKey(p.name))).size<2))
       throw Error('逐场审核、角色或片段依据不足')
     const name=role=>parties.find(p=>p.role===role)?.name??null
     const base={title:doc.title,brand:name('brand'),ip_name:name('ip'),url,source:doc.publisher,pub_date:doc.date,
@@ -103,7 +104,7 @@ function recompute({before,batch,raw,evidence,scan,checks,recognition,pin,queue,
       !equal(json(candidates.map(c=>deriveVerification(c,admission))),evidence.verification??[]))
     throw Error('原稿版本、原句或核验依据不符')
   if (decisions && (decisions.batch!==batch || decisions.inputHash!==evidence.inputHash)) throw Error('审批批次不符')
-  const units=collectIncoming({input,admission})
+  const units=collectIncoming({input,admission,before,checks})
   const result=planActivities(units,before,{now,batch})
   for (const u of units) {
     const doc=input.items.find(d=>d.url===u.url && (!d.recognition?.sections ||
@@ -113,20 +114,9 @@ function recompute({before,batch,raw,evidence,scan,checks,recognition,pin,queue,
     if (u.admitted || u.skipReason==='重复或同组合待比') {
       u.quotes=sceneEvidence({...doc,docId:u.docId,sections:(doc.recognition.sections??[u.fragmentId]).map(fragmentId=>({fragmentId}))},u.scene).quotes
     }
-    if (!u.admitted && u.skipReason==='重复或同组合待比') {
-      // 旧查重发生在 evaluate 之后。只为同场追加或明确分场复取该次核准的字段。
-      const candidate=pool.proposed.find(x=>x.url===u.url && (!x.fragmentId || x.fragmentId===u.fragmentId))
-      u.base=evaluatedBase(candidate,pool,now)
-    }
-    const peer=pool.items.find(d=>d.url===u.url && (!d.fragmentId || d.fragmentId===u.fragmentId))?.peer
-    if (peer) u.peer={url:peer.doc.url,version:peer.doc.recognition.version,fragmentId:peer.doc.recognition.results[0].fragmentId}
     u.doc=doc
   }
   return {...result,units,pool}
-}
-
-function evaluatedBase(candidate,pool,now) {
-  return candidate && evaluate(candidate,pool.items.filter(x=>x.url===candidate.url && x.fragmentId===candidate.fragmentId),now).base
 }
 
 // 未核实的商品仍在私有计划保留全部版本、原句和冲突值。独立审核绑定到完整商品及批次。
@@ -136,7 +126,7 @@ export function productDecision(change,{batch,permissions,approvals=[],units}) {
     const refs=p.sources.map(s=>units.find(u=>key(u)===key(s)))
     const review=approvals.find(a=>a.batch===batch && a.approved===true && equal(a.product,p))
     const supported=refs.length && refs.every(u=>u?.scene.products.some(v=>
-      normalizeName(v.name)===p.name &&
+      normalizeName(v.name)===normalizeName(p.name) &&
       ['priceText','method','channel'].every(k=>(v[k]??null)===p[k]) &&
       equal([...(v.limits??[])].sort(),p.limits) && equal(v.refs,p.refs) &&
       [v.name,v.priceText,v.channel,v.method,...(v.limits??[])].filter(Boolean)
@@ -149,29 +139,84 @@ export function productDecision(change,{batch,permissions,approvals=[],units}) {
 }
 
 const filled=(fields,old,values)=>Object.fromEntries(fields.filter(k=>old[k]==null && typeof values[k]==='string' && values[k].trim()).map(k=>[k,values[k]]))
+
+// 同批新实体先定唯一规范名。entity_id 只由角色+身份键+范围决定，同一实体的多种写法
+// 会落到同一个 ID；若各自保留自己的 canonical_name，受信函数的关系一致性守卫会整批回滚。
+// 规则：库内已有实体优先复用；库外新实体按「先短后长、同长码点升序」选代表写法，
+// 与输入顺序无关，其余写法全部保留为已核别名。角色歧义、独立 scope、库内同键旧 ID 仍走既有隔离。
+function batchEntities({changes,units,before,reviewed}) {
+  const r=before.relations, known=new Set(r.entities.map(e=>e.entity_id)), groups=new Map()
+  for (const change of changes) {
+    if (!['create','split','append'].includes(change.kind)) continue
+    if (reviewed && reviewed.get(change.key)?.status!=='PASS') continue
+    for (const s of change.sources) {
+      const u=units.find(x=>key(x)===key(s))
+      for (const part of u?.scene?.participants??[]) {
+        if (!clean(part.name) || !ROLES.includes(part.role) || part.role==='unknown') continue
+        // 身份键与 resolveEntity 的 targetKey 同口径：先过词典规范名，再归一写法。
+        const id=entityKey(canonicalEntityName(part.role,part.name))
+        if (id.length<2) continue
+        const gk=JSON.stringify([part.role,id])
+        if (!groups.has(gk)) groups.set(gk,{role:part.role,key:id,names:new Set()})
+        groups.get(gk).names.add(part.name)
+      }
+    }
+  }
+  const entities=[],entity_aliases=[]
+  for (const g of groups.values()) {
+    const names=[...g.names]
+    const resolved=names.map(name=>resolveEntity({name,role:g.role},r,{verified:true}))
+    // 任一写法已解析到库内实体，或存在解析不出的写法，或库内同角色同范围已有同键实体：都不抢建。
+    if (resolved.some(x=>!x.entity || known.has(x.entity.entity_id)) ||
+        r.entities.some(e=>e.kind===g.role && (e.scope??'')==='' && entityKey(e.canonical_name)===g.key)) continue
+    // 各写法本来就解析到同一条实体记录（例如词典已有规范名）→ 不干预。
+    if (new Set(resolved.map(x=>x.entity.canonical_name)).size===1) continue
+    const canonical=[...names].sort((a,b)=>a.length-b.length || (a<b?-1:a>b?1:0))[0]
+    const entity_id=hash([g.role,g.key,''])
+    entities.push({entity_id,canonical_name:canonical,kind:g.role,scope:''})
+    for (const name of names)
+      entity_aliases.push({entity_id,alias:name,normalized:normalizeName(name),scope:'',origin:'review',state:'approved'})
+  }
+  return {entities:[...r.entities,...entities],entity_aliases:[...r.entity_aliases,...entity_aliases]}
+}
+
 function operation(change,ctx) {
   const {before,units,permissions:p,batch,decisions}=ctx
-  const {kind,target,basis}=change, r=before.relations
+  const {kind,target,basis:allBasis}=change, r=before.relations, rel=ctx.relations??r
   const adding=kind==='create'||kind==='split'
   if (!adding && kind!=='append') return '待核或不支持的变更'
   if (!p.relations || !(adding?p.baseInsert:p.baseUpdate)) return '权限不足，仅保留建议'
   const main=before.items.find(x=>x.id===target),activity=r.collection_activities.find(x=>x.collab_id===target)
   if (!adding && (!main || !activity || before.details.some(d=>d.collab_id===target && (d.state==='withheld'||d.guide.length))))
     return '缺少目标、已撤回或有攻略绑定'
-  const selected=change.sources.map(s=>units.find(u=>key(u)===key(s)))
-  if (!selected.length || selected.length!==basis.length || selected.some(u=>!u?.base || u.peer && !selected.some(v=>v && key(v)===key(u.peer)) ||
-      !basis.some(b=>key(b)===key(u) && b.docId===u.docId && b.decision===({append:'same',create:'new',split:'distinct'})[kind]) ||
+  const initial=change.sources.map(s=>units.find(u=>key(u)===key(s)))
+  if (!initial.length || initial.length!==allBasis.length || initial.some(u=>!u?.base ||
+      !allBasis.some(b=>key(b)===key(u) && b.docId===u.docId && b.decision===({append:'same',create:'new',split:'distinct'})[kind]) ||
       !u.reviewed && !verifiedBody(u.doc.recognition) ||
       u.scene.market!==u.base.region ||
       decisions?.items?.some(d=>d.url===u.url && ['跳过','撤回'].includes(d.action)))) return '缺可信依据、版本或片段'
-  const primary=selected.find(u=>u.url===change.filled.url)??selected[0]
-  const parties=primary.scene.participants.map(part=>({...part,...resolveEntity(part,r,{verified:true})}))
-  const ids=parties.map(x=>x.entity?.entity_id).sort()
+  const primary=initial[0]
+  // 同场多来源：以覆盖全部主体的完整报道为准，主体是其子集的简讯可作补充来源。
+  // 互不覆盖的报道属实质冲突：只隔离冲突来源；若被隔离的报道反而比主稿更完整，整场待核，不强制合并。
+  const resolved=initial.map(u=>({u,parties:u.scene.participants.map(part=>({...part,...resolveEntity(part,rel,{verified:true})}))}))
+  const idsOf=x=>x.parties.map(p=>p.entity?.entity_id).sort()
+  const union=[...new Set(resolved.flatMap(idsOf))].sort()
+  const anchor=resolved.find(x=>equal(idsOf(x),union))??resolved[0]
+  const parties=anchor.parties, ids=idsOf(anchor)
+  const kept=resolved.filter(x=>idsOf(x).every(id=>ids.includes(id)))
+  const dropped=resolved.filter(x=>!kept.includes(x))
+  if (dropped.some(x=>ids.length<idsOf(x).length && ids.every(id=>idsOf(x).includes(id))))
+    return '同场来源主体互不覆盖，待核'
+  const selected=kept.map(x=>x.u)
+  const basis=allBasis.filter(b=>selected.some(u=>key(b)===key(u)))
+  const isolated=dropped.map(x=>({url:x.u.url,version:x.u.version,fragmentId:x.u.fragmentId,reason:'主体与同场完整报道冲突'}))
+  if (selected.some(u=>u.peer && !selected.some(v=>key(v)===key(u.peer)))) return '缺可信依据、版本或片段'
+  // 只补来源时不改已有关系。存量关系残缺或本批报道少提主体仍可追加，两侧各自多出主体才算冲突。
+  const stored=!adding&&r.collab_participants.filter(x=>x.collab_id===target).map(x=>x.entity_id)
   if (ids.includes(undefined) || new Set(ids).size!==ids.length ||
-      (primary.base.collab_type==='licensing'?parties.length!==1 || parties[0].role!=='ip' || primary.scene.type!=='licensing':
-        parties.length<2 || primary.scene.type!=='collab') ||
-      selected.some(u=>!equal(u.scene.participants.map(x=>resolveEntity(x,r,{verified:true}).entity?.entity_id).sort(),ids)) ||
-      !adding && !equal(r.collab_participants.filter(x=>x.collab_id===target).map(x=>x.entity_id).sort(),ids))
+      (primary.base.collab_type==='licensing'?!licensedParty(primary.scene):
+        parties.length<2 || anchor.u.scene.type!=='collab') ||
+      stored && stored.some(id=>!ids.includes(id)) && ids.some(id=>!stored.includes(id)))
     return '参与方身份或角色不符'
   const data={...change.filled}
   // 同场多张已核图优先主稿，缺主稿图且其他来源不一致时留空。
@@ -181,17 +226,36 @@ function operation(change,ctx) {
       (primary.base.image_url || new Set(photos.map(u=>u.base.image_url)).size===1))
     data.image_url=primary.base.image_url || photos[0].base.image_url
   for (const k of ['theme','wave','market','start_date','end_date','region','brand','ip_name']) {
-    const facts=new Set(selected.map(u=>k==='theme'?u.scene.theme?.text:u.scene[k]??u.base[k]).filter(v=>v && (!['market','region'].includes(k) || v!=='unknown')))
+    const values=selected.map(u=>k==='theme'?u.scene.theme?.text:u.scene[k]??u.base[k])
+      .filter(v=>v && (!['market','region'].includes(k) || v!=='unknown'))
+    const key=v=>['brand','ip_name'].includes(k)?entityKey(v):v
+    const facts=new Set(values.map(key))
     if (facts.size>1 && ['theme','wave','market'].includes(k)) return '场次身份冲突'
-    if (['market','region'].includes(k) && facts.size===1) data[k]=[...facts][0]
-    else if (facts.size>1 || facts.size && !facts.has(data[k])) delete data[k]
+    if (['market','region'].includes(k) && facts.size===1) data[k]=values[0]
+    else if (['brand','ip_name'].includes(k)) {
+      // 写法差异已按实体身份键归一，不视为场次冲突；保留归一名。
+      if (facts.size>1) delete data[k]
+      else if (facts.size===1 && typeof data[k]!=='string') data[k]=values[0]
+    } else if (['start_date','end_date'].includes(k)) {
+      // 同场多个已独立核实的来源中，采纳唯一可靠日期；冲突日期隔离不写，主稿缺日期时由同场合格来源补足。
+      if (facts.size===1) data[k]=values[0]
+      else delete data[k]
+    } else if (facts.size>1 || facts.size && !facts.has(data[k])) delete data[k]
   }
   if (change.paused?.dates) { delete data.start_date; delete data.end_date }
   const activity_key=adding?'v2:'+hash(change.key):activity.activity_key
+  // 原生组装拆分存量稿时已定位并排除旧场。改稿可复用旧场原来的句子编号，
+  // 同版同片段及其他活动占用的片段仍不能重复建档。
+  const sameUrlSources=r.collab_sources.filter(x=>urlKey(x.original_url)===urlKey(primary.url))
+  const sections=primary.doc?.recognition?.sections
+  const linkedId=ctx.scan?.native && before.items.find(x=>x.url===primary.url)?.id
+  const sourceId=hash([urlKey(primary.url,true),primary.version])
+  const sceneSplit=!!primary.fragmentId && Array.isArray(sections) && sections.length>1 &&
+    sections.includes(primary.fragmentId) &&
+    !sameUrlSources.some(x=>x.fragment_id===primary.fragmentId && (x.source_id===sourceId || x.collab_id!==linkedId)) &&
+    sameUrlSources.every(x=>x.fragment_id!=='document'? /^s\d+$/.test(x.fragment_id): true)
   if (adding && (r.collection_activities.some(x=>x.activity_key===activity_key) ||
-      r.collab_sources.some(x=>urlKey(x.original_url)===urlKey(primary.url) &&
-        !(primary.doc.recognition?.sections?.includes(x.fragment_id) && x.fragment_id!==primary.fragmentId &&
-          x.source_id===hash([urlKey(primary.url,true),primary.version]))))) return '主网址或场次已存在，禁止绕行'
+      sameUrlSources.length&&!sceneSplit)) return '主网址或场次已存在，禁止绕行'
   const sources=selected.map(u=>{
     const normalized_url=urlKey(u.url,true),offers=offerKeys(u.scene)
     return {source_id:hash([normalized_url,u.version]),version:u.version,normalized_url,fragment_id:u.fragmentId,
@@ -204,10 +268,17 @@ function operation(change,ctx) {
         ...(u.scene.contextParties?.length?{contextParties:u.scene.contextParties}:{})}}
   })
   const {products,pending}=productDecision(change,ctx)
-  const next=adding?{...primary.base,region:data.region??primary.base.region,image_url:data.image_url??null,fingerprint:activity_key,start_date:data.start_date??null,end_date:data.end_date??null}:
+  const next=adding?{...primary.base,region:data.region??primary.base.region,
+    ...(typeof data.brand==='string'?{brand:data.brand}:{}),
+    ...(typeof data.ip_name==='string'?{ip_name:data.ip_name}:{}),
+    image_url:data.image_url??null,fingerprint:activity_key,start_date:data.start_date??null,end_date:data.end_date??null}:
     filled(MAIN_FIELDS,main,data)
-  if (adding && !parties.some(p=>p.role==='ip')) next.ip_name=null
+  if (adding && !licensedParty(primary.scene) && !parties.some(p=>p.role==='ip')) next.ip_name=null
   if (adding && !next.start_date && !next.end_date) { next.phase=null; next.date_source=null }
+  if (adding && (next.start_date || next.end_date)) {
+    if (!next.date_source) next.date_source=selected.map(u=>u.base?.date_source).find(Boolean) ?? null
+    if (!next.phase && next.start_date && next.start_date > shanghai(ctx.now)) next.phase='upcoming'
+  }
   const extra=adding?{activity_key,parent_id:change.parent,theme:data.theme??null,wave:data.wave??null,market:data.market,revision:1}:
     {...filled(ACTIVITY_FIELDS,activity,data),revision:activity.revision+1}
   const operation_id=hash([batch,kind,activity_key,change.sources])
@@ -217,6 +288,7 @@ function operation(change,ctx) {
       ...(adding?['entities','entity_aliases','collab_participants']:[]),...(products.length?['collab_products']:[])],
     whitelistByTable:{main:Object.keys(next),activity:Object.keys(extra)},
     after:{main:next,activity:extra,participants:adding?parties:[],sources,products},
+    ...(isolated.length?{isolated}:{}),
     source:sources[0],sources,basis,pending,conflicts:change.conflicts,paused:change.paused??null}
 }
 // 同一主稿二次补图复用已有来源绑定。只允许同版原文或迁移时无版本的主链接。
@@ -287,6 +359,8 @@ export function buildChangePlan(args) {
   if (!equal(json(result.matches),matches) || !equal(json(result.changes),changes)) throw Error('B6 匹配、变更或依据与独立复算不符')
   const permissions=Object.fromEntries(RIGHTS.map(k=>[k,args.permissions?.[k]===true]))
   const reviewed=args.review==null?null:reviewMap(args)
+  // 冻结前先统一本批新实体的规范记录，避免同 ID 不同内容在受信事务里整批回滚。
+  const relations={...before.relations,...batchEntities({changes,units:result.units,before,reviewed})}
   const operations=[],skipped=[]
   for (const change of changes) {
     // 逐项隔离：仅 PASS 的候选变更进入正式操作；HOLD/REJECT 与缺审核项单独记入跳过清单。
@@ -299,7 +373,7 @@ export function buildChangePlan(args) {
         continue
       }
     }
-    const op=operation(change,{...args,permissions,units:result.units})
+    const op=operation(change,{...args,permissions,units:result.units,relations})
     if (typeof op==='string') skipped.push({key:change.key,reason:op})
     else operations.push(op)
   }
