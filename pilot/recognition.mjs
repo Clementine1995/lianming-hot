@@ -486,7 +486,10 @@ export async function recognize({raw,titles,ledger,config,clock=Date.now,model={
         // 记录列表标题与详情页标题的差异类别，供日报和后续复核区分正常表达差异与真正冲突。
         item.titleDrift=titleDiff(title,d.title)
         item.origin={sourceId:d.sourceId,source:d.source,accountId:d.accountId,accountName:d.accountName,
-          role:item.role,cert:d.cert,mediaDigest:d.mediaDigest,identity:d.identity,via:d.via,titleOrigin:item.titleOrigin,redacted:d.redacted,
+          role:item.role,cert:d.cert,mediaDigest:d.mediaDigest,identity:d.identity,via:d.via,
+          // 派生原页的编号、署名与正文版本随 origin 一起留痕，证据文件可回指到具体主帖。
+          account:d.account,postId:d.postId,accountBiz:d.accountBiz,msgId:d.msgId,bodyDigest:d.bodyDigest,
+          titleOrigin:item.titleOrigin,redacted:d.redacted,
           kind:d.notice?'image-only':'article'}
       }
       if (issue || !permitted(item,scope.bodies) || d.sourceId!==item.sourceId && !permitted(d,scope.bodies)) {

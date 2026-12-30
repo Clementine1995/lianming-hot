@@ -46,8 +46,11 @@ const containers={
   'diy.zol.com.cn':'#article-content, .article-content', 'news.qq.com':'.content-article'
 }
 export const articleKey=url=>allowed(url) && url.startsWith('https://nowre.com/') ? url.replace(/\/$/,'') : url
-export function linkedTitle({sourceId,url,via,title,titleOrigin,date,reason,target,alias}) {
-  return {sourceId,url,via,title,titleOrigin,date,reason,...(target?{target}:{}),...(alias?{alias}:{})}
+// 派生原页的线索行要带上编号、账号与正文版本，日报和证据文件才能追溯到是哪一条主帖。
+const traced=['postId','accountId','accountBiz','msgId','bodyDigest']
+export function linkedTitle({sourceId,url,via,title,titleOrigin,date,reason,target,alias,account,...rest}) {
+  return {sourceId,url,via,title,titleOrigin,date,reason,...(target?{target}:{}),...(alias?{alias}:{}),
+    ...(account?{account}:{}),...Object.fromEntries(traced.filter(k=>rest[k]!=null).map(k=>[k,rest[k]]))}
 }
 const key=articleKey
 const badPath=/[\\\s\x00-\x1f\x7f]|%(?:2e|2f|3f|23|25|5c)|(?:^|\/)\.{1,2}(?:\/|$)/i
@@ -597,7 +600,9 @@ function primary(doc,row,now) {
 
 const flags=['pending','conflict','withdrawn','truncated','unavailable','ended','snippet','dateConflict','dateWithdrawn',
   'hasGuide','omit','state']
-const identity=['source','sourceId','brand','ip_name','region','public','checkedAt',...flags]
+// 派生原页的编号、账号和正文版本参与稿件版本：换帖子、换署名或改正文都不能沿用旧识别结果。
+const identity=['source','sourceId','brand','ip_name','region','public','checkedAt',
+  'account','postId','accountId','bodyDigest',...flags]
 const versionOf=(batch,d)=>hash([batch,revision(d),...identity.map(k=>d[k]),...(d.originalMetadata?[true]:[]),...(d.notice?[d.notice]:[]),...(d.publisher?[d.publisher]:[]),...(d.publisherSupport?[d.publisherSupport]:[]),...(d.lead?[d.lead]:[]),...(d.photoDigest?[d.photoDigest]:[]),
   ...(d.accountId?[d.accountId,d.accountName,d.cert,d.mediaDigest,...(d.identity?[d.identity]:[])]:[])])
 function unsafeReview(value) {
