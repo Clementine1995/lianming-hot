@@ -5,7 +5,7 @@ import {revisionOf} from '../src/release-layout.js'
 import {picks} from '../guide/media.js'
 import {stampImages} from '../guide/info.js'
 import {reviews} from '../guide/quality-data.js'
-import {features} from '../guide/feed.js'
+import {features,greetings} from '../guide/feed.js'
 import {verifyLinkedGuide} from './linked-guide.mjs'
 import {verifyDisplay} from './display-filter.mjs'
 const data=new URL('../data/',import.meta.url)
@@ -30,7 +30,7 @@ function checkRef(file,ref) {
   referenced.add(target)
 }
 for(const [file,sha] of Object.entries(files)){
-  assert.match(file,/^live\/(?:(?:guide\/)?index\.html|static\/(?:[\w.-]+\.(?:css|js)|covers\/[\w.-]+\.webp|courier(?:-full|-reach)?\.webp|mascot-poses\/courier-[a-z-]+\.webp|fonts\/xiaolai-preview\/(?:style\.css|OFL\.txt|4306-sub\d+\.woff2)))$/)
+  assert.match(file,/^live\/(?:(?:guide\/)?index\.html|static\/(?:[\w.-]+\.(?:css|js)|covers\/[\w.-]+\.webp|courier(?:-full|-reach)?\.webp|mascot-poses\/courier-[a-z-]+\.webp|greetings\/courier-[a-z0-9-]+\.webp|fonts\/xiaolai-preview\/(?:style\.css|OFL\.txt|4306-sub\d+\.woff2)))$/)
   assert(!file.includes('preview-data'))
   const body=readFileSync(new URL(file,dir))
   assert.equal(createHash('sha256').update(body).digest('hex'),sha)
@@ -38,7 +38,7 @@ for(const [file,sha] of Object.entries(files)){
     assert.equal(body.toString('ascii',0,4),'RIFF',file)
     assert.equal(body.readUInt32LE(4)+8,body.length,file)
     assert.equal(body.toString('ascii',8,12),'WEBP',file)
-    if (!file.includes('/covers/')) {
+    if (!file.includes('/covers/') && !greetings.some(({card,wide})=>file===prefix+card||file===prefix+wide)) {
       assert.equal(body.toString('ascii',12,16),'VP8X',file)
       assert(body[20]&16,file+' 透明度丢失')
     }
@@ -68,6 +68,13 @@ assert(files[license])
 const {mediaUrl}=await import(resolveModule('media.js'))
 const covers=[...picks,...reviews.map(r=>'quality-'+r.bind.id),...features.map(f=>'feature-'+f.id)]
 const images=['courier.png','courier-full.png','courier-reach.png',...stampImages,...covers.map(id=>'covers/'+id+'.jpg')]
+for(const {card,wide,stickers} of greetings) {
+  for(const name of [card,wide,...stickers.map(s=>s.image)]) {
+    images.push(name)
+    const original=readFileSync(new URL('../guide/'+name,import.meta.url))
+    assert(readFileSync(new URL(name,release)).equals(original),name+' 应保留原始 WebP')
+  }
+}
 for(const name of images) {
   const url=mediaUrl(name)
   assert.equal(new URL(url).pathname,new URL(name.replace(/\.(png|jpg)$/,'.webp'),release).pathname)

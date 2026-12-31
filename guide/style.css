@@ -202,6 +202,34 @@ article strong,.caption{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-
  .turn button{height:27px;width:27px}
  .turn svg{width:14px}
 }
+/* 宽屏全景和窄屏原画分别铺满轮播，切换时翻页键留在原位。 */
+.hero.festive{height:auto;aspect-ratio:3}
+.greeting{display:block;position:relative;cursor:zoom-in}
+.greeting picture,.greeting img{display:block;width:100%;height:100%}
+.greeting:focus-visible{outline-offset:-3px}
+.gift{position:absolute;left:14px;bottom:12px;display:flex;align-items:center;gap:7px;padding:7px 13px;border-radius:24px;background:#21182ac9;border:1px solid #fff7;color:white;font:bold 14px var(--hand)}
+.gift svg{width:16px}
+.gift .envelope{width:22px;transform:rotate(-10deg)}
+@media(max-width:720px){
+ .hero.festive{aspect-ratio:auto;container-type:inline-size}
+ .festive .feature{height:calc(100cqw * 2 / 3 + 44px)}
+ .greeting{background:#fff4e4}
+ .greeting picture{height:calc(100% - 44px)}
+ .gift{position:static;height:44px;background:none;color:#81352d;border:0}
+ .festive .turn{bottom:6px;right:10px}
+ .festive .turn button{height:32px;width:32px}
+}
+#postcard{width:min(95vw,900px,max(300px,calc(150dvh - 125px)));height:fit-content;max-height:97dvh;overflow:auto;margin:auto;border-radius:14px}
+#postcard>img{display:block;width:100%;aspect-ratio:3/2}
+#postcard form,#postcard form span{display:flex;align-items:center;justify-content:center;gap:clamp(6px,2vw,18px)}
+#postcard form{flex-wrap:wrap;padding:10px 4px}
+#postcard a,#postcard button{display:flex;align-items:center;min-height:42px;font-weight:bold;padding:0 clamp(9px,2vw,18px);white-space:nowrap}
+#postcard a{color:white;background:#b52859;border-radius:30px}
+#postcard span a{color:#a12e54;background:#ffe3ec;gap:4px;padding-left:6px}
+#postcard span img{width:38px;height:38px}
+@media(max-width:600px){
+ #postcard form span{order:1;width:100%}
+}
 /* 联名详情 */
 html:has(dialog[open]){overflow:hidden}
 dialog{padding:0;border:0;border-radius:24px;width:min(94vw,982px);max-width:100%;height:min(86dvh,632px);max-height:100%;overflow:hidden;color:inherit;background:#fffdfa;box-shadow:0 20px 80px #31122642;line-height:1.65;overflow-wrap:anywhere}
@@ -231,8 +259,12 @@ dialog svg{width:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-lineca
 .detail-content{overflow:auto;padding:54px 32px 104px;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding-bottom:90px}
 .letterhead{position:relative;padding:0 98px 18px 0;border-bottom:1px dashed #edc8d3}
 .letterhead .postmark{position:absolute;z-index:1;right:34px;top:69px;width:54px;stroke:#a35c6c;stroke-width:1.5;transform:rotate(-10deg);pointer-events:none}
-.postage{position:absolute;top:2px;right:2px;width:90px;height:99px;transform:rotate(8deg);background:#ffebf0;padding:8px;outline:1px solid #e998ae;outline-offset:-8px;pointer-events:none;mask:linear-gradient(#000 0 0) center/calc(100% - 8px) calc(100% - 8px) no-repeat,radial-gradient(circle at 4px 4px,transparent 2px,#000 2.5px) -4px -4px/8px 8px}
-.postage img{display:block;width:100%;height:100%;object-fit:contain}
+.postage{position:absolute;top:2px;right:2px;width:90px;height:99px;transform:rotate(8deg);padding:8px;cursor:zoom-in}
+.postage:before{content:"";position:absolute;inset:0;background:#ffebf0;outline:1px solid #e998ae;outline-offset:-8px;mask:linear-gradient(#000 0 0) center/calc(100% - 8px) calc(100% - 8px) no-repeat,radial-gradient(circle at 4px 4px,transparent 2px,#000 2.5px) -4px -4px/8px 8px}
+.postage:focus-visible:before{outline:2px solid var(--red)}
+.postage img{position:relative;display:block;width:100%;height:100%;object-fit:contain}
+.postage[aria-expanded=true]{z-index:1;cursor:zoom-out;filter:drop-shadow(0 2px 4px #6323393d);transform-origin:right top;transform:translateY(var(--stamp-y)) scale(var(--stamp-scale))}
+.postage[aria-expanded=true]+.postmark{visibility:hidden}
 .byline,.postscript,[data-key="follow"]{display:flex;align-items:center;gap:6px}
 .byline{font:bold 15px var(--hand);color:#b32a5b;flex-wrap:wrap}
 .byline svg{width:18px}
@@ -263,6 +295,7 @@ dialog h2{font:bold 28px/1.35 var(--hand);margin:12px 0;text-wrap:pretty}
  @keyframes deliver{0%{opacity:0;transform:translate(8px,-14px) rotate(19deg) scale(1.35)}55%{opacity:1;transform:rotate(5deg) scale(.91)}78%{transform:rotate(10deg) scale(1.05)}100%{transform:rotate(8deg)}}
  @keyframes peek{28%{transform:translateY(-3px) rotate(-10deg)}65%{transform:rotate(5deg)}}
  .letterhead.arrived .postage{animation:deliver .52s ease-out}
+ .postage{transition:transform .23s cubic-bezier(.2,.8,.3,1.1),transform-origin .23s ease-out}
  #toast.show img,.logo:focus-visible img{animation:peek .62s ease-in-out;transform-origin:50% 88%}
  @media(hover:hover) and (pointer:fine){.logo:hover img{animation:peek .62s ease-in-out;transform-origin:50% 88%}}
 }

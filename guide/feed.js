@@ -6,6 +6,20 @@ export const mainPages = ['发现','关注','上新日历','心愿单']
 export const categories = ['茶饮甜点','穿搭配件','生活好物','谷子周边','潮玩毛绒','游戏联动','美食零食','数码装备','美妆个护','快闪主题店','其他']
 export const feedTabs = ['推荐','最新',...categories]
 
+export const greetings = [
+  {from:'2026-12-31',until:'2027-01-07',title:'2027 新年快乐，愿你喜欢的，都能到手',
+    card:'greetings/courier-new-year-2027.webp',wide:'greetings/courier-new-year-2027-wide.webp',stickers:[]},
+  {from:'2027-02-05',until:'2027-02-20',title:'2027 羊年大吉，愿你有钱有闲有猫陪',
+    card:'greetings/courier-year-of-the-sheep-2027.webp',wide:'greetings/courier-year-of-the-sheep-2027-wide.webp',
+    stickers:[{image:'greetings/courier-firecrackers-2027.webp',label:'鞭炮贴纸'},
+      {image:'greetings/courier-lamb-2027.webp',label:'小羊贴纸'}]}
+]
+
+export function greetingFor(now=new Date()){
+  const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(now)
+  return greetings.find(g=>g.from<=date&&date<=g.until)
+}
+
 // 每张横幅绑定到图集中的特定照片，换图或撤稿后不复用旧素材。
 export const features = [
   {id:381,title:'冬日茶会指南',image:'https://socialbeta.oss-cn-hangzhou.aliyuncs.com/upload/198246-y4stGEL3Qhu6bG9x.jpg'},

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, mkdirSync, writeFileSync, realpathSync, exis
 import { resolve, relative, join } from 'node:path'
 import { stampImages } from '../guide/info.js'
 import { reviews } from '../guide/quality-data.js'
-import { features } from '../guide/feed.js'
+import { features, greetings } from '../guide/feed.js'
 import { picks } from '../guide/media.js'
 import { optimizeReleaseImages } from './release-images.js'
 import { buildLayout, hash } from './release-layout.js'
@@ -35,7 +35,13 @@ for (const name of ['courier.png','courier-full.png','courier-reach.png',...stam
     throw Error('图片路径不合法 '+name)
   images[name] = read(name)
 }
-const { content, manifest } = buildLayout(source, await optimizeReleaseImages(images))
+const optimized = await optimizeReleaseImages(images)
+// 贺卡和限定贴纸已有网页版，按原分辨率进入同一份缓存清单。
+for (const name of greetings.flatMap(({card,wide,stickers})=>[card,wide,...stickers.map(s=>s.image)])) {
+  if (!/^greetings\/courier-[a-z0-9-]+\.webp$/.test(name)) throw Error('节日图片路径不合法 '+name)
+  optimized[name] = read(name)
+}
+const { content, manifest } = buildLayout(source, optimized)
 const { revision, files } = manifest
 for (const [name,body] of Object.entries(content)) {
   if (/\.(?:html|js|css|txt)$/i.test(name) &&

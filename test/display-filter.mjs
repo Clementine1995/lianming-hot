@@ -3,7 +3,21 @@ import assert from 'node:assert/strict'
 
 export async function verifyDisplay(dir, resolveModule = name => new URL(name,dir)) {
   const load = name => import(resolveModule(name+'.js'))
-  const {feedItems,pageSize,mainPages,feedTabs,categories,publicationIssue,coverEditions,featureArt,features} = await load('feed')
+  const {feedItems,pageSize,mainPages,feedTabs,categories,publicationIssue,coverEditions,featureArt,features,greetingFor} = await load('feed')
+  // 北京时间零点切换，海外设备看到同一张贺卡。
+  for(const [start,end,file,stickers] of [
+    ['2026-12-30','2027-01-07','courier-new-year-2027',[]],
+    ['2027-02-04','2027-02-20','courier-year-of-the-sheep-2027',['firecrackers','lamb']]
+  ]){
+    const at=utc=>greetingFor(new Date(utc+'Z'))
+    assert.equal(at(start+'T15:59:59'),undefined)
+    const first=at(start+'T16:00:00')
+    assert.equal(first.card,'greetings/'+file+'.webp')
+    assert.equal(first.wide,'greetings/'+file+'-wide.webp')
+    assert.deepEqual(first.stickers.map(s=>s.image),stickers.map(s=>'greetings/courier-'+s+'-2027.webp'))
+    assert.equal(at(end+'T15:59:59'),first)
+    assert.equal(at(end+'T16:00:00'),undefined)
+  }
   assert.deepEqual(mainPages,['发现','关注','上新日历','心愿单'])
   assert.deepEqual(feedTabs,['推荐','最新','茶饮甜点','穿搭配件','生活好物','谷子周边','潮玩毛绒','游戏联动','美食零食','数码装备','美妆个护','快闪主题店','其他'])
   const {publicData,useLocalPreview} = await load('cloud')

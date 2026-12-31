@@ -1,5 +1,5 @@
 import {info,cardCaption,detailLink,importFavorites,buyingGuide,placeholderIp,drawStamp,guideLabel,availablePhotos} from './info.js'
-import {feedItems,inCategory,pageSize,mainPages,feedTabs,publicationIssue,coverEditions,featureArt} from './feed.js'
+import {feedItems,inCategory,pageSize,mainPages,feedTabs,publicationIssue,coverEditions,featureArt,greetingFor} from './feed.js'
 import {readCloud,useLocalPreview} from './cloud.js'
 import {calendar} from './calendar.js'
 import {mergeHistory,needsRecheck,statusFor,verifiedAdditions} from './status.js'
@@ -47,7 +47,7 @@ const rawData = preview?await readPreview():await readCloud()
 const pilot=preview&&rawData.pilot
 const data = {...rawData,items:applyCalendarEvidence(rawData.items,{preview,pilot,detailsAvailable:rawData.detailsAvailable})}
 const day = ()=>new Intl.DateTimeFormat('sv-SE').format(new Date())
-let today=day()
+let today=day(), greeting=greetingFor()
 const records = data.items.map((x,id)=>{
   if(placeholderIp(x.ip_name))x={...x,ip_name:''}
   const pending=x.pending===true||needsRecheck(x)
@@ -207,8 +207,23 @@ $('nav').innerHTML = mainPages.map(p=>`<button data-page="${p}">
   ${mobileIcons[p]?`<svg class="mobile-icon" aria-hidden="true" viewBox="0 0 24 24">${mobileIcons[p]}</svg>`:''}
   ${icon(p)}${p}</button>`).join('')
 let editions = []
+const postcard=$('#postcard')
+postcard.onclick=e=>{if(e.target===postcard)postcard.close()}
+function showGreeting(){
+  const {card,stickers,title}=editions[slide]
+  postcard.innerHTML=`<img src="${mediaUrl(card)}" alt="${esc(title)}">
+    <form method="dialog"><a download href="${mediaUrl(card)}">保存贺卡</a>
+    ${stickers.length?`<span>${stickers.map(({image,label})=>
+      `<a download href="${mediaUrl(image)}"><img src="${mediaUrl(image)}" alt="">${esc(label)} ↓</a>`).join('')}</span>`:''}
+    <button autofocus>收好</button></form>`
+  postcard.showModal()
+}
 function feature(){
-  const {x,title}=editions[slide]
+  const {x,title,card,wide,stickers}=editions[slide]
+  if(card)return `<button class="feature greeting" aria-haspopup="dialog" aria-controls="postcard">
+    <picture><source media="(min-width:721px)" srcset="${mediaUrl(wide)}">
+      <img src="${mediaUrl(card)}" fetchpriority="high" alt="${esc(title)}"></picture>
+    <span class="gift">${envelope}收下贺卡${stickers.length?'和贴纸':''} ${icon('arrow')}</span></button>`
   return `<button data-open="${x.id}" class="feature" aria-haspopup="dialog">
       ${pic(x,true)}
       <span class="copy"><small>${envelope}小邮差的精选来信</small>
@@ -216,8 +231,8 @@ function feature(){
     </button>`
 }
 function cover(){
-  const arriving=main.querySelector('.feature')?.dataset.open!==String(editions[slide].x.id)
-  return `<div class="hero${arriving?' arrived':''}">${feature()}
+  const arriving=main.querySelector('.feature')?.dataset.open!==String(editions[slide].x?.id)
+  return `<div class="hero${editions[0].card?' festive':''}${arriving?' arrived':''}">${feature()}
     ${editions.length>1?`<div class="turn"><button data-move="-1" aria-label="上一张">${icon('left')}</button><span aria-live="polite">${slide+1} / ${editions.length}</span><button data-move="1" aria-label="下一张">${icon('right')}</button></div>`:''}
   </div>`
 }
@@ -330,15 +345,14 @@ function render(keepOrder=false){
     : items.filter(x=>has(mine?shelf:'follow',x))
   if(page==='关注'&&!pilot)list=collapseReports(list.filter(x=>!x.campaignDuplicate))
   const browse=home&&tab==='推荐'&&!q&&!pilot
-  if(browse){
-    editions=coverEditions(list,today,hasPhoto)
-    if(slide>=editions.length)slide=0
-  }
-  const hero=browse&&editions.length
+  // 贺卡只占轮播首位，不参与商品推荐。未分级时首页默认显示「最新」。
+  const covers=browse?coverEditions(list,today,hasPhoto):[]
+  editions=greeting&&home&&tab===defaultTab&&!q&&!pilot?[greeting,...covers]:covers
+  if(slide>=editions.length)slide=0
   if(browse || (page==='关注'&&!q&&!pilot)){
     // 收藏、继续加载时固定现有次序，下次进入再更新偏好。封面顺序不随当前幻灯片变化。
     if(!keepOrder||!interests){
-      const picks=hero?[...recommended.filter(x=>!editions.some(e=>e.x===x)),...editions.map(e=>e.x)]:recommended
+      const picks=covers.length?[...recommended.filter(x=>!covers.some(e=>e.x===x)),...covers.map(e=>e.x)]:recommended
       interests=buildInterest(items,today,state,home?picks:[])
     }
     list=recommendations(list,interests,home)
@@ -349,7 +363,7 @@ function render(keepOrder=false){
   if(browse&&feed.length>8)feed.splice(8,0,topic(list))
   const oldTabs=$('.categories .tabs')
   const oldLeft=oldTabs?.scrollLeft||0, oldCategory=oldTabs?.querySelector('.on')?.textContent
-  main.innerHTML=`${hero?cover():''}
+  main.innerHTML=`${editions.length?cover():''}
     ${heading?`<h1>${heading}${page==='关注'&&list.length?`<span class="incoming" aria-hidden="true">${envelope}</span>`:''}</h1>`:''}
     ${mine?`<div class="tabs"><button data-shelf="want" class="${shelf==='want'?'on':''}">心愿单 · ${state.want.length}</button><button data-shelf="got" class="${shelf==='got'?'on':''}">已入手 · ${state.got.length}</button></div>`:''}
     ${home&&!pilot?`<div class="categories">
@@ -507,7 +521,14 @@ function goBack(){
   if(history.state?.guidePhoto||history.state?.guideItem)history.back()
   else dialog.close()
 }
-dialog.oncancel=e=>{e.preventDefault();goBack()}
+function foldStamp(){
+  const stamp=dialog.querySelector('.postage[aria-expanded=true]')
+  stamp?.setAttribute('aria-expanded','false')
+  return stamp
+}
+dialog.addEventListener('scroll',foldStamp,true)
+window.addEventListener('resize',foldStamp)
+dialog.oncancel=e=>{e.preventDefault();if(!foldStamp())goBack()}
 function restoreDetail(){
   const {guideItem,guidePhoto}=history.state||{}
   if(guidePhoto||guideItem){
@@ -562,7 +583,7 @@ function openDetail(x,push=true){
     <div class="reader"><div class="album" data-photo="${x.id}"><div class="gallery"></div><div class="thumbs"></div></div>
     <section class="detail-content">
     <div class="letterhead${dialog.open?'':' arrived'}">
-    <span class="postage" aria-hidden="true"><img src="${esc(stampUrl)}" alt=""></span>
+    <button class="postage" aria-label="查看咪咪邮票" aria-expanded="false"><img src="${esc(stampUrl)}" alt=""></button>
     <svg class="postmark" aria-hidden="true" viewBox="0 0 42 20">
       <path d="M2 6Q12 0 21 5T40 4M2 11Q12 5 21 10T40 9M2 16Q12 10 21 15T40 14"/></svg>
     <div class="byline">${icon('mail')}${esc(x.categories[0])}${(x.displayRegion||x.region)==='overseas'?' · 海外':''}
@@ -619,7 +640,21 @@ dialog.onclose=()=>{
   if(localHost)url.searchParams.set('cloud','1')
   history.replaceState(null,'',url)
 }
-dialog.onclick=e=>{if(e.target===dialog)$('#close').click()}
+dialog.onclick=e=>{
+  if(foldStamp())return
+  if(e.target===dialog)return $('#close').click()
+  const stamp=e.target.closest('.postage')
+  if(!stamp)return
+  // 在邮票原位展开，给固定的关闭键和底部操作栏留出空间。
+  stamp.parentElement.classList.remove('arrived')
+  const top=stamp.parentElement.getBoundingClientRect().top+stamp.offsetTop
+  const min=$('#close').getBoundingClientRect().bottom+6
+  const max=dialog.querySelector('.actions').getBoundingClientRect().top-6
+  const height=Math.min(210,max-min)
+  stamp.style.setProperty('--stamp-scale',Math.max(1,height/stamp.offsetHeight))
+  stamp.style.setProperty('--stamp-y',Math.max(min-top,Math.min(0,max-height-top))+'px')
+  stamp.setAttribute('aria-expanded','true')
+}
 search.oninput=()=>{
   page='发现'
   tab=defaultTab
@@ -631,6 +666,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button')
   if(!b)return
   const d=b.dataset
+  if(b.classList.contains('greeting'))return showGreeting()
   if(b.id==='share')return copyLink(b)
   if(b.id==='close'||b.id==='return-to-list')return goBack()
   if(b.classList.contains('frame')){
@@ -684,7 +720,9 @@ document.addEventListener('click',e=>{
   }
 })
 function refreshDay(){
-  if(today===day())return
+  const nextGreeting=greetingFor()
+  if(today===day()&&greeting===nextGreeting)return
+  greeting=nextGreeting
   today=day()
   for(const x of items)x.status=statusFor(x,today)
   slide=0

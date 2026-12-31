@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>咪咪的新年特快 · 联名速递</title>
+<link rel="icon" href="../courier.png">
+<link rel="stylesheet" href="../style.css">
+<style>
+  header{justify-content:space-between;gap:4px}
+  .switch{display:flex;background:#fffafa;border:1px solid #efd2dc;border-radius:22px;padding:3px}
+  .switch button{padding:8px clamp(12px,2vw,22px);border-radius:20px;font-weight:bold}
+  .switch [aria-pressed=true]{background:#c73166;color:white}
+  h1{margin:34px 0 16px;font-size:clamp(19px,3vw,25px)}
+  .stickers{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,2vw,24px)}
+  .stickers a{background:#fffdf9;padding:9px;border:1px solid #f3dcd2;border-radius:15px;box-shadow:0 4px 0 #f5e6e1;text-align:center}
+  .stickers img{display:block;width:100%;height:clamp(150px,29vw,288px);object-fit:contain;padding:4%;background:#ffe4cb;border-radius:9px}
+  .stickers a+a img{background:#dbefeb}
+  .stickers strong{display:block;font:bold clamp(16px,2vw,21px) var(--hand);margin:12px 0 7px}
+  .stickers span{display:inline-block;color:#ac2957;margin-bottom:6px}
+  :focus-visible{outline:3px solid #844083;outline-offset:-3px}
+  @media(max-width:600px){
+    .stickers a{padding:5px}
+    .stickers img{height:40vw}
+    h1{margin:24px 0 12px}
+  }
+  @media(prefers-reduced-motion:no-preference){
+    #postcard[open]{animation:unfold .3s ease-out}
+    @keyframes unfold{from{transform:translateY(25px) rotate(-3deg) scale(.94);opacity:0}}
+  }
+</style>
+<body>
+<header>
+  <span class="logo"><img src="../courier.png" alt="">联名速递</span>
+  <div class="switch" role="group" aria-label="切换节日">
+    <button aria-pressed="true">元旦</button><button aria-pressed="false">春节</button>
+  </div>
+</header>
+<main>
+  <div class="hero festive">
+    <button class="feature greeting" aria-haspopup="dialog" aria-controls="postcard">
+      <picture><source media="(min-width:721px)" srcset="courier-new-year-2027-wide.webp">
+        <img src="courier-new-year-2027.webp" alt="2027 新年快乐，愿你喜欢的，都能到手"></picture>
+      <span class="gift">
+        <svg class="envelope" aria-hidden="true" viewBox="0 0 56 45">
+          <rect x="4" y="9" width="48" height="31" fill="#fffefa" rx="4"/>
+          <path d="M5 12L27 28L51 12M6 38L21 24M35 24L50 38"/>
+          <path fill="#ffcc47" d="M28 31C13 22 24 15 28 21C33 15 43 22 28 31Z"/>
+        </svg>
+        <span>收下贺卡</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h20m-7-7 7 7-7 7"/></svg>
+      </span>
+    </button>
+  </div>
+  <h1 hidden>把春节咪咪贴进手账</h1>
+  <div class="stickers" hidden>
+    <a download="咪咪-放鞭炮.png" href="courier-firecrackers-2027.png">
+      <img src="courier-firecrackers-2027.webp" alt="咪咪穿着红唐装，鞭炮一响就捂住耳朵">
+      <strong>我放的，我也怕</strong><span>保存透明贴纸 ↓</span>
+    </a>
+    <a download="咪咪-和小羊玩.png" href="courier-lamb-2027.png">
+      <img src="courier-lamb-2027.webp" alt="咪咪和小羊一起顶红毛线球">
+      <strong>小羊，接住啦</strong><span>保存透明贴纸 ↓</span>
+    </a>
+  </div>
+</main>
+<dialog id="postcard" aria-label="咪咪的新年贺卡">
+  <img alt="">
+  <form method="dialog">
+    <a download>保存贺卡</a>
+    <span hidden>
+      <a download="咪咪-放鞭炮.png" href="courier-firecrackers-2027.png"><img src="courier-firecrackers-2027.webp" alt="">鞭炮贴纸 ↓</a>
+      <a download="咪咪-和小羊玩.png" href="courier-lamb-2027.png"><img src="courier-lamb-2027.webp" alt="">小羊贴纸 ↓</a>
+    </span>
+    <button autofocus>收好</button>
+  </form>
+</dialog>
+<script>
+  const letters=[
+    ['新年第一封，寄给你','courier-new-year-2027','新年快乐，愿你喜欢的，都能到手'],
+    ['小羊也来拜年啦','courier-year-of-the-sheep-2027','羊年大吉，愿你有钱有闲有猫陪']
+  ]
+  const tabs=document.querySelectorAll('.switch button')
+  const stickers=document.querySelectorAll('.stickers a')
+  const hero=document.querySelector('.hero')
+  const dialog=document.querySelector('#postcard')
+  const card=dialog.querySelector('a')
+  if(location.protocol==='file:'){
+    for(const link of document.querySelectorAll('a')){
+      link.removeAttribute('download')
+      link.target='_blank'
+      link.rel='noopener'
+    }
+    card.textContent='贺卡原图 ↗'
+    for(const link of stickers)link.querySelector('span').textContent='透明 PNG ↗'
+  }
+  let current=0
+  tabs.forEach((tab,i)=>tab.onclick=()=>{
+    current=i
+    tabs.forEach(t=>t.setAttribute('aria-pressed',t===tab))
+    hero.querySelector('source').srcset=letters[i][1]+'-wide.webp'
+    hero.querySelector('img').src=letters[i][1]+'.webp'
+    hero.querySelector('img').alt='2027 '+letters[i][2]
+    hero.querySelector('.gift span').textContent=i?'收下贺卡和贴纸':'收下贺卡'
+    for(const el of document.querySelectorAll('h1,.stickers,#postcard span'))el.hidden=!i
+  })
+  hero.querySelector('button').onclick=()=>{
+    const [title,file,wish]=letters[current]
+    const image=dialog.querySelector('img')
+    image.src=file+'.webp'
+    image.alt='2027 '+wish
+    card.href=file+'.png'
+    if(location.protocol!=='file:')card.download='咪咪-'+title+'.png'
+    dialog.showModal()
+  }
+  dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
+</script>
+</body>
+</html>
