@@ -12,7 +12,8 @@ const x={url:'https://socialbeta.com/campaign/demo',brand:'瑞幸',ip_name:'原�
 const first={date:x.date,label:'第一波上新',quote:'第一波12月14日上新',scope:'联名套餐',kind:'start'}
 const verification={checkedAt:today,events:[first]}
 const rows=buildQueue([{url:x.url,verification}],[],[x],today)
-const state={today,now,items:[x],rows,selector,recordEvidence,pause:async()=>{}}
+const searchSource={id:'so-news',name:'360资讯·补搜',urlTemplate:'https://news.so.com/ns?q={keyword}',delayMs:0}
+const state={today,now,items:[x],rows,selector,recordEvidence,pause:async()=>{},search:searchSource}
 const hit=(url,title)=>'<div class="res-list"><a href="'+url+'" title="'+title+'"></a><span class="time">'+today+'</span><p class="summary">官方宣布12月21日开售</p></div>'
 const article='https://nowre.com/fashion/demo'
 const title='瑞幸 × 原神 第二波联名套餐'

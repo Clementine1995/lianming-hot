@@ -250,9 +250,22 @@ export function collectionSummary(batchId, files, { mode, now = Date.now(), erro
     matches: countBy(matches, 'decision'), changes: countBy(changes, 'kind'),
     skipped: countBy(skipped, 'reason'), nonCollab: nonCollab.size,
   }
+  // 微博指定账号层（P0）：列表读取成功不等于收录成功。核读与新浪补充分别统计，
+  // 漏采能定位到具体入口；逐账号保留窗口内列表行数与最早可见日期（首屏≠覆盖完整 7 天）。
+  const brandStat = discovery?.stats?.find(s => s.id === 'brand-posts') ?? null
+  const weibo = brandStat ? {
+    freshnessDays: brandStat.freshnessDays ?? null,
+    accounts: (brandStat.accounts ?? []).map(a => ({ id: a.id, listed: a.listed ?? null,
+      earliest: a.earliest ?? null, candidates: a.candidates ?? null, failed: !!a.failed })),
+    listed: (brandStat.accounts ?? []).reduce((n, a) => n + (a.listed ?? 0), 0),
+    inWindow: brandStat.raw ?? null, queued: brandStat.queued ?? null, read: brandStat.read ?? null,
+    complete: brandStat.complete ?? null, deferred: brandStat.deferred ?? null,
+    unchanged: brandStat.unchanged ?? null, listFailures: (brandStat.failures ?? []).length,
+    posts: brandStat.weibo ?? null,
+  } : null
   return { batch: batchId, generatedAt: new Date(now).toISOString(),
     execution, urls: urlLayer, read: readLayer, recognition: recognitionLayer,
-    decisions, storage, experience, cost }
+    decisions, storage, experience, cost, weibo }
 }
 
 // 日采接入：从存储读取本批真实材料，独立复核后写同源 collection-summary.json / .md。
@@ -322,6 +335,14 @@ export function renderSummaryMd(s) {
     `- 停止：${s.execution.stopped ?? '无'}`, `- 缺件/警示：${s.execution.missing.length ? s.execution.missing.join('；') : '无'}`, '')
   L.push('## 网址', `- 原始 ${s.urls.raw}　唯一 ${s.urls.unique}　延期 ${s.urls.deferred}`,
     `- 按来源：${mdCount(s.urls.bySource)}`, `- 队列阶段：${mdCount(s.urls.queueStages)}`, '')
+  if (s.weibo) {
+    const w = s.weibo.posts ?? {}
+    L.push('## 微博指定账号', `- 窗口 ${s.weibo.freshnessDays ?? '未知'} 天　配置账号 ${s.weibo.accounts.length}　列表读取失败账号 ${s.weibo.listFailures}`,
+      `- 窗口内列表行 ${s.weibo.inWindow ?? '未知'}　已去重入队 ${s.weibo.queued ?? '未知'}　核读 ${s.weibo.read ?? '未知'}　完整 ${s.weibo.complete ?? '未知'}　延期 ${s.weibo.deferred ?? '未知'}　未变跳过 ${s.weibo.unchanged ?? '未知'}`,
+      `- 微博主帖核读成功 ${w.verified ?? '未知'}　失败 ${w.failed ?? '未知'}（受限 ${w.restricted ?? '未知'}）　新浪详情补充 ${w.sinaDetail ?? '未知'}　新浪失败 ${w.sinaFailed ?? '未知'}　发布者不在指定账号 ${w.unconfigured ?? '未知'}`,
+      `- 逐账号：${s.weibo.accounts.map(a => `${a.id} 列${a.listed ?? '—'}/早${a.earliest ?? '—'}${a.failed ? '(失败)' : ''}`).join('；')}`,
+      `- 注：首屏有内容不等于覆盖完整 7 天，账号最早可见日期晚于窗口起点时为覆盖缺口。`, '')
+  }
   L.push('## 已读', `- 完整正文 ${s.read.complete ?? '未知'}　图文公告 ${s.read.posters ?? '未知'}`,
     `- 有正文 ${s.read.withBody}　失败 ${s.read.failed}　截断 ${s.read.truncated}　冲突 ${s.read.conflict}　仅未核图 ${s.read.imageOnly}`, '')
   const progress=s.recognition.lastRound??s.recognition

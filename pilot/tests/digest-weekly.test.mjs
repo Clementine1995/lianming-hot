@@ -9,6 +9,10 @@ const sources = JSON.parse(readFileSync(new URL('../../sources.json', import.met
 const source = id => sources.find(s => s.id === id)
 const date = '2026-12-23'
 const digest = 'canbaodian-weekly', news = 'so-news'
+// 定向扫描信源已从 sources.json 下线；补搜配置移到 supplement，这里用最小夹具跑原扫描/补搜回归。
+const newsSource = { id: news, type: 'search', tier: 'discovery', name: '360资讯·补搜',
+  urlTemplate: 'https://news.so.com/ns?q={keyword}&rank=rank_time&src=srp&fr=none',
+  keywords: ['联名'], delayMs: 0 }
 const issueId = 'LF8QQL6F0519EGA0'
 const issueUrl = `https://m.163.com/dy/article/${issueId}.html`
 const issueTitle = '一周茶咖大事件 12月28日'
@@ -88,7 +92,7 @@ function weekly(html = fixture) {
   let batch = date + '-weekly'
   const run = (mode, ...args) => execute(['--' + mode, '--batch', batch, ...args], {
     clock: () => now, storage, model, readArticle: read, delayMs: 0,
-    collect: opts => discover({ ...opts, read, delayMs: 0, sources: [source(digest), source(news)] }),
+    collect: opts => discover({ ...opts, read, delayMs: 0, sources: [source(digest), newsSource] }),
   })
   const get = k => storage.read('daily/' + batch + '/' + k + '.json')
   function nextDay() {

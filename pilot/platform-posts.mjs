@@ -13,6 +13,9 @@ import {citedLines, ownsParty, sentences, singleScene} from './recognition-proto
 import {proposalIssue} from './admission.mjs'
 
 export const WEIXIN='linked-weixin', WEIBO='linked-weibo'
+// 指定账号主动发现（P0-1.1）：编号来自新浪账号列表，正文与发布者以微博主帖核实。
+// 与 linked-weibo（媒体引荐）相对：本入口无报道 via，身份只认已核配置账号或认证逐字署名。
+export const WEIBO_ACCOUNT='weibo-account'
 export const platformIds=[WEIXIN,WEIBO]
 const MAX_POSTS=4, detail=id=>'https://weibo.com/2/detail/'+id
 // 分享与统计参数不改变图文编号。剥掉后仍以原页回显的规范链接为准。
@@ -36,7 +39,11 @@ const text=s=>String(s??'').replace(/\u00a0/g,' ').split(/\r?\n/)
 const strip=text=>nospace(String(text??'').replace(/<[^>]*>/g,''))
 // 微博数字编号右移 22 位加固定偏移即发布秒，用来补全年份并校验页面显示的相对时间。
 const weiboEpoch=mid=>Number(BigInt(mid)>>22n)+515483462
-// 页面省略年份，新帖还常显示「N小时前」。两种写法都要与编号还原出的时刻自洽，否则按错配处理。
+// 北京自然日 'YYYY-MM-DD'（与 iso 的日期口径一致）。
+const bjDay=ms=>new Date(ms+8*3600000).toISOString().slice(0,10)
+// 由数字 MID 还原发布日（北京自然日）：主帖核验失败时仍可用它核对列表/详情日期与发现窗口。
+export const weiboPostDay=mid=>/^\d{10,20}$/.test(String(mid)) ? bjDay(weiboEpoch(mid)*1000) : undefined
+// 页面省略年份，新帖还常显示「N小时前」「昨天 HH:MM」。两种写法都要与编号还原出的时刻自洽，否则按错配处理。
 function shownTime(at,epoch,now) {
   const iso=new Date((epoch+8*3600)*1000).toISOString(), age=now-epoch*1000
   const abs=/^(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{2})$/.exec(at)
@@ -46,9 +53,10 @@ function shownTime(at,epoch,now) {
   if (at==='刚刚') return age>=0&&age<15*60000 ? iso.slice(0,10) : null
   if (mins) return age>=0&&Math.abs(age/60000-+mins[1])<=2 ? iso.slice(0,10) : null
   if (hours) return age>=0&&Math.abs(age/3600000-+hours[1])<=1.5 ? iso.slice(0,10) : null
+  // 「昨天」按北京自然日比较：发布日是核读日的前一个北京日历日（跨月、跨年由日期运算保证）。
   const yest=/^昨天\s*(\d{1,2}):(\d{2})$/.exec(at)
   if (yest) return iso.slice(11,16)===yest[1].padStart(2,'0')+':'+yest[2]&&
-    Date.parse(iso.slice(0,10))===now-86400000 ? iso.slice(0,10) : null
+    iso.slice(0,10)===bjDay(now-86400000) ? iso.slice(0,10) : null
   return null
 }
 // Next.js 的 flight 载荷是转义后的 JS 字符串，逐段解开后才是可比的页面事实。
@@ -56,7 +64,7 @@ function flights(html) {
   return [...html.matchAll(/self\.__next_f\.push\(\[1,"([\s\S]*?)"\]\)/g)]
     .map(m=>{try {return JSON.parse('"'+m[1]+'"')} catch {return ''}}).join('')
 }
-export function parseWeibo(html,url) {
+export function parseWeibo(html,url,now=Date.now()) {
   const id=/^https:\/\/weibo\.com\/2\/detail\/([0-9A-Za-z]{6,20})$/.exec(url)?.[1]
   if (!id) throw Error('不是微博主帖地址')
   const $=load(html)
@@ -69,6 +77,8 @@ export function parseWeibo(html,url) {
   if (records.length!==1) throw Error(records.length?'页面主帖记录不唯一，含转发或多条'
     :'页面没有可核的主帖记录')
   const start=records[0].index, [postId,accountId]=records[0].slice(1)
+  // 请求编号就是数字 MID 时，必须与实际主帖记录的编号逐字一致（短码无法离线换算，沿用路由回显核验）。
+  if (/^\d+$/.test(id)&&String(postId)!==id) throw Error('主帖编号与请求编号不一致')
   // 推荐区条目只带自己的 text，不带 uid 与 header；只在唯一主帖记录的窗口里取字段。
   const window=payload.slice(start,records[1]?.index ?? Math.min(payload.length,start+20000))
   const header=/"header":\{([\s\S]*?)\}/.exec(window)?.[1]??''
@@ -99,8 +109,9 @@ export function parseWeibo(html,url) {
   const fromRecord=rawText===undefined ? null : cleanBody(text(JSON.parse('"'+rawText+'"')
     .replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&')))
   if (!fromRecord||strip(fromRecord)!==strip(body)) throw Error('卡片正文与主帖记录不一致')
-  const epoch=weiboEpoch(postId), date=shownTime(at,epoch,Date.now())
-  if (!date||date>shanghai(Date.now())) throw Error('微博帖子编号与发布时间对不上')
+  // 编号还原时刻不得晚于核读时刻：当天 21:01 发布的帖子在 21:00 核读时不能通过（不设未来容差）。
+  const epoch=weiboEpoch(postId), date=shownTime(at,epoch,now), odd=epoch*1000>now
+  if (!date||date>shanghai(now)||odd) throw Error('微博帖子编号与发布时间对不上')
   const ogUrl=tidy($('meta[property="og:url"]').attr('content'))
   const published=tidy($('meta[property="article:published_time"]').attr('content'))
   const meta=[$('meta[name=author]').attr('content'),$('meta[property="article:author"]').attr('content')]
@@ -118,9 +129,13 @@ export function parseWeibo(html,url) {
   }
   if (ogUrl&&ogUrl.replace(/\/$/,'')!==url||published&&published.slice(0,10)!==date||
       meta.length&&!meta.every(m=>m===account)) throw Error('微博账号、编号或时间标注不一致')
-  return {title:tidy($('meta[property="og:title"]').attr('content')).slice(0,300)||
-    tidy(body.split('\n')[0].replace(/#[^#\n]{1,60}#?/g,' ').replace(/https?:\/\/\S+/gi,' ')).slice(0,90),
-    body,date,account,accountId,postId,certified,bodyDigest:hash(strip(body)),url}
+  // 标题取公开标题；缺失时从正文取：先逐行去掉话题/链接找第一句可读文字，
+  // 整帖只有话题标签时退回正文紧凑前缀，保证「正文已核读」不会因标题为空被下游丢弃。
+  const plainLine=s=>tidy(s.replace(/#[^#\n]{1,60}#?/g,' ').replace(/https?:\/\/\S+/gi,' '))
+  const title=tidy($('meta[property="og:title"]').attr('content')).slice(0,300) ||
+    (body.split('\n').map(plainLine).find(Boolean) ??
+      plainLine(body.replace(/\s+/g,' '))).slice(0,90) || tidy(body).slice(0,90)
+  return {title,body,date,account,accountId,postId,certified,bodyDigest:hash(strip(body)),url}
 }
 
 export function parseWeixin(html,url) {
@@ -265,10 +280,11 @@ export function publisherIdentity(doc,declared) {
 }
 
 // 一手依据要求：原帖自述已宣布、身份成立、引文逐字属于该场，且证据可追溯到编号与正文版本。
-export function platformProof(doc,row,now) {
+function proofInternal(doc,row,now,{requireVia}) {
   const scene=singleScene(doc.recognition)
   const declared=[scene?.issuer?.name,scene?.publisherRelation?.owner].filter(Boolean)
-  if (!platformIds.includes(doc.sourceId)||!doc.via||!doc.account||!doc.postId||!doc.bodyDigest||
+  if (!(platformIds.includes(doc.sourceId)||doc.sourceId===WEIBO_ACCOUNT) || requireVia&&!doc.via ||
+      !doc.account||!doc.postId||!doc.bodyDigest||
       scene?.announcement!=='claimed'||!declared.length) return
   const identity=publisherIdentity(doc,declared)
   if (!identity.verified) return
@@ -283,4 +299,19 @@ export function platformProof(doc,row,now) {
     name:label(doc.sourceId,doc.account),basis:identity.basis,postId:doc.postId,accountId:doc.accountId,
     account:doc.account,version:doc.bodyDigest,checkedAt:doc.checkedAt}
   if (!proposalIssue({...row,official},[doc],now)) return official
+}
+export function platformProof(doc,row,now) {
+  return proofInternal(doc,row,now,{requireVia:true})
+}
+
+// 指定账号直接发现的原帖（weibo-account）：无报道 via，新浪列表只是发现路径。
+// 官宣签发条件与媒体引荐一致；签发不了时给出身份层面的待核原因，供逐场审核与日报对账。
+export function directProof(doc,row,now) {
+  if (doc?.sourceId!==WEIBO_ACCOUNT) return
+  const official=proofInternal(doc,row,now,{requireVia:false})
+  if (official) return {official}
+  const scene=singleScene(doc.recognition)
+  const declared=[scene?.issuer?.name,scene?.publisherRelation?.owner].filter(Boolean)
+  if (scene?.announcement!=='claimed'||!declared.length) return
+  return {reason:publisherIdentity(doc,declared).reason||'微博原帖发布身份待核'}
 }

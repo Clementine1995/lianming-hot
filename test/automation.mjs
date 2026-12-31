@@ -104,9 +104,10 @@ const { sources, fetch } = JSON.parse(read('sources.json'))
 const config = new Map(sources.map(s => [s.id,s]))
 assert.equal(config.size, sources.length)
 assert.ok(fetch.maxPages > 0)
-for (const id of ['yystv-new','canbaodian-weekly','scla-news','so-news','socialbeta-cross','socialbeta-product',
+for (const id of ['yystv-new','canbaodian-weekly','scla-news','socialbeta-cross','socialbeta-product',
   'socialbeta-ip','socialbeta-game','socialbeta-anime','socialbeta-merch','socialbeta-crossmarketing'])
   assert.ok(config.has(id), id)
+assert.ok(!config.has('so-news') && !config.has('qq-weekly'), '低质信源已下线')
 const gamersky = config.get('gamersky')
 assert.deepEqual(gamersky.channels, ['all','shouyou'])
 has(gamersky.keywords, ['联名','联动','跨界'])
@@ -117,14 +118,11 @@ assert.equal(new Set(scla.ips.map(x=>x.id)).size, scla.ips.length)
 assert.ok(scla.ips.length >= 15)
 assert.equal(config.get('socialbeta-index').url, 'https://socialbeta.com/campaign')
 assert.equal(config.get('nowre').url, 'https://nowre.com/feed/')
-const qq = config.get('qq-weekly')
-assert.equal(qq.tier, 'review')
-assert.match(qq.issues[0], /^https:\/\/news\.qq\.com\/rain\/a\//)
 const requested = []
-const sourceIds = ['socialbeta-index','nowre','qq-weekly']
+const sourceIds = ['socialbeta-index','nowre','canbaodian-weekly']
 const result = await discover({batch:'2026-12-19-offline', now:Date.parse('2026-12-19T01:00:00Z'),
   before:{items:[],details:[],detailsAvailable:true,local:true}, sourceIds, delayMs:0, read:async url => { requested.push(url); throw Error('offline') }})
-has(requested, [config.get('socialbeta-index').url,config.get('nowre').url,qq.issues[0]])
+has(requested, [config.get('socialbeta-index').url,config.get('nowre').url,config.get('canbaodian-weekly').url])
 assert.equal(result.coverage.stats.filter(x=>x.error).length, sourceIds.length)
 assert.equal(result.raw.items.length, 0)
 

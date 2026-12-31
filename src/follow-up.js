@@ -5,7 +5,7 @@ import { parseSearch, isNoise, isRumor, isNewsStory } from './collect.js'
 import { discoverMissing } from './discovery.js'
 import { verifiedAdditions } from '../guide/status.js'
 
-const search = config.sources.find(s=>s.id==='so-news')
+const searchSource = () => config.sources.find(s=>s.id==='so-news') ?? config.supplement ?? undefined
 const day = 86400000
 const norm = s => String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}]/gu,'')
 const mentions = (x,s) => x.brand && x.ip_name && [x.brand,x.ip_name].every(name=>norm(s).includes(norm(name)))
@@ -60,13 +60,13 @@ function publicLink(url) {
     /\.[a-z]{2,}$/i.test(u.hostname)&&!/\.(local|internal|localhost)$/i.test(u.hostname)
 }
 
-export async function followUp({items,rows,previous={},coverage,leads,today,now,read,selector,recordEvidence,pause=sleep}) {
+export async function followUp({items,rows,previous={},coverage,leads,today,now,read,selector,recordEvidence,pause=sleep,search=searchSource()}) {
   const {jobs}=planSearch({items,rows,previous,coverage,leads,today})
   const at=new Date(now).toISOString()
   const result={at,searches:[],errors:[],checked:0,manual:[]}
   const byUrl=new Map(items.map(x=>[x.url,x]))
   const external=new Map((previous.external||[]).filter(x=>Date.parse(today)-Date.parse(x.date||x.foundOn)<=30*day).map(x=>[x.url,x]))
-  for (const job of jobs) {
+  for (const job of search ? jobs : []) {
     const {query,owner}=job
     const row=owner && rows.find(r=>r.url===owner)
     if(row) {row.searchedOn=today; row.searchCount=(row.searchCount||0)+1}

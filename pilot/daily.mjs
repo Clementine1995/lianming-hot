@@ -4,6 +4,7 @@ import { readFileSync,lstatSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { hash,locked,read,save,shanghai } from './store.mjs'
+import { windowStart } from '../src/discovery-window.js'
 import { loadLedger,totals,callLimit,dailyCap,yuan,recognitionUsage } from './ledger.mjs'
 import { assemble,discover } from './discover.mjs'
 import {recognize} from './recognition.mjs'
@@ -51,7 +52,7 @@ function offlineLedger(storage) {
 }
 
 async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,load=file,collect=discover,
-  model,continueRounds=false,cacheOnly=false,images={},readArticle,delayMs,settings,activityWrite}={},ctx={}) {
+  model,continueRounds=false,cacheOnly=false,images={},readArticle,delayMs,settings,activityWrite,catalog}={},ctx={}) {
   const {values:v}=parseArgs({args,options:Object.fromEntries([['no-images',{type:'boolean'}],['include-gaps',{type:'boolean'}],...actions.map(k=>[k,{type:'boolean'}]),
     ...strings.map(k=>[k,{type:'string'}])])})
   const modes=actions.filter(k=>v[k])
@@ -153,8 +154,17 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
       status.includeGaps=includeGaps
     }
     const posts=coverage.stats?.find(s=>s.id==='brand-posts')
-    if (posts) status.brandPosts={queued:posts.queued,read:posts.read,complete:posts.complete,
-      deferred:posts.deferred,unchanged:posts.unchanged,failedAccounts:posts.failures?.length??0}
+    if (posts) {
+      const accounts=posts.accounts??[]
+      const windowDays=posts.freshnessDays??7
+      status.brandPosts={queued:posts.queued,read:posts.read,complete:posts.complete,
+        deferred:posts.deferred,unchanged:posts.unchanged,failedAccounts:posts.failures?.length??0,
+        accounts:accounts.length,
+        listed:accounts.reduce((n,a)=>n+(a.listed??0),0),
+        // 首屏有内容不等于覆盖完整窗口：账号可见最早日期晚于窗口起点时单独计数。
+        windowGaps:accounts.filter(a=>a.earliest && a.earliest>windowStart(today,windowDays)).length,
+        weibo:posts.weibo}
+    }
     const failed=coverage.stats?.filter(s=>s.error || s.empty).map(s=>s.id)??[]
     Object.assign(status,{received:raw.items.length,complete:coverage.complete,pending:coverage.pending?.length,
       deferred:coverage.pending?.filter(x=>x.reason===deferredReason).length,posters:coverage.posters,
@@ -213,7 +223,7 @@ async function executeInner(args,{storage={read,save,listDaily},clock=Date.now,l
       const previous=Object.values(ledger??{}).filter(e=>e.recognition?.batch===id).length
       report=await recognize({raw:{...raw,batch:id},titles,before,config,ledger,clock,read:readOnce,delayMs,settings,
         maxCalls:Number(v['max-calls']??100),limit:meta.limit,sourceIds:meta.sourceIds,scans:meta.scans,
-        archiveStale:!local || !meta.sourceIds,cacheOnly,
+        archiveStale:!local || !meta.sourceIds,cacheOnly,...(catalog?{catalog}:{}),
         waiting:waitingAtStart,searchCache,checkpoint,model:{...model,persist:()=>storage.save('ledger.json',ledger)}})
       current()
       const {calls,waiting,stopped}=report.summary

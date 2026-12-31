@@ -7,6 +7,14 @@
     "delayMs": 400,
     "maxPages": 3
   },
+  "supplement": {
+    "id": "so-news",
+    "type": "search",
+    "name": "360资讯·补搜",
+    "urlTemplate": "https://news.so.com/ns?q={keyword}&rank=rank_time&src=srp&fr=none",
+    "delayMs": 1500,
+    "note": "已从每日定向扫描信源下线（2026-12-31 用户要求去掉）；仅保留给周刊线索与存量组合按参与方补搜，不参与 discover 每日轮扫。"
+  },
   "publishers": [
     {
       "origin": "https://www.mcdonalds.com.cn",
@@ -113,17 +121,6 @@
       "note": "maxPages 从 1 提到 3：每页 9 条，旧版每个 IP 每个 tab 只取最新 9 条，更早的授权动态直接漏掉。不足 9 条会自动停。"
     },
     {
-      "id": "so-news",
-      "type": "search",
-      "tier": "discovery",
-      "name": "360资讯·定向扫描",
-      "urlTemplate": "https://news.so.com/ns?q={keyword}&rank=rank_time&src=srp&fr=none",
-      "keywords": ["联名", "联名 预售", "联名 礼盒", "联名 首发", "联名 周边", "联名 限定", "联名 上新", "圣诞 联名", "跨年 联名"],
-      "freshnessDays": 7,
-      "delayMs": 1500,
-      "note": "2026-12-08 按实测换词：7 天内产出「联名」10 /「联名 礼盒」8 /「联名 首发」5 /「联名 周边」5 /「联名 限定」4 /「联名 预售」3 /「联名 上新」2 条；「联动 官宣」「联动 定档」「联名 定档」「联名 官宣」实测 0 条，已删。「联名 预售」直接补未来开售预告（致态×影之刃零礼盒预售、鹰角×ATK 2027 新春礼盒预售）。品类多词（谷子/美妆/茶饮/潮玩 上新）实测只返回几个月前的旧文，不加。360 资讯连续约 10 次请求后返回空页（限流），故关键词间隔单独设 delayMs=1500。季节词过完元旦换成「春节 联名」。"
-    },
-    {
       "id": "canbaodian-weekly",
       "type": "digest",
       "name": "餐宝典·一周茶咖",
@@ -160,12 +157,12 @@
       "type": "sina-media",
       "tier": "discovery",
       "name": "品牌公开动态",
-      "freshnessDays": 14,
+      "freshnessDays": 7,
+      "maxPostReads": 200,
       "delayMs": 600,
       "accounts": [
         { "id": "1726303567", "name": "POPMART泡泡玛特", "cert": "北京泡泡玛特文化创意有限公司", "brand": "泡泡玛特", "role": "brand" },
         { "id": "2422679874", "name": "彩虹集团官方号", "cert": "成都彩虹电器（集团）股份有限公司", "brand": "彩虹", "role": "brand" },
-        { "id": "2464434403", "name": "京东服饰", "cert": "京东服饰官方微博", "brand": "京东服饰", "role": "channel" },
         { "id": "2205447082", "name": "名创优品", "cert": "名创优品（广州）有限责任公司", "brand": "名创优品", "role": "brand" },
         { "id": "1687422352", "name": "肯德基", "cert": "肯德基中国", "brand": "肯德基", "role": "lead" },
         { "id": "6360528436", "name": "PeetsCoffee皮爷咖啡", "cert": "皮氏咖啡（上海）有限公司", "brand": "皮爷咖啡", "role": "brand" },
@@ -173,16 +170,49 @@
         { "id": "5135807387", "name": "澳捷尔动漫毛绒世界", "cert": "青岛澳捷尔文化产业有限公司官方微博", "brand": "澳捷尔", "role": "brand" },
         { "id": "2330209620", "name": "MAC魅可", "cert": "MAC彩妆官方微博", "brand": "MAC魅可", "role": "lead" },
         { "id": "6395232948", "name": "FLORTTE花洛莉亚", "cert": "FLORTTE花洛莉亚官方微博", "brand": "花洛莉亚", "role": "lead" },
-        { "id": "1813387710", "name": "屈臣氏中国", "cert": "屈臣氏个人用品商店有限公司官方微博", "brand": "屈臣氏", "role": "channel" }
+        { "id": "1813387710", "name": "屈臣氏中国", "cert": "屈臣氏个人用品商店有限公司官方微博", "brand": "屈臣氏", "role": "channel" },
+        { "id": "5698023579", "name": "王者荣耀", "cert": "王者荣耀官方微博", "brand": "王者荣耀", "role": "brand" },
+        { "id": "1699016832", "name": "喜羊羊与灰太狼CPE", "cert": "《喜羊羊与灰太狼》官方微博", "brand": "喜羊羊与灰太狼", "role": "brand" },
+        { "id": "1797901553", "name": "HelloKitty_Sanrio官方", "cert": "HelloKitty及三丽鸥旗下肖像官方", "brand": "三丽鸥", "role": "brand" },
+        { "id": "2606292514", "name": "名侦探柯南中国官方微博", "cert": "名侦探柯南中国官方微博", "brand": "名侦探柯南", "role": "brand" },
+        { "id": "2032534365", "name": "奥特曼中国官方微博", "cert": "奥特曼中国官方微博", "brand": "奥特曼", "role": "brand" },
+        { "id": "6176993259", "name": "新创华SCLA", "cert": "新创华SCLA官方微博", "brand": "新创华", "role": "brand" },
+        { "id": "6593199887", "name": "原神", "cert": "原神官方微博", "brand": "原神", "role": "brand" },
+        { "id": "7484247626", "name": "恋与深空", "cert": "恋与深空手游官方微博", "brand": "恋与深空", "role": "brand" },
+        { "id": "7730797357", "name": "鸣潮", "cert": "《鸣潮》官方微博", "brand": "鸣潮", "role": "brand" },
+        { "id": "7632078520", "name": "绝区零", "cert": "绝区零官方微博", "brand": "绝区零", "role": "brand" },
+        { "id": "6279793937", "name": "明日方舟Arknights", "cert": "《明日方舟》官方微博", "brand": "明日方舟", "role": "brand" },
+        { "id": "6880285576", "name": "光与夜之恋", "cert": "《光与夜之恋》官方微博", "brand": "光与夜之恋", "role": "brand" },
+        { "id": "7852949543", "name": "三角洲行动", "cert": "三角洲行动官方微博", "brand": "三角洲行动", "role": "brand" },
+        { "id": "6140485374", "name": "网易第五人格", "cert": "《第五人格》手游官博微博", "brand": "第五人格", "role": "brand" },
+        { "id": "5243610898", "name": "如鸢手游", "cert": "《如鸢》手游官方微博", "brand": "如鸢", "role": "brand" },
+        { "id": "7095404909", "name": "和平精英", "cert": "《和平精英》手游官方微博", "brand": "和平精英", "role": "brand" },
+        { "id": "7600886366", "name": "重返未来1999", "cert": "重返未来：1999官方微博", "brand": "重返未来：1999", "role": "brand" },
+        { "id": "7990892429", "name": "白银之城SilverPalace", "cert": "《白银之城》Silver Palace官方微博", "brand": "白银之城", "role": "brand" },
+        { "id": "7790031436", "name": "布鲁可积木人", "cert": "布鲁可｜激发创造，分享快乐", "brand": "布鲁可", "role": "brand" },
+        { "id": "5893862109", "name": "bilibiliGoods", "cert": "哔哩哔哩旗下文化周边品牌\"bilibiliGoods\"官方微博", "brand": "bilibiliGoods", "role": "brand" },
+        { "id": "1911231011", "name": "乐高中国", "cert": "乐高玩具（上海）有限公司", "brand": "乐高", "role": "brand" },
+        { "id": "6349791448", "name": "luckincoffee瑞幸咖啡", "cert": "瑞幸咖啡（北京）有限公司", "brand": "瑞幸咖啡", "role": "brand" },
+        { "id": "2804387887", "name": "喜茶", "cert": "喜茶官方微博", "brand": "喜茶", "role": "brand" },
+        { "id": "5652018762", "name": "霸王茶姬CHAGEE", "cert": "霸王茶姬官方微博", "brand": "霸王茶姬", "role": "brand" },
+        { "id": "2809775704", "name": "古茗茶饮", "cert": "古茗茶饮官方微博", "brand": "古茗", "role": "brand" },
+        { "id": "5884674413", "name": "奈雪的茶", "cert": "奈雪的茶官方微博", "brand": "奈雪的茶", "role": "brand" },
+        { "id": "6502206666", "name": "茶百道ChaPanda", "cert": "茶百道官方微博", "brand": "茶百道", "role": "brand" },
+        { "id": "1947211342", "name": "麦当劳", "cert": "麦当劳中国官方微博", "brand": "麦当劳", "role": "brand" },
+        { "id": "1898229275", "name": "必胜客中国", "cert": "必胜客中国", "brand": "必胜客", "role": "brand" },
+        { "id": "1686230250", "name": "美团", "cert": "美团官方微博", "brand": "美团", "role": "brand" },
+        { "id": "2309864094", "name": "JFJProductions", "cert": "就是俊傑音樂有限公司", "brand": "林俊杰", "role": "lead" },
+        { "id": "1721030997", "name": "网易云音乐", "cert": "网易云音乐官方微博", "brand": "网易云音乐", "role": "brand" },
+        { "id": "3106251787", "name": "YGSELECT", "cert": "YG PLUS, INC.官方微博", "brand": "YGSELECT", "role": "channel" },
+        { "id": "7524193441", "name": "哔哩哔哩跨年晚会", "cert": "哔哩哔哩跨年晚会官方微博", "brand": "哔哩哔哩跨年晚会", "role": "lead" },
+        { "id": "5200478600", "name": "上海迪士尼度假区", "cert": "上海迪士尼度假区", "brand": "上海迪士尼度假区", "role": "brand" },
+        { "id": "3937775216", "name": "北京环球度假区", "cert": "北京环球度假区官方微博", "brand": "北京环球度假区", "role": "brand" },
+        { "id": "1821548657", "name": "Salomon萨洛蒙", "cert": "Salomon萨洛蒙官方微博", "brand": "Salomon", "role": "brand" },
+        { "id": "2212667031", "name": "优衣库_UNIQLO", "cert": "优衣库官方微博", "brand": "优衣库", "role": "brand" },
+        { "id": "1792634467", "name": "珀莱雅PROYA", "cert": "珀莱雅官方微博", "brand": "珀莱雅", "role": "brand" },
+        { "id": "1737755501", "name": "ROG玩家国度", "cert": "华硕ROG玩家国度官方微博", "brand": "ROG玩家国度", "role": "brand" }
       ],
-      "note": "仅在账号、认证主体和原文均核实后使用品牌自有公告。渠道号及未核实企业全名的账号只提供线索。"
-    },
-    {
-      "id": "qq-weekly",
-      "type": "qq-weekly",
-      "tier": "review",
-      "name": "腾讯新闻·旺旺碎山楂·一周联名事件",
-      "issues": ["https://news.qq.com/rain/a/20261207A0743I00"]
+      "note": "仅在账号、认证主体和原文均核实后使用品牌自有公告。渠道号及未核实企业全名的账号只提供线索。2026-12-31 P0 扩充到 50 个指定账号（WEIBO-ACCOUNT-CANDIDATES.md）：新浪列表按统一近 7 日窗口（freshnessDays=7，北京自然日含今天及前 6 天）登记全部有效行，mediaPriority 只作核读顺序提示；编号先到微博主帖核读（weibo-account），新浪详情页作补充证据，单批核读上限 maxPostReads=200。已移除的京东服饰不回加。布鲁可积木人、必胜客中国、上海迪士尼度假区、PeetsCoffee 的认证文案不含公司全名或官方标识，静态主体核验不通过，只作发现线索、不签发一手官宣；JFJProductions（线索）、哔哩哔哩跨年晚会（活动期线索）、YGSELECT（渠道）同理。"
     }
   ]
 }

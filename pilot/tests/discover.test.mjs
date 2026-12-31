@@ -169,7 +169,9 @@ test('逐频道失败保留成功项并脱敏；全配置空响应、周刊线�
     return ''
   }})
   assert.deepEqual(result.coverage.stats.map(s=>s.id),config.sources.map(s=>s.id))
-  assert.ok(calls.some(u=>u.includes('news.qq.com/')))
+  // 腾讯新闻周刊（qq-weekly）与 360 定向扫描（so-news）已从每日信源下线，不再被扫描。
+  assert.ok(!calls.some(u=>u.includes('news.qq.com/')),'已下线的周刊仍被扫描')
+  assert.ok(!calls.some(u=>u.includes('news.so.com/')),'已下线的定向扫描仍被请求')
   assert.ok(calls.includes('https://nowre.com/feed/'))
   assert.ok(result.coverage.pending.some(q=>q.reason.includes('周刊')))
   assert.equal(result.coverage.stats.find(s=>s.id==='gamersky').failures.length,3)

@@ -64,6 +64,7 @@
 
 - [ ] **P0-2.1 · SocialBeta 消费场景**　确认 `recognition.titles` 和 `recognition.bodies` 两个数组都包含 `socialbeta-scenes`。
 - [ ] **P0-2.2 · 品牌公开动态**　同上两个数组都包含 `brand-posts`。该入口每天可见上千条账号列表、本批只核读数十条原文，接通后单日调用量会上升；先用 `--max-calls` 小跑一批，核对 `recognition.json` 里已读原文的账号帖确实进入正文识别。
+- [ ] **P0 微博指定账号原帖（2026-12-31）**　同上两个数组都包含 `weibo-account`。指定账号已扩到 50 个（`brand-posts.accounts`，`freshnessDays=7`、`maxPostReads=200`）：列表按统一近 7 日窗口登记全部有效行，编号先到微博主帖核读（`weibo-account` 入口），新浪详情页作补充证据。已核原帖跳过标题模型直接正文识别；弱信号列表行不占付费额度。核读与统计对账看 `discovery.json` 里 brand-posts 的 `weibo` 字段（verified/failed/restricted/sinaDetail/sinaFailed/unconfigured）与逐账号 `accounts[].listed/earliest`（首屏有内容不等于覆盖完整 7 天）。执行机 `pilot/local/deepseek.json` 若只列了 `brand-posts`，需补上 `weibo-account`，否则独立核读的原帖全部落为「来源未适配」。
 - [ ] **P0-1.1、P0-1.2 · 微博与微信外链跟读**　核对两个数组中的 `linked-weibo` 和 `linked-weixin`。这两个派生入口不传给 `--sources`。对照 `titles.json` 的 `via`、可选的 `alias` 和 `recognition.json` 的 `summary.bySource` 核实跟读结果。独立发现按[PRD 第十节](pilot/AUTO-INTAKE-PRD.md#十怎样接入日采并验证效果)另验。
 - [ ] **Node 24 启动路径**　`workbuddy-daily.cmd` 首选 `D:\Program Files\nodejs\node.exe`。该路径不存在时依次回退到环境变量 `LM_NODE24`、`NVM_SYMLINK` 和 `NVM_HOME` 下的 `v24*`，仍强制主版本 24。nvm 管理 Node 的机器（本机 Node 24 在 `D:\Program Files\nvm\v24.16.0`）靠回退生效；换机后跑一次 `workbuddy-daily.cmd --check`，确认输出 `calls: 0`、`cloudWrites: 0`。
 - [ ] **验证生效**　查看下一次正常日采的 `pilot/local/daily/<批次号>/recognition.json`。只对本轮计划启用的入口检查 `summary.unwired`，再用该入口独有且需要读正文的稿件核对标题和正文的识别或缓存命中记录。当批没有合适稿件时，标记为“配置已核对，运行待验证”。

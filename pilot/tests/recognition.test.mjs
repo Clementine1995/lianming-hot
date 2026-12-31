@@ -9,6 +9,9 @@ import {prompts} from '../recognition-protocol.mjs'
 import {reserve} from '../../test/deepseek-guide/model.mjs'
 
 const date='2026-12-20',site='https://socialbeta.com/campaign/',sourceId='socialbeta-index'
+// 定向扫描（so-news）已从 sources.json 的每日信源下线、配置留在 supplement；离线夹具按原目录注入补搜入口。
+const catalog=JSON.parse(readFileSync(new URL('../../sources.json',import.meta.url)))
+const entries=[...catalog.sources,...(catalog.supplement?[catalog.supplement]:[])]
 const title='新雨茶馆 × 《风灯邮局》 冬季联名'
 const first='新雨茶馆今日官宣携手《风灯邮局》推出冬雪系列。'
 const second='该系列陶瓷杯将于2026年12月24日在上海门店开售，单价29元，每人限购1个。'
@@ -41,7 +44,8 @@ function simulate(rows,respond=mockReply) {
     if (!d || d.failure) throw Error('无法取得页面')
     return page(d)
   }
-  const options={storage,clock,collect:opts=>discover({...opts,read,delayMs:0}),readArticle:read,delayMs:0,
+  const options={storage,clock,collect:opts=>discover({...opts,read,delayMs:0,sources:entries}),readArticle:read,delayMs:0,
+    catalog:entries,
     model:{key:()=>{meter.key++;return 'fake'},send:async (_,p,objectMode)=>{
       if (!p) { meter.balance++;return 2*cap }
       assert.equal(totals(data['ledger.json'],time).pending,1)

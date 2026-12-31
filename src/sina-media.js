@@ -2,6 +2,7 @@
 import {createHash} from 'node:crypto'
 import {load} from 'cheerio'
 import {cleanBody} from './article-text.js'
+import {withinWindow} from './discovery-window.js'
 
 const root='https://www.sina.cn'
 export const isMediaPost=url=>typeof url==='string' && url.startsWith(root) && postPath.test(url.slice(root.length))
@@ -13,7 +14,8 @@ export const sinaMedia={
   },
   isPost:isMediaPost,parseList:parseMediaList,parsePost:parseMediaPost
 }
-const dayMs=86400000
+// 列表条目网址里的微博主帖编号（新浪详情页与微博主帖共用同一编号）。
+export const postMid=url=>isMediaPost(url)&&postPath.exec(url.slice(root.length))?.[1]
 const stamp=/^(20\d\d-\d\d-\d\d) (?:[01]\d|2[0-3]):[0-5]\d$/
 const tidy=s=>s.replace(/[\u200b\ufeff]/g,'').replace(/\s+/g,' ').trim()
 const compact=s=>tidy(s).replace(/ /g,'')
@@ -61,7 +63,7 @@ function dateOf(value) {
 export function parseMediaList(html,account,now,days=14,onTitle) {
   checkAccount(account)
   const at=+now
-  if (!Number.isFinite(at) || !Number.isSafeInteger(days) || days<0) throw Error('账号核读时间无效')
+  if (!Number.isFinite(at) || !Number.isSafeInteger(days) || days<1) throw Error('账号核读时间无效')
   const today=new Date(at+8*3600000).toISOString().slice(0,10)
   const $=load(html)
   const profile=$('.shell > .profile')
@@ -97,10 +99,19 @@ export function parseMediaList(html,account,now,days=14,onTitle) {
       continue
     }
     const validTime=date && Date.parse(mediaTime.replace(' ','T')+':00+08:00')<=at
-    onTitle?.({...row,titleOrigin:'账号列表首行',...(!validTime?{dateConflict:true,mediaTime:undefined}:{})})
-    if (!validTime || Date.parse(today)-Date.parse(date)>days*dayMs || !title || prefix.length<5) continue
-    const mediaPriority=priority(text)
-    if (mediaPriority!==undefined) rows.push({...row,mediaPriority})
+    // 统一近 7 日发现窗口（北京自然日，含今天及前 days-1 天）。窗外普通旧帖不登记标题、
+    // 不核读、不送付费识别；日期缺失、冲突或晚于核读时刻的行保留编号待免费核实，
+    // 不用采集日期代替。
+    const inWindow=validTime && date && withinWindow(date,today,days)
+    const pending=!validTime || !date
+    if (!inWindow && !pending) continue
+    onTitle?.({...row,titleOrigin:'账号列表首行',...(pending?{dateConflict:true,mediaTime:undefined}:{})})
+    if (!title || prefix.length<5) continue
+    if (inWindow) {
+      const mediaPriority=priority(text)
+      // mediaPriority 只是核读顺序提示：弱信号帖子同样进入发现，不能被关键词挡在窗口外。
+      rows.push({...row,...(mediaPriority!==undefined?{mediaPriority}:{})})
+    } else rows.push({...row,dateConflict:true,mediaTime:undefined})
   }
   return rows
 }

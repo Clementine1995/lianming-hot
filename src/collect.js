@@ -499,11 +499,21 @@ export async function collectSource(source, now, stat, options={}) {
     const items=[]
     stat.accounts=[]
     for (const account of source.accounts) {
+      // 逐账号记录窗口内列表行数与最早可见日期：首屏有内容不等于覆盖完整窗口，
+      // 日报据此单独列出「可见最早日期晚于窗口起点」的高频账号缺口。
+      let listed=0,earliest
       const rows=await entry(async()=>{
         const html=await read(platform.profileUrl(account.id))
-        return platform.parseList(html,account,now,source.freshnessDays,options.onTitle)
+        return platform.parseList(html,account,now,source.freshnessDays,t=>{
+          if (!t.reason && t.accountId===account.id) {
+            listed++
+            if (t.date && (!earliest || t.date<earliest)) earliest=t.date
+          }
+          options.onTitle?.(t)
+        })
       })
-      stat.accounts.push({id:account.id,candidates:rows.length,failed:stat.failures?.at(-1)?.index===attempted})
+      stat.accounts.push({id:account.id,candidates:rows.length,listed,
+        ...(earliest?{earliest}:{}),failed:stat.failures?.at(-1)?.index===attempted})
       items.push(...rows)
     }
     return result(items)

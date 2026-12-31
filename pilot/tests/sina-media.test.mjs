@@ -47,7 +47,9 @@ test('发现授权、官宣实物和渠道上新，跳过无关广告与传闻�
   assert.equal(rows(list('暖冬装饰挂件  新款亮相'))[0].mediaPriority,2)
   for (const sample of ['转发抽奖领优惠券','今日上新福利','联名信已发布','网传联名手办即将发售']) {
     assert.equal(mediaSignal(sample),false)
-    assert.deepEqual(rows(list(sample)),[])
+    // mediaPriority 只是核读顺序提示：弱信号行同样登记发现，不因关键词漏采。
+    const [weak]=rows(list(sample))
+    assert.equal(weak.mediaPriority,undefined)
   }
   const sample='#晴空[超话]#  https://t.cn/example  '+text
   const [row]=rows(list(sample))
@@ -55,12 +57,20 @@ test('发现授权、官宣实物和渠道上新，跳过无关广告与传闻�
   assert.equal(parseMediaPost(post(sample),row,a).title,title)
 })
 
-test('列表拒绝认证错位、过期、未来或无效日期、站外及带参数链接',()=>{
+test('窗口按北京自然日含今天及前 days-1 天；日期缺失、冲突或晚于核读时刻保留待核',()=>{
   for (const s of [list().replace(a.cert,'其他公司'),list().replace('verify blue-v','verify'),
     list().replace(a.name,'另一个帐号')]) assert.throws(()=>rows(s))
-  for (const ts of ['2026-12-05 23:59','2026-12-20 21:01','2026-11-31 10:00','2026-12-12 24:00'])
-    assert.deepEqual(rows(list(text,ts)),[])
-  assert.equal(rows(list(text,'2026-12-06 00:00')).length,1)
+  // 14 天窗口含 12-07（年龄 13），不再覆盖 12-06（年龄 14，旧口径会多覆盖一个自然日）。
+  assert.equal(rows(list(text,'2026-12-07 00:00')).length,1)
+  assert.deepEqual(rows(list(text,'2026-12-06 00:00')),[])
+  for (const ts of ['2026-12-05 23:59','2026-11-30 23:59']) assert.deepEqual(rows(list(text,ts)),[])
+  // 未来时间与无效日期的行保留编号待免费核实，不直接丢弃，也不预填采集日期。
+  for (const ts of ['2026-12-20 21:01','2026-11-31 10:00','2026-12-12 24:00']) {
+    const [pending]=rows(list(text,ts))
+    assert.equal(pending.dateConflict,true)
+    assert.equal(pending.mediaTime,undefined)
+    assert.equal(pending.url,url)
+  }
   for (const bad of ['//example.org'+path,path+'?via=1',path+'#detail','/news/detail/12.html'])
     assert.deepEqual(rows(list().replace(path,bad)),[])
   assert.deepEqual(rows(list().replace('ava-verify blue-v','ava-verify')),[])

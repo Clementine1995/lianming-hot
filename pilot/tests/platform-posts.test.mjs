@@ -216,7 +216,8 @@ test('官方身份只认数字账号 ID 命中已核配置或逐字署名，昵�
   // 同名但认证主体不是该品牌、或账号 ID 不属于配置账号：都不算
   assert.match(publisherIdentity({...post,accountId:'9999999999'},['泡泡玛特']).reason,/昵称无法核实/)
   assert.match(publisherIdentity(post,['星屿邮局']).reason,/不是本场宣布方/)
-  assert.match(publisherIdentity({sourceId:'linked-weibo',account:'霸王茶姬CHAGEE',accountId:'5652018762',
+  // 霸王茶姬CHAGEE 已于 2026-12-31 接入配置账号；未收录的同类账号仍不能凭昵称近似签发。
+  assert.match(publisherIdentity({sourceId:'linked-weibo',account:'茶姬规划局',accountId:'5652018999',
     certified:true},['霸王茶姬']).reason,/昵称无法核实/)
   assert.match(publisherIdentity({sourceId:'linked-weibo',account:'泡泡玛特粉丝团',accountId:'9999999999',
     certified:true},['泡泡玛特']).reason,/昵称无法核实/)
@@ -375,7 +376,7 @@ test('同一篇公众号图文从两个入口发现时只取一次、只识别�
 })
 test('品牌公开动态正文里的公众号链接同样跟读并保留追溯字段',async()=>{
   const pages=new Map(),a=miniso
-  const time=date+' 19:00',post='https://www.sina.cn/news/detail/'+other+'.html'
+  const time=date+' 19:00',post='https://www.sina.cn/news/detail/'+midOf(date,'19:00')+'.html'
   const list='名创优品携手《星屿邮局》主题店今日开业，详情见公众号 '+miniUrl
   pages.set(post,'<link rel="canonical" href="'+post+'">'+
     '<script type="application/ld+json">'+JSON.stringify({'@type':'NewsArticle',url:post,datePublished:time,
@@ -386,7 +387,7 @@ test('品牌公开动态正文里的公众号链接同样跟读并保留追溯�
     '<div class="article-content"><p>'+list+'</p></div></div>')
   pages.set('https://www.sina.cn/media/'+a.id,'<div class="shell"><div class="profile"><i class="verify blue-v"></i>'+
     '<div class="name-row"><span class="name">'+a.name+'</span></div><div class="tags"><span>'+a.cert+
-    '</span></div></div><div class="feed"><a class="post-link" href="/news/detail/'+other+'.html">'+
+    '</span></div></div><div class="feed"><a class="post-link" href="/news/detail/'+midOf(date,'19:00')+'.html">'+
     '<article class="post"><div class="post-head"><i class="ava-verify blue-v"></i><div class="meta">'+
     '<div class="uname">'+a.name+'</div><div class="time">'+time+'</div></div></div>'+
     '<div class="post-text">'+list+'</div></article></a></div></div>')
@@ -401,4 +402,39 @@ test('品牌公开动态正文里的公众号链接同样跟读并保留追溯�
   const linked=m.get('titles').filter(t=>t.url===miniUrl)
   assert.deepEqual([linked[0].via,linked[0].sourceId,linked[0].account,linked[0].accountId],
     [post,'linked-weixin',a.name,'gh_2205447082'])
+})
+
+test('请求编号为数字 MID 时必须等于实际主帖记录编号；“昨天”按北京自然日解析且当天未来时间被拒',()=>{
+  const pages=new Map()
+  // 1) 数字 MID：页面路由回显请求编号，但主帖记录是另一条 → 拒绝（存在错误归属风险）
+  const numericA=midOf('2026-12-20','11:07'),numericB=midOf('2026-12-19','09:30')
+  const urlA='https://weibo.com/2/detail/'+numericA
+  weibo(pages,{url:urlA,postId:numericA,shown:'12-20 11:07',stamp:'2026-12-20 11:07:40'})
+  assert.equal(parseWeibo(pages.get(urlA),urlA).postId,numericA)
+  weibo(pages,{url:urlA,postId:numericB,shown:'12-19 09:30',stamp:'2026-12-19 09:30:40'})
+  assert.throws(()=>parseWeibo(pages.get(urlA),urlA),/主帖编号与请求编号不一致/)
+  // 短码请求无数字可对，沿用路由回显 + 记录唯一性核验（既有用例覆盖），不误伤
+  assert.equal(parseWeibo(pages.get(weibo(pages)),weiboUrl).accountId,'5652018762')
+
+  // 2) “昨天 HH:MM”按北京自然日解析：跨年（2027-01-01 00:30 看 2026-12-31 23:50）
+  const now=Date.parse('2027-01-01T00:30:00+08:00')
+  const yest=midOf('2026-12-31','23:50'),yestUrl='https://weibo.com/2/detail/'+yest
+  weibo(pages,{url:yestUrl,postId:yest,shown:'昨天 23:50',stamp:'2026-12-31 23:50:40'})
+  assert.equal(parseWeibo(pages.get(yestUrl),yestUrl,now).date,'2026-12-31')
+  // 同一条帖子若实际是今天发布，写“昨天”就不自洽
+  const todayMid=midOf('2027-01-01','00:10'),todayUrl='https://weibo.com/2/detail/'+todayMid
+  weibo(pages,{url:todayUrl,postId:todayMid,shown:'昨天 00:10',stamp:'2027-01-01 00:10:40'})
+  assert.throws(()=>parseWeibo(pages.get(todayUrl),todayUrl,now),/对不上/)
+  // 3) 当天未来时间：编号还原时刻晚于核读时刻，即使北京日期相同也不能通过
+  const futureSameDay=midOf('2027-01-01','02:00'),futureUrl='https://weibo.com/2/detail/'+futureSameDay
+  weibo(pages,{url:futureUrl,postId:futureSameDay,shown:'01-01 02:00',stamp:'2027-01-01 02:00:40'})
+  assert.throws(()=>parseWeibo(pages.get(futureUrl),futureUrl,now),/对不上/)
+})
+
+test('复核④：21:00 核读不接受 21:01 发布的帖子（不设未来 60 秒容差）',()=>{
+  const pages=new Map(),now=Date.parse('2027-01-02T21:00:30+08:00')
+  const next=midOf('2027-01-02','21:01'),nextUrl='https://weibo.com/2/detail/'+next
+  weibo(pages,{url:nextUrl,postId:next,shown:'01-02 21:01',stamp:'2027-01-02 21:01:10'})
+  assert.throws(()=>parseWeibo(pages.get(nextUrl),nextUrl,now),/对不上/,
+    '核读时刻 21:00:30 不应接受 21:01 发布的帖子')
 })

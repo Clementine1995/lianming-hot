@@ -11,10 +11,14 @@ const {sources}=JSON.parse(readFileSync(new URL('../../sources.json',import.meta
 const source=sources.find(s=>s.id==='brand-posts')
 const brand=source.accounts.find(a=>a.role==='brand')
 const channel=source.accounts.find(a=>a.role==='channel')
-const time='2026-12-11 19:00',now=Date.parse('2026-12-20T13:00:00Z'),batch='2026-12-20-offline'
+// 指定账号统一 7 日发现窗口：夹具日期须落在窗口内（基准日 2026-12-20 的前 6 天起）。
+const time='2026-12-19 19:00',now=Date.parse('2026-12-20T13:00:00Z'),batch='2026-12-20-offline'
 const before={local:true,items:[],details:[],detailsAvailable:true,readAt:new Date(now).toISOString()}
 const options={now,batch,before,delayMs:0,clock:()=>now}
-const link=i=>'https://www.sina.cn/news/detail/'+(5100000000000000+i)+'.html'
+// 夹具编号按微博 MID 编码生成，与列表/详情显示的发布时间自洽。
+const midFor=salt=>String(((BigInt(Math.floor(Date.parse(time.replace(' ','T')+':00+08:00')/1000))-515483462n)<<22n)+
+  BigInt(123+salt))
+const link=i=>'https://www.sina.cn/news/detail/'+midFor(i)+'.html'
 const profile=a=>'https://www.sina.cn/media/'+a.id
 const body=brand.brand+' × 《星屿小镇》系列毛绒公仔在上海门店正式发售'
 function list(a,posts) {

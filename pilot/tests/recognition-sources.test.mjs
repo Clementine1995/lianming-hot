@@ -9,7 +9,10 @@ const source=id=>sources.find(s=>s.id===id)
 const date='2026-12-20',media='socialbeta-index',posts='brand-posts'
 const account=role=>source(posts).accounts.find(a=>a.role===role)
 const announcement='泡泡玛特 × 《星屿邮局》正式官宣联名合作，本次联名活动在上海门店举办。'
-const postUrl=i=>'https://www.sina.cn/news/detail/'+(5100000000000000+i)+'.html'
+// 夹具编号按微博 MID 编码生成，与列表/详情显示的发布时间自洽。
+const midFor=salt=>String(((BigInt(Math.floor(Date.parse(date+'T19:00:00+08:00')/1000))-515483462n)<<22n)+
+  BigInt(123+salt))
+const postUrl=i=>'https://www.sina.cn/news/detail/'+midFor(i)+'.html'
 function feed(pages,role,rows) {
   const a=typeof role==='string'?account(role):role,time=date+' 19:00'
   const cards=rows.map(([i,text,excerpt=text])=>{
@@ -65,6 +68,7 @@ function native(ids,pages,{answer=d=>scene(d),scope=ids,entries=ids.map(source)}
     return {usage:{input:100,hit:0,output:50},rows:[response]}
   }}
   const run=(mode,...args)=>execute(['--'+mode,'--batch',batch,...args],{clock:()=>now,storage,model,readArticle:read,delayMs:0,
+    catalog:entries.filter(Boolean),
     collect:opts=>discover({...opts,read,delayMs:0,sources:entries})})
   const get=k=>disk['daily/'+batch+'/'+k+'.json']
   const scan=(name,...args)=>{
@@ -147,21 +151,26 @@ test('品牌分波、跨句和渠道、线索账号同样读文，身份和原�
   m.tomorrow()
   await m.scan('repeat')
   const again=await m.run('recognize')
-  assert.deepEqual([again.calls,again.summary.title.cached,again.summary.body.cached],[0,5,4])
-  assert.equal(m.reads.filter(u=>u===postUrl(1)).length,2)
+  // 次日轮转跳过未变账号帖：识别阶段不替平台源补读原文（不绕过 maxPostReads 上限、不重读窗外旧帖），
+  // 只复用标题缓存；已核原文的正文结果留待下次原文核读（3 日复查）后按缓存复用，本日零付费。
+  assert.deepEqual([again.calls,again.summary.title.cached,again.summary.body.cached],[0,5,0])
+  assert.equal(m.reads.filter(u=>u===postUrl(1)).length,1)
 })
 
 test('两类周刊按文章核读，正文保留旧小节外的第二场，重复网址只提取一次',async()=>{
   const digest='canbaodian-weekly',qq='qq-weekly',docid='LDI49KGO0519EGA0'
+  // qq-weekly 已从 sources.json 下线，解析与核读回归用最小夹具保留。
+  const qqSource={id:qq,type:'qq-weekly',tier:'review',name:'腾讯新闻·旺旺碎山楂·一周联名事件',
+    issues:['https://news.qq.com/rain/a/20261207A0743I00']}
   const url='https://m.163.com/dy/article/'+docid+'.html'
   const issue={title:'一周茶咖大事件 本周速递',ptime:date,docid}
   const other='新雨茶馆携手风灯邮局，活动在上海门店举办。'
   const body='<p>'+announcement+'</p><p>'+other+'</p>'
   const pages=new Map([[source(digest).url,'window.doc_list_data = '+JSON.stringify([issue,issue])],
     [url,'<div class="article-body">'+body+'</div>'],
-    [source(qq).issues[0],'<title>【一周联名事件】冬日来信</title><meta name="author" content="旺旺碎山楂">'+
+    [qqSource.issues[0],'<title>【一周联名事件】冬日来信</title><meta name="author" content="旺旺碎山楂">'+
       '<div class="media-meta"><span>'+date+'</span></div><div class="rich_media_content">'+body+'</div>']])
-  const m=native([digest,qq],pages,{answer:d=>[{...scene(d,'新雨茶馆','风灯邮局',2),fragmentId:'s2'},
+  const m=native([digest,qq],pages,{entries:[source(digest),qqSource],answer:d=>[{...scene(d,'新雨茶馆','风灯邮局',2),fragmentId:'s2'},
     {...scene(d),fragmentId:'s1'}]})
   await m.scan('weekly')
   const {summary}=await m.run('recognize')
@@ -278,10 +287,13 @@ test('纯图片公告只识别标题，不取图片，不把标题作为正文�
 })
 
 test('未配置来源、未适配单篇、受限地址、摘要和失败不冒充识别',async()=>{
-  const pages=new Map(),id='so-news',entries=[{...source(id),keywords:['测试']},source(posts)]
+  const pages=new Map(),id='so-news'
+  const searchSource={id,type:'search',tier:'discovery',name:'360资讯·补搜',keywords:['测试'],
+    urlTemplate:'https://news.so.com/ns?q={keyword}&rank=rank_time&src=srp&fr=none'}
+  const entries=[searchSource,source(posts)]
   const root='https://www.bjnews.com.cn/detail/',good=root+'110.html',bad=root+'111.html'
   const titles=[good,bad,'https://unknown.example.org/doc','https://example.org/path?token=hidden']
-  pages.set(source(id).urlTemplate.replace('{keyword}',encodeURIComponent('测试')),titles.map((url,i)=>
+  pages.set(searchSource.urlTemplate.replace('{keyword}',encodeURIComponent('测试')),titles.map((url,i)=>
     `<div class="res-list"><a href="${url}" title="新闻${i}"></a><span class="time">${date}</span><p class="summary">摘要不可替代</p></div>`).join(''))
   pages.set(good,'<div class="article-text"><div class="content-name">'+announcement+'</div></div>')
   feed(pages,'lead',[[3,announcement]])
@@ -421,7 +433,8 @@ test('原生 lead 主页、原帖、认证和宣布主体一致可签发，缺�
 })
 
 test('渠道本场联合推出可以官宣，只有上架销售或转发不能签发',async()=>{
-  const pages=new Map(),a=account('channel')
+  // 渠道号须账号名与品牌同名（可带「中国」）才按渠道签发；谷知谷知账号名带 GOOOODDS 后缀，这里用同名的屈臣氏渠道号。
+  const pages=new Map(),a=source(posts).accounts.find(x=>x.role==='channel' && x.brand==='屈臣氏')
   feed(pages,a,[[81,a.brand+'联合星屿邮局推出联名周边，在上海门店首发。'],
     [82,a.brand+'上海门店上架星屿邮局联名周边。'],[83,'转发微博：'+a.brand+'联合星屿邮局推出周边，在上海门店首发。']])
   const m=native([posts],pages,{answer:d=>scene(d,a.brand)})

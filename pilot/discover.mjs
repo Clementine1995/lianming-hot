@@ -23,7 +23,10 @@ import {publicLink} from './review.mjs'
 import {byline} from './literal.mjs'
 import {noticePage,noticeValid} from './posters.mjs'
 import {readPublisher,publisherProof} from './publishers.mjs'
-import {platformIds,platformLinks,readPlatformPosts,platformProof} from './platform-posts.mjs'
+import {WEIBO,WEIBO_ACCOUNT,directProof,parseWeibo,platformIds,platformLinks,readPlatformPosts,platformProof} from './platform-posts.mjs'
+import {weiboPostDay} from './platform-posts.mjs'
+import {withinWindow} from '../src/discovery-window.js'
+import {postMid} from '../src/sina-media.js'
 import {platformFor,accountPost} from '../src/account-platforms.js'
 import {brandProof} from './brand-proof.mjs'
 import {corroborate,licensedParty,proposalIssue,onHold,physical,releaseContent,reportSourceGrade,reportedRelease,sceneIssue,requiresBody} from './admission.mjs'
@@ -32,9 +35,13 @@ import {priorityOf,rotateAccounts} from './scheduling.mjs'
 import {bodyInput,bodyScenes,citedLines,singleScene,verifiedBody,sentences} from './recognition-protocol.mjs'
 
 const config=JSON.parse(readFileSync(new URL('../sources.json',import.meta.url)))
+// 定向扫描信源已下线，补搜配置保留在 supplement：它不进入每日轮扫，但补搜取得的原稿仍按搜索来源核验。
+const catalog=[...config.sources,...(config.supplement?[config.supplement]:[])]
 const accountSources=new Map(config.sources.filter(s=>s.accounts && platformFor(s)).map(s=>[s.id,s]))
 const accountFor=(sourceId,id)=>{
-  const source=accountSources.get(sourceId)
+  // 指定账号直接发现的微博原帖（weibo-account）：发布者身份按已核配置账号数字 ID 解析。
+  const source=accountSources.get(sourceId) ?? (sourceId===WEIBO_ACCOUNT ?
+    [...accountSources.values()].find(s=>s.accounts.some(a=>a.id===id)) : undefined)
   const account=source?.accounts.find(a=>a.id===id)
   return account && {...account,platform:source.type,sourceId}
 }
@@ -163,15 +170,19 @@ function usable(row,source,today,active=false) {
   const t=row.title||''
   if (!safeLink(row.url) || privateText(t) || t.length>300 || [row.brand,row.ip_name,row.source].some(s=>s!=null && privateText(s)))
     return '非公开或敏感内容'
-  if (!row.url || !t || isRumor(t) || isNoise(t.replace(/[?？]$/,'')) || isNewsStory(t) ||
-      /[吗呢][?？]$/.test(t) || /联名信|联名协议|联名请愿/.test(t)) return '标题噪声或未确定'
-  if (source.tier==='review' || source.type==='digest') return '周刊线索，须追溯独立原文'
+  if (!row.url || !t) return '标题噪声或未确定'
   // 仅允许从配置中的账号列表取得的帖子进入专用解析器。通用搜索和付费选稿不扩域。
   if (platformFor(source)) {
     if (!platformFor(source).isPost(row.url) || accountFor(source.id,row.accountId)?.name!==row.source)
       return '品牌账号或帖子路径不符'
+    // 品牌账号列表行只是截断摘要：歌词、宣传语、问句、传闻措辞都不能在列表层判死，
+    // 统一交由免费微博原帖核读与正文识别、准入逐层把关。
     return
   }
+  if (isRumor(t) || isNoise(t.replace(/[?？]$/,'')) || isNewsStory(t) ||
+      /[吗呢][?？]$/.test(t) || /联名信|联名协议|联名请愿/.test(t)) return '标题噪声或未确定'
+  if (!source) return '来源已下线或未启用'
+  if (source.tier==='review' || source.type==='digest') return '周刊线索，须追溯独立原文'
   if (!allowed(row.url)) return '来源未适配，待核公开原文'
   if (day(row.date) && row.date>today) return '报道日晚于今天'
   if (!active && day(row.date) && Date.parse(today)-Date.parse(row.date)>config.publishedAfterDays*86400000)
@@ -204,6 +215,18 @@ function gapIssue(row,detail,today,participants) {
 // 新稿按发文日、续读按等待时长统一排档，存量补缺保留预留名额。品牌动态同档内按
 // mediaPriority（实物官宣优先）与 mediaTime 降序轮转。
 
+// 微博指定账号主动发现（P0-1.1）：编号来自新浪账号列表，正文、发布者与发布时间以微博主帖为准。
+// 新浪详情页保留为补充证据来源。两个入口的成功分别统计，发现路径全部保留在 discoveredVia。
+function weiboDocFrom(row,post) {
+  return {url:post.url,sourceId:WEIBO_ACCOUNT,title:post.title,body:post.body,date:post.date,
+    source:post.account+'·微博原帖',public:true,account:post.account,accountId:post.accountId,
+    accountName:post.account,postId:post.postId,certified:post.certified,bodyDigest:post.bodyDigest,
+    entrySourceId:row.sourceId,
+    discoveredVia:row.discoveredVia??[{sourceId:row.sourceId,accountId:row.accountId,account:row.source,
+      ...(row.mediaTime?{mediaTime:row.mediaTime}:{})}],
+    ...(row.mediaPriority!==undefined?{mediaPriority:row.mediaPriority}:{})}
+}
+
 // 免费扫描与前置识别补读共用同一套单篇解析、来源和时间校验。
 export function articleReader({today,read=publicHtml,clock=Date.now,delayMs,pages,cards=new Map(),wanted=config.sources,
   inspectPoster,origins=new Map()}) {
@@ -212,21 +235,52 @@ export function articleReader({today,read=publicHtml,clock=Date.now,delayMs,page
     const doc={url,title,date,source,brand,ip_name,region,sourceId,conflict,public:true}
     try {
       const delay=delayMs??config.fetch.delayMs
-      if (delay) await sleep(delay)
-      const html=await read(url)
-      // 存量主表只提供入口。不把主表的标题、时间或描述当作本次读到的原文。
-      const search=config.sources.some(s=>s.id===sourceId && s.type==='search')
       const platform=platformFor(accountSources.get(sourceId))
-      const parsed=platform?platform.parsePost(html,row,accountFor(sourceId,row.accountId)):
-        articleBody(html,sourceId==='gap' || row.fromQueue || search?{url}:row)
-      if (search) {
-        doc.originalMetadata=!!parsed.title && day(parsed.date)
-        parsed.title||=title
-        parsed.date||=date
-      }
+      let html,verified,weiboFailure
+      let parsed
       if (platform) {
-        const body=cleanBody(parsed.body)
-        if (body!==parsed.body) Object.assign(parsed,{body,redacted:true})
+        // 先用列表编号核读微博原帖（免费）：核对请求编号=实际主帖编号=发布者=时间=正文，
+        // 发布者取自主帖记录。失败才回退新浪详情页；转发结构与访客墙不冒充原帖正文。
+        const mid=postMid(url)
+        if (mid) {
+          const weiboUrl='https://weibo.com/2/detail/'+mid
+          try {
+            if (delay) await sleep(delay)
+            verified=parseWeibo(await read(weiboUrl),weiboUrl)
+          } catch(e) {
+            weiboFailure=Number.isInteger(e.status)?'HTTP '+e.status:String(e?.message||e)
+          }
+        }
+        // 微博核读失败原因随文档留痕：即使回退新浪也失败或属于转发，归因仍能落在具体入口。
+        if (!verified && weiboFailure!==undefined) doc.weiboFailure=weiboFailure
+        if (verified) {
+          if (!accountFor(sourceId,verified.accountId)) throw Error('微博原帖发布者不在指定账号中')
+          parsed=weiboDocFrom(row,verified)
+          if (privateText(parsed.title) || privateText(parsed.body)) throw Error('敏感信息')
+        } else if (weiboFailure && /转发|嵌套卡片|主帖记录不唯一/.test(weiboFailure)) {
+          // 转发、嵌套卡片是原帖形态问题：新浪详情页同样只有转发内容，
+          // 不回退、不把转发或引用冒充原帖正文，留待核原因并按轮转恢复。
+          throw Error('微博原帖'+weiboFailure)
+        }
+      }
+      if (!parsed) {
+        if (delay && weiboFailure===undefined) await sleep(delay)
+        html=await read(url)
+        // 存量主表只提供入口。不把主表的标题、时间或描述当作本次读到的原文。
+        const search=wanted.some(s=>s.id===sourceId && s.type==='search') ||
+          catalog.some(s=>s.id===sourceId && s.type==='search')
+        parsed=platform?platform.parsePost(html,row,accountFor(sourceId,row.accountId)):
+          articleBody(html,sourceId==='gap' || row.fromQueue || search?{url}:row)
+        if (search) {
+          doc.originalMetadata=!!parsed.title && day(parsed.date)
+          parsed.title||=title
+          parsed.date||=date
+        }
+        if (platform) {
+          const body=cleanBody(parsed.body)
+          if (body!==parsed.body) Object.assign(parsed,{body,redacted:true})
+          if (weiboFailure!==undefined) doc.sinaFallback=true
+        }
       }
       if (parsed.notice && inspectPoster) {
         parsed.notice=cards.get(parsed.notice.card)?.length===1 && !conflict
@@ -235,11 +289,25 @@ export function articleReader({today,read=publicHtml,clock=Date.now,delayMs,page
       if ((!parsed.body && !parsed.notice) || !parsed.title || !day(parsed.date)) throw Error('正文、标题或报道日期缺失')
       if (row.fromQueue && usable({...row,title:parsed.title,date:parsed.date},wanted.find(s=>s.id===sourceId),today))
         throw Error('续读原文未通过本日入口检查')
-      if (parsed.date>today || day(row.date) && parsed.date!==row.date &&
-          !/前|刚刚|昨天|今天/.test(row.dateRaw||'')) doc.dateConflict=true
+      // 微博原帖的发布时间已与编号自洽（parseWeibo 核验），权威日期以主帖为准；
+      // 列表显示时间缺失或冲突时同样先免费核实，不用采集日期代替，也不互相判冲突。
+      if (!(platform && verified) && (parsed.date>today || day(row.date) && parsed.date!==row.date &&
+          !/前|刚刚|昨天|今天/.test(row.dateRaw||''))) doc.dateConflict=true
+      // 微博主帖核验失败回退新浪详情时，请求编号（数字 MID）仍编码真实发布时刻：
+      // 用它核对列表/新浪日期并守统一发现窗口，避免旧帖借回退日期绕过窗口或错配日期进入识别。
+      if (platform && !verified) {
+        const mid=postMid(url)
+        const midDay=/^\d+$/.test(mid??'') ? weiboPostDay(mid) : undefined
+        if (midDay) {
+          if (parsed.date!==midDay || day(row.date) && row.date!==midDay) doc.dateConflict=true
+          const days=accountSources.get(sourceId)?.freshnessDays ?? 7
+          if (!withinWindow(midDay,today,days)) doc.dateConflict=true
+        }
+      }
       if (privateText(parsed.title) || privateText(parsed.body)) throw Error('敏感信息')
       Object.assign(doc,parsed)
-      if (platform) doc.mediaDigest=row.mediaDigest
+      // 列表正文摘要只属于新浪详情这条补充路径；微博原帖的正文版本由 bodyDigest 承载。
+      if (platform && !verified) doc.mediaDigest=row.mediaDigest
       if (parsed.links?.length) {
         doc.linked=[]
         const proof=await readPublisher(doc,config.publishers,read,page=>{
@@ -260,7 +328,9 @@ export function articleReader({today,read=publicHtml,clock=Date.now,delayMs,page
       }
       // 报道引用的公开微信图文与微博主帖独立取证：读不到、只有图片或账号核实时，
       // 只留失败原因，主稿继续走原有路径，不把平台名称当作官宣依据。
-      const posts=platform ? platformLinks(null,doc.body) : parsed.posts??[]
+      // 平台账号行（含新浪回退补充路径）只核这一条主帖，不再顺藤跟读正文里的其他微博链接：
+      // 跟读会绕过 maxPostReads 核读上限、多读其他 MID（P0 账号采集范围之外）；公众号图文仍可跟读。
+      const posts=platform && !verified ? platformLinks(null,doc.body).filter(p=>p.sourceId!==WEIBO) : parsed.posts??[]
       if (posts.length) {
         doc.linked??=[]
         await readPlatformPosts(doc,posts,read,page=>{
@@ -279,10 +349,11 @@ export function articleReader({today,read=publicHtml,clock=Date.now,delayMs,page
       doc.lead=leadPhoto(html,doc)
       const layout=photoLayout(html,doc.url)
       if (layout) doc.photoDigest=layout.digest
-      pages?.set(url,html)
+      if (html) pages?.set(url,html)
     } catch(e) {
       doc.unavailable=true
       doc.failure=Number.isInteger(e.status)?'HTTP '+e.status:
+        /^微博原帖/.test(e.message)?e.message:
         accountSources.has(sourceId) && /^(?:原帖|列表与原帖)/.test(e.message)?'原帖身份、时间或内容未通过核对':
         ['正文、标题或报道日期缺失','主链接不符','敏感信息'].includes(e.message)?e.message:'读取失败'
     }
@@ -320,7 +391,8 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
     valid:url=>typeof url==='string' && safeLink(url) && (allowed(url) || postUrl(url))})
   const listed=new Set(),titles=[],issues=new Map()
   for (const s of wanted) {
-    const stat={id:s.id,raw:0,listed:0,queued:0,duplicate:0,blocked:0}
+    const stat={id:s.id,raw:0,listed:0,queued:0,duplicate:0,blocked:0,
+      ...(s.freshnessDays?{freshnessDays:s.freshnessDays}:{})}
     stats.push(stat)
     let list
     try {
@@ -382,7 +454,10 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
       const url=new URL(info.url,link).href.replace(/^http:\/\//,'https://')
       listed.add(key(url))
       const old=known.get(key(url))
-      if (old && (!includeGaps || platformFor(s))) {stat.duplicate++;continue}
+      // 已核原帖入库时以微博主帖网址为准：列表编号已经入库的帖子不再重复核读。
+      const weiboKnown=platformFor(s) && postMid(url) &&
+        known.get('https://weibo.com/2/detail/'+postMid(url))
+      if ((old || weiboKnown) && (!includeGaps || platformFor(s))) {stat.duplicate++;continue}
       // 存量补缺只读主链接。已合并的报道不占新稿名额，也不能代替主文。
       if (!old && history.known(url)) {stat.duplicate++;continue}
       const row={...info,url,sourceId:s.id,existing:!!old}
@@ -397,6 +472,23 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
       const prior=seen.get(key(url))
       if (prior) {
         stat.duplicate++
+        if (platformFor(s)) {
+          // 同一条微博出现在多个账号列表：保留全部发现路径，实际发布者由微博主帖核实。
+          // 列表账号不同不是冲突；两个列表的显示时间互相矛盾时才标记待核（核读后再判）。
+          prior.discoveredVia??=[{sourceId:s.id,accountId:prior.accountId,account:prior.source,
+            ...(prior.mediaTime?{mediaTime:prior.mediaTime}:{})}]
+          prior.discoveredVia.push({sourceId:s.id,accountId:row.accountId,account:row.source,
+            ...(row.mediaTime?{mediaTime:row.mediaTime}:{})})
+          // 核读顺序取更强的信号；同强时保留先到账号的摘要，保证逐日签名稳定。
+          if (row.mediaPriority!==undefined &&
+              (prior.mediaPriority===undefined || row.mediaPriority<prior.mediaPriority)) {
+            prior.mediaPriority=row.mediaPriority
+            prior.mediaTime=row.mediaTime
+            prior.mediaDigest=row.mediaDigest
+          }
+          if (day(prior.date) && day(row.date) && prior.date!==row.date) prior.dateConflict=true
+          continue
+        }
         if (prior.accountId!==row.accountId || prior.mediaDigest!==row.mediaDigest ||
             day(prior.date) && day(row.date) && prior.date!==row.date || titleDiff(prior.title,row.title)==='unrelated' ||
             prior.brand && row.brand && prior.brand!==row.brand || prior.ip_name && row.ip_name && prior.ip_name!==row.ip_name)
@@ -517,14 +609,24 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
     // 同档内先主流来源，账号帖补充发现、不占新稿名额。
     tasks.push(...others,...brandPosts)
   }
+  // 品牌账号帖按来源配置的 maxPostReads 控制单批免费核读量：强信号与近帖先读，
+  // 没轮到的编号保留在轮转队列（deferred），下一批继续，不丢失也不重复读取。
+  const caps=new Map(sources.filter(s=>s.maxPostReads!==undefined).map(s=>[s.id,s.maxPostReads]))
+  const used=new Map(),selected=[],overflow=[]
+  for (const row of tasks) {
+    const cap=caps.get(row.sourceId)
+    if (selected.length>=count || cap!==undefined &&
+        (used.get(row.sourceId)??0)>=cap) {overflow.push(row);continue}
+    if (cap!==undefined) used.set(row.sourceId,(used.get(row.sourceId)??0)+1)
+    selected.push(row)
+  }
   // 延期项记录优先级、触发依据与延期理由，便于跨日续读与日报对账。
-  for(const row of tasks.slice(count)) {
+  for(const row of overflow) {
     const p=priorityOf({url:row.url,date:row.date,start_date:row.start_date,end_date:row.end_date,
       changed:changedSet.has(row),retry:entry(row)?.retry},today)
     pending.push({url:row.url,title:row.title,reason:deferredReason,sourceId:row.sourceId,
       priority:p.band,trigger:p.trigger,detail:p.reason})
   }
-  const selected=tasks.slice(0,count)
   rotation.stats.resumed=selected.filter(row=>entry(row) && !entry(row).retry).length
   rotation.stats.retried=selected.filter(row=>entry(row)?.retry).length
   // 先持久化待办链接。中断时重新核读，不留半份已核准的原稿。
@@ -554,6 +656,19 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
         }
       }
       items.push(doc)
+      // 微博原帖核读成功：以已核主帖登记识别条目（含发布者、编号与正文版本），
+      // 替换按列表账号登记的行；同一编号的其他发现路径保留在 discoveredVia。
+      if (doc.sourceId===WEIBO_ACCOUNT) {
+        titles.push({sourceId:WEIBO_ACCOUNT,url:doc.url,title:doc.title,date:doc.date,
+          accountId:doc.accountId,account:doc.account,postId:doc.postId,bodyDigest:doc.bodyDigest,
+          certified:doc.certified,discoveredVia:doc.discoveredVia,mediaPriority:doc.mediaPriority,
+          ...(changedSet.has(row)?{changed:true}:{}),
+          ...(row.existing || known.has(key(doc.url))?{existing:true}:{}),
+          ...(row.start_date?{start_date:row.start_date,end_date:row.end_date}:{}),
+          ...(entry(row)?.since?{since:entry(row).since}:{})})
+        for (let i=titles.length-1;i>=0;i--)
+          if (titles[i].sourceId===row.sourceId && titles[i].url===row.url) titles.splice(i,1)
+      }
       // 掉榜续查/等待队列重新取到的详情，登记为标题行供识别按本日版本处理。
       if (row.fromQueue && doc.title && doc.date && !doc.unavailable && !doc.conflict &&
           !titles.some(t=>t.url===row.url && t.sourceId===row.sourceId))
@@ -566,18 +681,30 @@ export async function discover({batch,before,now=Date.now(),read=publicHtml,sour
     // 扫描时仅用旧规则标记下轮复读链接，不能把这份预筛结果当作管理批次准入。
     const {queue}=assemble({batch,items:docs},{local:true,items:before.items},null,checked,{native:true})
     const ready=new Set(queue.filter(x=>x.stage==='new' && !x.reason).map(x=>x.url))
-    for (const [i,row] of part.entries()) rotation.record(row,docs[i],ready.has(row.url))
+    for (const [i,row] of part.entries()) {
+      const doc=docs[i]
+      // 微博原帖以主帖网址入队与入库：队列判定同时核对列表网址与主帖网址。
+      rotation.record(row,doc,ready.has(row.url) || doc.sourceId===WEIBO_ACCOUNT && ready.has(doc.url))
+    }
     chunks.push({read:docs.length,complete:docs.filter(d=>d.body && !d.unavailable).length,
       failed:docs.filter(d=>d.unavailable).length})
     if (offset+part.length<selected.length) checkpoint?.(rotation.state())
   }
   const repeated=selected.filter(x=>previously.has(key(x.url))).length
   for (const media of stats.filter(x=>accountSources.has(x.id))) {
-    const posts=items.filter(x=>x.sourceId===media.id)
+    const posts=items.filter(x=>x.sourceId===media.id || x.sourceId===WEIBO_ACCOUNT && x.entrySourceId===media.id)
+    const weibo=posts.filter(x=>x.sourceId===WEIBO_ACCOUNT)
+    const attempted=posts.filter(x=>x.weiboFailure!==undefined)
     media.read=posts.length
     media.complete=posts.filter(x=>!x.unavailable).length
-    media.deferred=tasks.slice(count).filter(r=>r.sourceId===media.id).length
+    media.deferred=overflow.filter(r=>r.sourceId===media.id).length
     media.unchanged=media.queued-media.read-media.deferred
+    // 微博原帖核读与新浪详情补充分别统计：漏采定位到具体入口，列表读取成功不等于收录成功。
+    media.weibo={verified:weibo.length,failed:attempted.length,
+      restricted:attempted.filter(x=>/访客|验证|环境异常|操作频繁|^HTTP [45]/.test(x.weiboFailure)).length,
+      sinaDetail:posts.filter(x=>x.sourceId===media.id && x.sinaFallback && !x.unavailable).length,
+      sinaFailed:posts.filter(x=>x.sourceId===media.id && x.unavailable).length,
+      unconfigured:posts.filter(x=>x.unavailable && /发布者不在指定账号/.test(x.failure??'')).length}
   }
   for (const d of items) for (const page of d.linked??[]) titles.push(linkedTitle(page))
   return {raw:{batch,items,...(issues.size?{issues:[...issues.values()]}:{})},titles,pages,progress:rotation.state(),coverage:{stats,pending,gaps,repeated,chunks,
@@ -809,10 +936,17 @@ export function assemble(raw,before,checks,now=Date.now(),{native=false,recognit
       if (d.snippet) x.snippet=true
       items.push(x)
       // 仅在原生采集批次核验账号身份与本场发布依据。
-      const post=postUrl(url) || accountSources.has(d.sourceId)
+      // 指定账号直接发现的微博原帖（weibo-account）无报道 via，走 directProof：
+      // 身份只认已核配置账号数字 ID 或认证逐字署名，发现路径保留在 discoveredVia。
+      const post=postUrl(url) || accountSources.has(d.sourceId) || d.sourceId===WEIBO_ACCOUNT
       const account=post && native && proposing && !held && !c && accountFor(d.sourceId,d.accountId)
       const current=scenes?{...d,recognition:x.recognition}:d
-      const proof=post && !blocked && !c && proposing ? brandProof(current,account,now) : undefined
+      const proof=post && !blocked && !c && proposing && d.sourceId!==WEIBO_ACCOUNT ?
+        brandProof(current,account,now) : undefined
+      // 指定账号直接发现的微博原帖（weibo-account）无报道 via，走 directProof：
+      // 身份只认已核配置账号数字 ID 或认证逐字署名，发现路径保留在 discoveredVia。
+      // directProof 需要 row（proposalIssue 逐场核对），放到 row 建好之后执行。
+      let direct
       if (proof?.support) x.publisherSupport=proof.support
       const pair=blocked || post || scenes?{ok:false}:reliablePair(d.title||'')
       // 《作品名》联动品牌。只调整自采且没有人工确认的角色，不猜两个未知实体的方向。
@@ -837,7 +971,7 @@ export function assemble(raw,before,checks,now=Date.now(),{native=false,recognit
       if (c?.official?.url && (accountPost(c.official.url) || /(^|\.)sina\.cn\.?$/i.test(new URL(c.official.url).hostname)))
         throw Error('账号帖子须由程序核对账号和详情，不能作为手填一手依据')
       // 搜索只给出入口。仅已适配、独立回读并核对过正文的单篇报道可以证明发布。
-      const reportSource=config.sources.some(s=>s.id===d.sourceId && s.tier!=='review' &&
+      const reportSource=catalog.some(s=>s.id===d.sourceId && s.tier!=='review' &&
         !['digest','qq-weekly'].includes(s.type) && (s.type!=='search' ||
           d.originalMetadata===true && sourceOf(url) && verifiedBody(x.recognition) && !/盘点|汇总|合集|周报|转载自|个人投稿/.test(d.title+' '+d.body)))
       if (old && !proposing && native && !c && !held && !old.image_url && reportSourceGrade(url) &&
@@ -848,7 +982,8 @@ export function assemble(raw,before,checks,now=Date.now(),{native=false,recognit
       }
       if (proposing) {
         if (native && !c && !row.official && !held) {
-          row.official=post?proof?.official:primary(current,row,now)
+          direct=post && !blocked && d.sourceId===WEIBO_ACCOUNT ? directProof(current,row,now) : undefined
+          row.official=post?(direct?.official ?? proof?.official):primary(current,row,now)
           if (row.official?.pressImage) x.pressImage=row.official.pressImage
           if (!row.official && !post && !d.publisher && !d.notice && reportSource && scene && sourceOf(url))
             reports.push({doc:x,row,publisher:sourceOf(url)})
@@ -871,7 +1006,8 @@ export function assemble(raw,before,checks,now=Date.now(),{native=false,recognit
         ...(recognizedDoc?{docId:recognizedDoc.docId,recognition:recognizedDoc.body.status}:{}),
         ip_name:proposing?ip_name:old?.ip_name||ip_name,region:proposing?region:old?.region||region,links:Array.isArray(d.links)?d.links.filter(safeLink):undefined,
         reason:issue||failure||(held||onHold(d)?'冲突、待核或撤回':d.truncated||d.snippet?'非完整正文':
-          proof?.reason || (proposing && !x.nativeReport?proposalIssue(row,[x],now):undefined))})
+          proof?.reason || direct?.reason ||
+          (proposing && !x.nativeReport?proposalIssue(row,[x],now):undefined))})
     }
   }
   const pairs=reports.map(a=>reports.filter(b=>corroborate(a,b,now)))

@@ -13,15 +13,19 @@ const {sources}=JSON.parse(readFileSync(new URL('../../sources.json',import.meta
 const posts='brand-posts',media='socialbeta-index'
 const configured=sources.find(s=>s.id===posts).accounts
 const account=brand=>configured.find(a=>a.brand===brand)
-const pop=account('泡泡玛特'),watsons=account('屈臣氏'),jd=account('京东服饰')
+const pop=account('泡泡玛特'),watsons=account('屈臣氏'),gu=account('谷知谷知')
 const date='2026-12-20',time=date+' 19:00'
-const postUrl=i=>'https://www.sina.cn/news/detail/'+(5100000000000000+i)+'.html'
+// 夹具编号按微博 MID 编码生成，与列表/详情显示的发布时间自洽。
+const midFor=salt=>String(((BigInt(Math.floor(Date.parse(date+'T19:00:00+08:00')/1000))-515483462n)<<22n)+
+  BigInt(123+salt))
+const postUrl=i=>'https://www.sina.cn/news/detail/'+midFor(i)+'.html'
 const profileUrl=a=>'https://www.sina.cn/media/'+a.id
 
 // blind：双方只写在正文里，列表首行读不出来（意见 91、232 形态）。
 // series：同系列「第三弹」预告与发售，且实际合作方另有其人（意见 65、88 形态）。
 // own：自有 IP 上新。promo：普通促销。channel：渠道号正文写明本品牌与外部品牌联动（意见 99 形态）。
-// silent：列表卡片截断在合作字样之前，采集轮转本轮没读它，只留一条列表标题。
+// silent：列表卡片截断在合作字样之前，弱信号行（mediaPriority 未定义）。统一 7 日窗口后
+// 弱信号行同样进入发现；用 limit 控制单批核读量，让 silent 留在轮转队列等下一批。
 const blind={id:1,account:pop,headline:'和SKULLPANDA一起，缝补灵感',
   line:'泡泡玛特宣布与星屿美术馆联名推出毛绒挂件，12月22日在杭州门店开售。',pair:['泡泡玛特','星屿美术馆']}
 const series={id:2,account:pop,headline:'共鸣GONG｜深海列车搞怪毛绒',
@@ -29,13 +33,12 @@ const series={id:2,account:pop,headline:'共鸣GONG｜深海列车搞怪毛绒',
   pair:['共鸣GONG','深海列车'],theme:'第三弹毛绒',wave:'第三弹'}
 const own={id:3,account:pop,headline:'CRYBABY｜飞行鹰，准备起飞！',
   line:'CRYBABY飞行鹰毛绒周边上新，12月24日在泡泡玛特天猫旗舰店开售。'}
-const promo={id:4,account:jd,headline:'暖冬新装上架，满300减50',
-  line:'京东服饰暖冬新装上架，12月25日起全场满300减50。'}
+const promo={id:4,account:gu,headline:'暖冬新装上架，满300减50',
+  line:'谷知谷知暖冬服饰新装上架，12月25日起全场满300减50。'}
 const channel={id:5,account:watsons,headline:'寒潮来袭，肩颈先扛不住？',
   line:'屈臣氏 × BKT 暖心联动上线，联名热敷贴12月21日在杭州门店发售。',pair:['屈臣氏','BKT']}
-const silent={id:6,account:jd,headline:'冬日里的浪漫约定',line:'本熊只想安静地过个冬天。'}
+const silent={id:6,account:gu,headline:'冬日里的浪漫约定',line:'本熊只想安静地过个冬天。'}
 const all=[blind,series,own,promo,channel,silent]
-const read=all.filter(p=>p!==silent)
 
 function pagesFor() {
   const pages=new Map()
@@ -105,7 +108,8 @@ function harness(scope,{maxCalls=10}={}) {
   const options={clock:()=>now,storage,model,readArticle:read,delayMs:0,
     collect:o=>discover({...o,read,delayMs:0,sourceIds:[posts]})}
   const run=(mode,...args)=>execute(['--'+mode,'--batch',batch,...args],options)
-  return {sent,run,scan:async name=>{batch=shanghai(now)+'-'+name;return run('scan','--sources',posts)},
+  return {sent,run,scan:async(name,limit)=>{batch=shanghai(now)+'-'+name
+    return run('scan','--sources',posts,...(limit?['--limit',String(limit)]:[]))},
     file:k=>disk['daily/'+batch+'/'+k+'.json'],tomorrow:()=>{now+=86400000},maxCalls}
 }
 const off={titles:[media],bodies:[media]}
@@ -130,7 +134,7 @@ test('品牌帖未列入识别范围时逐篇留原因，整批单列已读到�
   assert.deepEqual(gap.stages,['titles','bodies'])
   assert.equal(gap.config,'recognition.titles, recognition.bodies')
   assert.equal(gap.listed,all.length)
-  assert.equal(gap.withBody,read.length,'已读到正文的篇数应单独说明')
+  assert.equal(gap.withBody,all.length,'已读到正文的篇数应单独说明（弱信号行同样核读）')
 })
 
 test('列入识别范围后已读到的账号帖进入标题与正文两阶段',async()=>{
@@ -202,7 +206,8 @@ test('普通品牌宣传与无合作事实的新品不误收',async()=>{
 
 test('额度不足时先付费核读已取得原文的账号帖，仅列表标题的行不留跨日待办',async()=>{
   const h=harness(on,{maxCalls:1})
-  await h.scan('budget')
+  // limit=5：弱信号行（silent）留在轮转队列，本轮没有当日原文。
+  await h.scan('budget',5)
   const {summary}=await h.run('recognize','--max-calls','1')
   assert.ok(summary.modelDeferred,'本轮没有产生排队样本，用例失效')
   const first=h.sent.filter(s=>s.stage==='title')[0]
@@ -212,6 +217,10 @@ test('额度不足时先付费核读已取得原文的账号帖，仅列表标�
     '未取得原文的账号帖重复占用付费额度')
   assert.ok(!report(h).waiting.some(w=>w.sourceId===posts&&w.stage==='title'&&w.url===postUrl(silent.id)),
     '仅列表标题的账号帖留下跨日待办，次日列表会重复堆积')
+  const silentItem=report(h).items.find(i=>i.url===postUrl(silent.id))
+  assert.ok(silentItem?.title?.status==='skipped' && /待原帖核读/.test(silentItem.title.reason??'') &&
+    silentItem.body?.status==='skipped',
+    '未核读的列表行应标记待原帖核读，标题与正文都不占付费额度')
   assert.ok(report(h).waiting.some(w=>w.sourceId===posts&&w.stage!=='title'),
     '已取得原文但未及识别的帖子应保留待办')
 })
